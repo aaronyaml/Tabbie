@@ -96,3 +96,23 @@ def test_hub_stop_matches_whole_session_ids_only():
     assert cc._key_has_session("abc123", "abc123")
     assert not cc._key_has_session("agent:main:webui:xabc123y", "abc123")
     assert not cc._key_has_session("agent:main:webui:abc1234", "abc123")
+
+
+def test_retried_turn_reuses_the_open_request(monkeypatch, tmp_path):
+    """The same message sent again in the same chat while the first is still open is one request, one run."""
+    st = import_module("command_centre.state")
+    for mod, name in ((st, "REQUESTS_DIR"), (cc, "REQUESTS_DIR")):
+        monkeypatch.setattr(mod, name, tmp_path / "req")
+    monkeypatch.setattr(st, "SESSIONS_DIR", tmp_path / "ses")
+    monkeypatch.setattr(cc, "log_decision", lambda **k: None)
+    r = st.Request.create(session_id="s", route="claude", reason="t", forced=False, prompt="fix the typo",
+                          raw_message="fix the typo", project=None, project_source="t")
+    assert cc._open_duplicate("s", "fix the typo", "fix the typo").id == r.id
+    assert cc._open_duplicate("other", "fix the typo", "fix the typo") is None
+    assert cc._open_duplicate("s", "fix the other typo", "x") is None
+    assert cc._open_duplicate("s", "fix the typo", [{"type": "text", "text": "fix the typo"},
+                                                     {"type": "image_url", "image_url": {"url": "data:,"}}]) is None
+    r["status"] = "executing"; r.save()
+    assert cc._open_duplicate("s", "fix the typo", "fix the typo").id == r.id
+    r["status"] = "done"; r.save()
+    assert cc._open_duplicate("s", "fix the typo", "fix the typo") is None  # a finished one: a deliberate resend

@@ -917,7 +917,12 @@ def _route_turn(session_id: str, user_message, history=None):
                 f"YOURSELF with {tools}; do not call cc_* tools. Start the reply with that route line, then "
                 f"confirm what changed in one or two short lines.")
 
-    # 4) a new request
+    # 4) a new request, unless this is a retry of one still open (same chat, same words: a turn the gateway
+    #    or the user sent again while the first is queued or running). Reuse it: one run, one result.
+    dup = _open_duplicate(session_id, text, user_message)
+    if dup is not None:
+        log_decision(event="retry_deduped", request=dup.id, status=dup["status"])
+        return _directive_execute(dup) if dup["route"] == CLAUDE else _directive_plan(dup, cfg)
     decision = classify(text, cfg)
     attached = _attached_text(user_message)
     effective = (text + "\n\n" + attached).strip() if attached else ""
@@ -974,6 +979,31 @@ def _route_turn(session_id: str, user_message, history=None):
         return _directive_ask_project(r)
     _early_start(r, cfg)
     return _directive_execute(r)
+
+
+_RETRY_WINDOW_S = 30 * 60
+
+
+def _open_duplicate(session_id: str, text: str, user_message) -> Request | None:
+    """The chat's request with exactly this message that has not started work yet or is still running
+    (Claude route: new / executing; planning route: new). None for anything with attachments (a new file
+    makes it a new request) or older than the retry window."""
+    if isinstance(user_message, list) and any(isinstance(p, dict) and p.get("type") != "text" for p in user_message):
+        return None
+    now = time.time()
+    for f in sorted(REQUESTS_DIR.glob("*/request.json"))[-20:][::-1]:
+        d = read_json(f, {}) or {}
+        if d.get("session_id") != session_id or (d.get("raw_message") or "").strip() != text:
+            continue
+        open_ = d.get("status") in (("new", "executing") if d.get("route") == CLAUDE else ("new",))
+        try:
+            age = now - time.mktime(time.strptime(d.get("created") or "", "%Y-%m-%dT%H:%M:%S"))
+        except (ValueError, OverflowError):
+            continue
+        if open_ and age < _RETRY_WINDOW_S:
+            return Request(d["id"])
+        return None  # the newest identical message decides: a finished one means this is a deliberate resend
+    return None
 
 
 def _route_answer(session_id: str, st: dict, text: str, overridden: bool):
