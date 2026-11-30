@@ -55,6 +55,8 @@ jobs:
           uv run -q --no-project --python ${{ matrix.python }} --with pytest --with ruamel.yaml
           --with-requirements requirements/team.txt python -m pytest tests -q -p no:cacheprovider -rfE --tb=short
       - name: The updater runs on Apple's own Python 3.9 (no packages)
+        env:
+          COMMAND_CENTRE_HOME: ${{ github.workspace }}  # the checkout, not ~/hermes (absent on a runner)
         run: |
           /usr/bin/python3 --version || true
           uv run -q --no-project --python 3.9 python -I bin/tabbie-update status
