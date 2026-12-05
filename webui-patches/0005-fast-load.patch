@@ -1,0 +1,265 @@
+diff --git a/api/extensions.py b/api/extensions.py
+index 223a1d3..b8d237e 100644
+--- a/api/extensions.py
++++ b/api/extensions.py
+@@ -2040,6 +2040,146 @@ def _mount_relative_tag_url(url: str) -> str:
+     return url
+ 
+ 
++# Tabbie patch (webui-patches/0005): one bundle per page instead of one request per extension file.
++# Tabbie ships ~100 small extension files; fetched one by one they queue behind each other (six
++# connections per host on HTTP/1.1, plus whatever streams are open) and the app took seconds to start
++# even on a fast machine. The page now gets two files, extensions/_bundle.<hash>.css and .js, built
++# in memory from the same enabled, ordered file list the individual tags came from. Each script is
++# wrapped in its own try/catch so one failing extension still can't stop the others (extension
++# scripts are self-contained IIFEs, so the wrapper changes no scoping). The hash is the content's,
++# so the bundle is cached for good and any change to any file is a new URL.
++# HERMES_WEBUI_EXTENSION_BUNDLE=0 turns it off (separate tags, as upstream).
++_BUNDLE_RE = re.compile(r"^_bundle\.([0-9a-f]{16})\.(js|css)$")
++_BUNDLE_LOCK = threading.Lock()
++_BUNDLE_CACHE: Dict[str, Dict[str, Any]] = {}   # hash -> {"kind", "raw", "gz", "sig"}
++_BUNDLE_LAST: Dict[str, Tuple[Any, str]] = {}    # kind -> (signature of its inputs, hash)
++_BUNDLE_KEEP = 6
++
++
++def _bundle_enabled() -> bool:
++    return os.environ.get("HERMES_WEBUI_EXTENSION_BUNDLE", "1").strip().lower() not in ("0", "false", "no", "off")
++
++
++def _bundle_files(root: Path, urls: List[str]) -> Optional[List[Path]]:
++    """The extension files behind ``urls``, or None if any isn't a plain local extension file."""
++    files: List[Path] = []
++    for url in urls:
++        if not isinstance(url, str) or not url.startswith(EXTENSION_ROUTE_PREFIX):
++            return None
++        rel = unquote(urlsplit(url).path[len(EXTENSION_ROUTE_PREFIX):])
++        if not _is_safe_relative_path(rel) or "/" in rel:
++            return None  # a subfolder would break the file's relative url(...)s
++        f = (root / rel).resolve()
++        try:
++            f.relative_to(root)
++        except ValueError:
++            return None
++        if not f.is_file():
++            return None
++        files.append(f)
++    return files
++
++
++def _build_bundle(kind: str, files: List[Path]) -> Optional[str]:
++    """Build (or reuse) the ``kind`` bundle of ``files``; returns its hash."""
++    try:
++        sig = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files)
++    except OSError:
++        return None
++    with _BUNDLE_LOCK:
++        last = _BUNDLE_LAST.get(kind)
++        if last and last[0] == sig and last[1] in _BUNDLE_CACHE:
++            return last[1]
++    parts: List[str] = []
++    try:
++        for f in files:
++            text = f.read_text(encoding="utf-8").replace("\r\n", "\n")
++            if kind == "js":
++                # newline before the closing brace: a file ending in a // comment stays valid
++                name = json.dumps(f.name)
++                parts.append(f"/* {f.name} */\ntry{{\n{text}\n}}catch(e){{console.error('[extension] '+{name}+' failed',e)}}\n")
++            else:
++                parts.append(f"/* {f.name} */\n{text}\n")
++    except (OSError, UnicodeDecodeError):
++        return None
++    # never let a leading "use strict" (or anything) become the bundle's directive prologue
++    body = (";\n" if kind == "js" else "") + "".join(parts)
++    raw = body.encode("utf-8")
++    digest = hashlib.sha256(raw).hexdigest()[:16]
++    import gzip as _gzip
++    entry = {"kind": kind, "raw": raw, "gz": _gzip.compress(raw, compresslevel=6), "sig": sig}
++    with _BUNDLE_LOCK:
++        _BUNDLE_CACHE[digest] = entry
++        _BUNDLE_LAST[kind] = (sig, digest)
++        while len(_BUNDLE_CACHE) > _BUNDLE_KEEP:  # oldest first (dicts keep insertion order)
++            old = next(iter(_BUNDLE_CACHE))
++            if old == digest:
++                break
++            _BUNDLE_CACHE.pop(old, None)
++    return digest
++
++
++def _bundle_urls(config: Dict[str, Any]) -> Optional[Tuple[Optional[str], Optional[str]]]:
++    """(css_url, js_url) for the page's extension files, or None to fall back to separate tags."""
++    if not _bundle_enabled():
++        return None
++    root = _extension_root()
++    if root is None:
++        return None
++    out: List[Optional[str]] = []
++    for kind, key in (("css", "stylesheet_urls"), ("js", "script_urls")):
++        urls = config.get(key) or []
++        if not urls:
++            out.append(None)
++            continue
++        files = _bundle_files(root, urls)
++        digest = _build_bundle(kind, files) if files else None
++        if not digest:
++            return None
++        out.append(f"{EXTENSION_ROUTE_PREFIX}_bundle.{digest}.{kind}")
++    return out[0], out[1]
++
++
++def _serve_bundle(handler, digest: str, kind: str) -> bool:
++    with _BUNDLE_LOCK:
++        entry = _BUNDLE_CACHE.get(digest)
++    fresh = True
++    if entry is None or entry["kind"] != kind:
++        # not built by this process (restarted since the page loaded): serve today's bundle, uncached
++        urls = _bundle_urls(get_extension_config())
++        want = urls and urls[0 if kind == "css" else 1]
++        if not want:
++            return _not_found(handler)
++        with _BUNDLE_LOCK:
++            entry = _BUNDLE_CACHE.get(want.rsplit(".", 2)[-2])
++        if entry is None:
++            return _not_found(handler)
++        fresh = want.endswith(f".{digest}.{kind}")
++    etag = f'"{digest}"'
++    cache = "private, max-age=31536000, immutable" if fresh else "no-store"
++    if fresh and handler.headers.get("If-None-Match") == etag:
++        handler.send_response(304)
++        handler.send_header("ETag", etag)
++        handler.send_header("Cache-Control", cache)
++        handler.end_headers()
++        return True
++    gz = "gzip" in (handler.headers.get("Accept-Encoding") or "").lower()
++    body = entry["gz"] if gz else entry["raw"]
++    handler.send_response(200)
++    handler.send_header("Content-Type", ("text/css" if kind == "css" else "application/javascript") + "; charset=utf-8")
++    handler.send_header("Cache-Control", cache)
++    handler.send_header("Vary", "Accept-Encoding")
++    if fresh:
++        handler.send_header("ETag", etag)
++    if gz:
++        handler.send_header("Content-Encoding", "gzip")
++    handler.send_header("Content-Length", str(len(body)))
++    _security_headers(handler)
++    handler.end_headers()
++    handler.wfile.write(body)
++    return True
++
++
+ def inject_extension_tags(index_html: str) -> str:
+     """Inject configured extension tags into the app shell.
+ 
+@@ -2053,17 +2193,23 @@ def inject_extension_tags(index_html: str) -> str:
+         return index_html
+ 
+     result = index_html
++    stylesheet_urls = config["stylesheet_urls"]
++    script_urls = config["script_urls"]
++    bundled = _bundle_urls(config)
++    if bundled:
++        stylesheet_urls = [bundled[0]] if bundled[0] else []
++        script_urls = [bundled[1]] if bundled[1] else []
+     stylesheet_tags = [
+         '<link rel="stylesheet" href="{}">'.format(
+             html.escape(_mount_relative_tag_url(url), quote=True)
+         )
+-        for url in config["stylesheet_urls"]
++        for url in stylesheet_urls
+     ]
+     script_tags = [
+         '<script src="{}" defer></script>'.format(
+             html.escape(_mount_relative_tag_url(url), quote=True)
+         )
+-        for url in config["script_urls"]
++        for url in script_urls
+     ]
+     runtime_config = {
+         "extensions": config.get("extensions", []),
+@@ -2150,6 +2296,9 @@ def serve_extension_static(handler, parsed) -> bool:
+         return _not_found(handler)
+ 
+     rel = unquote(parsed.path[len(EXTENSION_ROUTE_PREFIX) :])
++    bundle = _BUNDLE_RE.match(rel)
++    if bundle:
++        return _serve_bundle(handler, bundle.group(1), bundle.group(2))
+     if not _is_safe_relative_path(rel):
+         return _not_found(handler)
+ 
+diff --git a/api/updates.py b/api/updates.py
+index 05315a2..8a37537 100644
+--- a/api/updates.py
++++ b/api/updates.py
+@@ -552,7 +552,10 @@ def _dirty_suffix(path: Path, timeout=1) -> str:
+     if diff_ok and diff:
+         digest = hashlib.sha1(diff.encode('utf-8', errors='replace')).hexdigest()[:8]
+         return f"-dirty-{digest}"
+-    return "-dirty"
++    # Tabbie patch (webui-patches/0005): the ?v= asset token comes from this string and the service
++    # worker caches ?v= files for good, so a dirty tree whose diff couldn't be read in time must still
++    # get a token no earlier build used. One per process start: a restart refetches, never runs stale JS.
++    return f"-dirty-t{int(time.time())}"
+ 
+ 
+ def _describe_git_version(path: Path, *, timeout=5, dirty_timeout=1) -> str | None:
+diff --git a/static/sw.js b/static/sw.js
+index 7991ddd..18d8536 100644
+--- a/static/sw.js
++++ b/static/sw.js
+@@ -47,7 +47,7 @@ const SHELL_ASSETS = [
+ function deleteOldShellCaches() {
+   return caches.keys().then((keys) =>
+     Promise.all(
+-      keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
++      keys.filter((k) => k !== CACHE_NAME && k !== ASSET_CACHE).map((k) => caches.delete(k))
+     )
+   );
+ }
+@@ -82,9 +82,48 @@ self.addEventListener('activate', (event) => {
+ // - Page navigations → network-first so auth redirects/cookies are honored
+ // - Shell assets → network-first with cache fallback
+ // - Everything else → network-only
++// Tabbie patch (webui-patches/0005): cache-first for files whose URL changes whenever their content
++// does. Network-first (below) re-downloaded every script on every load, ~2 MB plus ~100 extension files,
++// and threw away the browser's compiled-code cache, so the app took seconds to open even when nothing
++// had changed. These URLs are safe to keep: ?v= is the WebUI version (it carries a digest of local
++// patches, see api/updates.py), extension files bump ?v= on every change, _bundle.<hash> is the
++// content's hash, and the CDN URLs pin an exact version.
++const ASSET_CACHE = 'tabbie-assets-v1';
++const CDN_PINNED = /^https:\/\/cdn\.jsdelivr\.net\/npm\/[^/]+@\d+\.\d+\.\d+\//;
++function immutableAsset(url) {
++  if (url.origin !== self.location.origin) return CDN_PINNED.test(url.href);
++  const p = url.pathname;
++  if (/\/extensions\/_bundle\.[0-9a-f]{16}\.(js|css)$/.test(p)) return true;
++  if (!url.searchParams.get('v') || url.searchParams.has('orig')) return false;
++  if (p.endsWith('/sw.js') || p.endsWith('/static/login.js') || p.endsWith('/static/pwa-startup.js')) return false;
++  return p.includes('/static/') || p.includes('/extensions/');
++}
++// a newer copy of the same file replaces the old ones (same path, other ?v= / other bundle hash)
++function assetKey(url) {
++  const m = url.pathname.match(/^(.*\/extensions\/_bundle\.)[0-9a-f]{16}(\.(js|css))$/);
++  return m ? m[1] + m[2] : url.origin + url.pathname;
++}
++function cacheFirst(event, url) {
++  event.respondWith(caches.open(ASSET_CACHE).then((cache) =>
++    caches.match(event.request).then((hit) => hit || fetch(event.request).then((response) => {
++      if (response.status === 200 && !response.redirected && (response.type === 'basic' || response.type === 'cors')) {
++        const clone = response.clone();
++        const key = assetKey(url);
++        cache.keys().then((reqs) => Promise.all(reqs.map((r) => {
++          const u = new URL(r.url);
++          return u.href !== url.href && assetKey(u) === key ? cache.delete(r) : null;
++        }))).then(() => cache.put(event.request, clone)).catch(() => {});
++      }
++      return response;
++    }))
++  ).catch(() => fetch(event.request)));
++}
++
+ self.addEventListener('fetch', (event) => {
+   const url = new URL(event.request.url);
+ 
++  if (event.request.method === 'GET' && immutableAsset(url)) return cacheFirst(event, url);
++
+   // Never intercept cross-origin requests
+   if (url.origin !== self.location.origin) return;
+ 
