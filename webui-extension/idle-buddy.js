@@ -100,7 +100,8 @@
   // The empty state also flashes during boot before the saved conversation is restored, so only
   // count it once boot is done and it has stayed up a moment.
   const booted = () => { try { return typeof S === 'undefined' || !!S._bootReady; } catch (_) { return true; } };
-  const shown = (el) => el.getClientRects().length > 0 && booted();
+  // booted() first: it's free, getClientRects() forces a layout, and during boot it's always false
+  const shown = (el) => booted() && el.getClientRects().length > 0;
   let settle = 0;
   function scan() {
     if (reduced.matches) return;

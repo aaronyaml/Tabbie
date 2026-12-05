@@ -107,11 +107,22 @@
     return { url: canvas.toDataURL('image/png'), scale };
   }
 
+  // Recently built maps, by key: the composer grows and shrinks between a few heights as you type,
+  // and each map costs tens of milliseconds (more on a slow machine), so don't build one twice.
+  const maps = new Map();
+  function mapFor(key, w, h, radius, pageW, pageH, cfg) {
+    let m = maps.get(key);
+    if (m) { maps.delete(key); maps.set(key, m); return m; }
+    m = buildMap(w, h, radius, pageW, pageH, cfg);
+    maps.set(key, m);
+    if (maps.size > 12) maps.delete(maps.keys().next().value);
+    return m;
+  }
   function acquire(key, w, h, radius, pageW, pageH, cfg) {
     let e = filters.get(key);
     if (e && e.node.isConnected) { e.refs++; return e; }
     if (e) filters.delete(key);
-    const { url, scale } = buildMap(w, h, radius, pageW, pageH, cfg);
+    const { url, scale } = mapFor(key, w, h, radius, pageW, pageH, cfg);
     const ns = 'http://www.w3.org/2000/svg';
     const id = `hx-glass-${nextId++}`;
     const f = document.createElementNS(ns, 'filter');
@@ -157,18 +168,27 @@
     el.style.setProperty('backdrop-filter', `url(#${e.id})`, 'important');
     el.style.setProperty('-webkit-backdrop-filter', `url(#${e.id})`, 'important');
   }
+  // Maps are built when the page is idle and the element's size has settled, never while the app is
+  // starting: building them synchronously on attach (and again on every resize while the layout
+  // settles) cost the first load a good half second. Until then glass.css's frosted look shows.
+  // setTimeout, not requestAnimationFrame: rAF stalls in hidden tabs.
+  const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 300));
+  function later(el, rec, ms) {
+    clearTimeout(rec.t);
+    rec.t = setTimeout(() => idle(() => rebuild(el, rec)), ms);
+  }
   function attach(el, cfg) {
     if (live.has(el)) return;
-    const rec = { cfg, key: null, raf: 0, ro: null };
-    rec.ro = new ResizeObserver(() => { cancelAnimationFrame(rec.raf); rec.raf = requestAnimationFrame(() => rebuild(el, rec)); });
+    const rec = { cfg, key: null, t: 0, ro: null };
+    rec.ro = new ResizeObserver(() => later(el, rec, rec.key ? 120 : 400));
     rec.ro.observe(el);
     live.set(el, rec);
-    rebuild(el, rec);  // now, not only on the observer's first frame (rAF stalls in hidden tabs)
+    later(el, rec, 400);
   }
   function detach(el) {
     const rec = live.get(el);
     if (!rec) return;
-    rec.ro.disconnect(); cancelAnimationFrame(rec.raf); release(rec.key);
+    rec.ro.disconnect(); clearTimeout(rec.t); release(rec.key);
     el.style.removeProperty('backdrop-filter'); el.style.removeProperty('-webkit-backdrop-filter');
     live.delete(el);
   }
