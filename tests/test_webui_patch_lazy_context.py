@@ -191,3 +191,9 @@ def test_git_badge_reads_metadata_only_and_is_cached_briefly(webui):
     # any git action from the workspace panel clears the cache so the badge never lags it
     assert re.search(r'if parsed\.path\.startswith\("/api/git/"\):\s*\n\s*_GIT_INFO_CACHE\.clear\(\)', routes)
 
+
+def test_cdn_scripts_are_deferred_and_late_code_still_gets_highlighted(webui):
+    html = (webui / "static" / "index.html").read_text()
+    cdn = re.findall(r'<script[^>]*src="https://cdn\.jsdelivr\.net[^"]*"', html)
+    assert len(cdn) == 5 and all(" defer " in tag for tag in cdn), cdn
+    assert "highlightCode()" in html and "DOMContentLoaded" in html
