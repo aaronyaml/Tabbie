@@ -69,7 +69,7 @@
       "id": "glass",
       "name": "Liquid glass (composer, menus, floating buttons; Settings \u203a Appearance)",
       "scripts": [
-        "glass.js?v=4"
+        "glass.js?v=5"
       ],
       "stylesheets": [
         "glass.css?v=20"
