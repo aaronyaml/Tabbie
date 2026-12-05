@@ -1,0 +1,350 @@
+--- a/api/models.py
++++ b/api/models.py
+@@ -1672,9 +1672,133 @@
+     ):
+         return None
+     return (stream_id, pending_timestamp)
++
++
++# Tabbie patch (webui-patches/0006): the model-facing context stays on disk until something needs it.
++# A long chat's sidecar carries two transcripts: ``messages`` (what the chat shows) and
++# ``context_messages`` (what the model is sent). After many compactions and tool turns the second one
++# dwarfs the first: a real 86 MB sidecar held 0.7 MB of visible messages and 84 MB of context. Opening
++# the chat, reading its git badge or polling its status parsed all of it (1.3-2.7 s per open on an M1,
++# and hundreds of MB of Python objects kept alive in the session cache) although none of those paths
++# reads the context. save() writes ``context_messages`` as the LAST top-level key, so load() parses
++# everything before it and leaves a small loader in its place; the first ``session.context_messages``
++# read (a new turn, compaction, export, a share, a snapshot, save()) parses it from the same file.
++# Only sidecars whose context region is large take this path; HERMES_WEBUI_LAZY_CONTEXT=0 turns it off.
++_LAZY_CONTEXT_KEY = b'\n  "context_messages": '
++_LAZY_CONTEXT_MIN_BYTES = 512 * 1024
++
++
++def _lazy_context_enabled() -> bool:
++    return os.environ.get("HERMES_WEBUI_LAZY_CONTEXT", "1").strip().lower() not in ("0", "false", "no", "off")
++
++
++_CONTEXT_TAIL_PLACEHOLDER = '"_context_tail": "0000000000000000"'
++
++
++def _stamp_context_tail(payload: str) -> str:
++    """Record in the metadata prefix how many bytes the trailing context region takes.
++
++    save() writes ``"_context_tail": "<16 digits>"`` before ``messages`` and context_messages last;
++    this fills the digits with the byte length from the context key to the end of the file, so a
++    reader can trust the layout after one short forward search instead of scanning 80+ MB. Any
++    other writer that re-serializes the file changes the length, and load() then parses it whole.
++    """
++    if _CONTEXT_TAIL_PLACEHOLDER not in payload:
++        return payload
++    encoded = payload.encode('utf-8')
++    pos = encoded.find(_LAZY_CONTEXT_KEY)
++    if pos <= 0:
++        return payload
++    return payload.replace(_CONTEXT_TAIL_PLACEHOLDER, f'"_context_tail": "{len(encoded) - pos:016d}"', 1)
++
++
++def _read_sidecar_without_context(path):
++    """Parse a sidecar. Returns ``(data, context_region)``; ``context_region`` is ``(start, end)``
++    of the still-unparsed context_messages value when it was left on disk, else None."""
++    with open(path, 'rb') as f:
++        size = os.fstat(f.fileno()).st_size
++        if size > 2 * _LAZY_CONTEXT_MIN_BYTES and _lazy_context_enabled():
++            # A raw newline + two spaces + quote only ever starts a top-level key (strings escape
++            # newlines, nested keys are indented deeper), so the first hit is the key.
++            head = bytearray()
++            pos = -1
++            while pos < 0 and len(head) < size:
++                start = max(0, len(head) - len(_LAZY_CONTEXT_KEY))
++                chunk = f.read(1024 * 1024)
++                if not chunk:
++                    break
++                head += chunk
++                pos = head.find(_LAZY_CONTEXT_KEY, start)
++            if pos > 0 and size - pos > _LAZY_CONTEXT_MIN_BYTES:
++                f.seek(size - 2)
++                prefix = bytes(head[:pos]).rstrip()
++                if f.read(2) == b'\n}' and prefix.endswith(b','):
++                    try:
++                        data = json.loads((prefix[:-1] + b'\n}').decode('utf-8'))
++                    except ValueError:
++                        data = None
++                    if isinstance(data, dict) and data.get('_context_tail') == f'{size - pos:016d}':
++                        return data, (pos + len(_LAZY_CONTEXT_KEY), size - 2)
++            f.seek(0)
++        raw = f.read()
++    return json.loads(raw.decode('utf-8')), None
++
++
++class _LazyContextLoader:
++    """Reads ``context_messages`` from a sidecar on first use (see the patch note above)."""
++
++    __slots__ = ("path", "sig", "region", "lock")
++
++    def __init__(self, path, sig, region):
++        self.path = path
++        self.sig = sig
++        self.region = region
++        self.lock = threading.Lock()
++
++    # Snapshots (copy/deepcopy of a session's __dict__) share the loader: it is immutable state.
++    def __copy__(self):
++        return self
++
++    def __deepcopy__(self, memo):
++        return self
++
++    def load(self, sid) -> list:
++        try:
++            with open(self.path, 'rb') as f:
++                if _sidecar_stat_signature(self.path) == self.sig:
++                    f.seek(self.region[0])
++                    value = json.loads(f.read(self.region[1] - self.region[0]).decode('utf-8'))
++                else:
++                    logger.warning(
++                        "Session %s changed on disk before its context was read; using the newer context", sid,
++                    )
++                    value = json.loads(f.read().decode('utf-8')).get('context_messages')
++        except FileNotFoundError:
++            logger.warning("Session %s sidecar is gone; its model context is empty", sid)
++            return []
++        return value if isinstance(value, list) else []
+ 
+ 
+ class Session:
++    def __getattr__(self, name):
++        # Only reached when normal lookup fails: i.e. context_messages was left on disk by load().
++        if name != 'context_messages':
++            raise AttributeError(name)
++        d = self.__dict__
++        loader = d.get('_lazy_context')
++        if loader is None:
++            raise AttributeError(name)
++        with loader.lock:
++            if 'context_messages' not in d:
++                d['context_messages'] = loader.load(d.get('session_id'))
++            d.pop('_lazy_context', None)
++        return d['context_messages']
++
++    def _materialize_context(self) -> None:
++        """Bring a lazily loaded context into memory (before anything copies or writes __dict__)."""
++        if 'context_messages' not in self.__dict__ and '_lazy_context' in self.__dict__:
++            self.context_messages  # noqa: B018 (triggers __getattr__)
++
+     def __init__(self, session_id: str=None, title: str='Untitled',
+                  workspace=str(DEFAULT_WORKSPACE), created_workspace=None,
+                  model=DEFAULT_MODEL,
+@@ -1915,6 +2039,8 @@
+                 f"Reload with metadata_only=False before mutating state. "
+                 f"See #1558."
+             )
++        # Tabbie patch 0006: a lazily loaded context is read before the file is rewritten.
++        self._materialize_context()
+         if not isinstance(self.messages, list):
+             raise ValueError(
+                 f"Refusing to save session {self.session_id!r}: messages must be a list, "
+@@ -2003,6 +2129,7 @@
+         # defense-in-depth; the cached-side freshness check reads real records,
+         # not this, so this is belt-and-suspenders).
+         self._anchor_scene_index = dict(meta['anchor_scene_index'])
++        meta['_context_tail'] = '0' * 16  # Tabbie patch 0006: filled in by _stamp_context_tail()
+         meta['messages'] = guarded_messages
+         meta['tool_calls'] = self.tool_calls
+         meta['anchor_activity_scenes'] = self.anchor_activity_scenes if isinstance(self.anchor_activity_scenes, dict) else {}
+@@ -2012,6 +2139,9 @@
+         extra = {k: v for k, v in self.__dict__.items()
+                  if k not in METADATA_FIELDS and k not in _placed
+                  and not k.startswith('_')}
++        # Tabbie patch 0006: context_messages is always the last key, so load() can stop before it.
++        if 'context_messages' in extra:
++            extra['context_messages'] = extra.pop('context_messages')
+         payload = json.dumps({**meta, **extra}, ensure_ascii=False, indent=2)
+         try:
+             payload.encode('utf-8')
+@@ -2020,6 +2150,7 @@
+             # it losslessly before touching the atomic sidecar temp file, just
+             # as the journal writer does, so repeated cold loads can commit.
+             payload = json.dumps({**meta, **extra}, ensure_ascii=True, indent=2)
++        payload = _stamp_context_tail(payload)
+ 
+         # ── #1558 backup safeguard ──────────────────────────────────────
+         # Before overwriting the session file, copy the previous version to
+@@ -2238,10 +2369,15 @@
+         # cache write is only committed if the file didn't change under us
+         # during the parse (TOCTOU guard against an atomic replace mid-read).
+         _pre_read_sig = _sidecar_stat_signature(p)
+-        data = json.loads(p.read_text(encoding='utf-8'))
++        data, _context_region = _read_sidecar_without_context(p)
++        data.pop('_context_tail', None)
++        lazy_context = _LazyContextLoader(p, _pre_read_sig, _context_region) if _context_region else None
+         data['messages'], _collapsed_partials = _collapse_adjacent_duplicate_partials(data.get('messages'))
+         data = _apply_session_draft_overlay(data, sid)
+         session = cls(**data)
++        if lazy_context is not None and 'context_messages' not in data:
++            session.__dict__.pop('context_messages', None)
++            session._lazy_context = lazy_context
+         if _collapsed_partials:
+             try:
+                 # Self-heal bloated sessions on first full load without touching
+--- a/api/routes.py
++++ b/api/routes.py
+@@ -15601,6 +15601,11 @@
+     with _INDEX_SHELL_CACHE_LOCK:
+         _INDEX_SHELL_CACHE["base"] = (sig, base)
+     return base
++
++
++# Tabbie patch (webui-patches/0006): short-lived git badge readings, keyed by workspace path.
++_GIT_INFO_CACHE: dict = {}
++_GIT_INFO_TTL_S = 5.0
+ 
+ 
+ # Hermes patch (webui-patches/0001): helpers for ?hx_strip_images / ?msg_bytes.
+@@ -17238,7 +17243,8 @@
+         if not sid:
+             return bad(handler, "session_id required")
+         try:
+-            workspace = get_session(sid).workspace
++            # Tabbie patch 0006: the badge needs the workspace path, not the transcript.
++            workspace = get_session(sid, metadata_only=True).workspace
+         except KeyError:
+             # state.db-only sessions (CLI, delegated subagents): same fallback as /api/list.
+             cli_meta = _lookup_cli_session_metadata(sid)
+@@ -17252,6 +17258,12 @@
+                 return j(handler, {"git": None})
+         from api.workspace_git import GitWorkspaceError, git_status
+ 
++        # Tabbie patch 0006: the badge is fetched on every chat switch; reuse a reading of the same
++        # workspace from the last few seconds instead of spawning seven git processes again.
++        cache_key = str(workspace)
++        cached = _GIT_INFO_CACHE.get(cache_key)
++        if cached and time.monotonic() - cached[0] < _GIT_INFO_TTL_S:
++            return j(handler, {"git": cached[1]})
+         try:
+             status = git_status(Path(workspace))
+         except GitWorkspaceError as e:
+@@ -17266,6 +17278,9 @@
+             "behind": status.get("behind", 0),
+             "is_git": True,
+         }
++        if len(_GIT_INFO_CACHE) > 64:
++            _GIT_INFO_CACHE.clear()
++        _GIT_INFO_CACHE[cache_key] = (time.monotonic(), info)
+         return j(handler, {"git": info})
+ 
+     if parsed.path == "/api/commands":
+@@ -19909,6 +19924,8 @@
+             return _handle_cron_resume(handler, body)
+ 
+     # ── Git workspace ops (POST) ──
++    if parsed.path.startswith("/api/git/"):
++        _GIT_INFO_CACHE.clear()  # Tabbie patch 0006: a git action shows on the badge straight away
+     if parsed.path == "/api/git/stage":
+         return _handle_git_stage(handler, body)
+ 
+@@ -21855,6 +21872,8 @@
+     # ``public_session_projection`` supersedes the narrower
+     # ``redact_session_data`` path so export context_messages uses the same
+     # alias-stripping boundary as the visible transcript.
++    if callable(getattr(s, '_materialize_context', None)):
++        s._materialize_context()  # Tabbie patch 0006: exports include the model context
+     snapshot = dict(s.__dict__)
+     if _cancelled_journal_turn_owner(getattr(s, "messages", None) or [], include_live_partial=True):
+         state_messages = get_state_db_session_messages(
+--- a/api/session_ops.py
++++ b/api/session_ops.py
+@@ -195,6 +195,9 @@
+ 
+ 
+ def snapshot_session_state(session):
++    _m = getattr(session, '_materialize_context', None)
++    if callable(_m):
++        _m()  # Tabbie patch 0006: a lazily loaded context belongs in the copy
+     return copy.deepcopy(session.__dict__)
+ 
+ 
+--- a/api/shares.py
++++ b/api/shares.py
+@@ -475,6 +475,9 @@
+ 
+ 
+ def build_share_snapshot(session) -> dict:
++    _m = getattr(session, '_materialize_context', None)
++    if callable(_m):
++        _m()  # Tabbie patch 0006: a lazily loaded context belongs in the copy
+     raw_dict = getattr(session, "__dict__", {}) or {}
+     # redact_session_data respects the api_redact_enabled setting; keep it as a
+     # first pass, but the per-message sanitizer below applies ALWAYS-ON credential
+--- a/api/workspace_git.py
++++ b/api/workspace_git.py
+@@ -7,6 +7,7 @@
+ 
+ from __future__ import annotations
+ 
++import concurrent.futures
+ import difflib
+ import logging
+ import os
+@@ -621,28 +622,40 @@
+     if ctx is None:
+         return {"is_git": False}
+ 
+-    result = _run_git(
+-        ctx,
+-        [
+-            "status",
+-            "--porcelain=v2",
+-            "-z",
+-            "--branch",
+-            "--ignored=matching",
+-            "--untracked-files=all",
+-            "--",
+-            _workspace_pathspec(ctx),
+-        ],
+-        check=True,
+-        disable_filter_attributes=workspace_git_destructive_enabled(),
+-        neutralize_filter_programs=True,
+-    )
+-    staged_stats = _collect_numstat(ctx, cached=True)
+-    unstaged_stats = _collect_numstat(ctx, cached=False)
+-    staged_raw_stats = _collect_numstat(ctx, cached=True, ignore_cr_at_eol=False)
+-    unstaged_raw_stats = _collect_numstat(ctx, cached=False, ignore_cr_at_eol=False)
+-    staged_diff_paths = _collect_diff_paths(ctx, cached=True)
+-    unstaged_diff_paths = _collect_diff_paths(ctx, cached=False)
++    # Tabbie patch (webui-patches/0006): these seven read-only git calls are independent; run them
++    # side by side. One after another they took 2.5-3 s per chat open on a busy Mac (each spawns a
++    # git process that reads the whole index); in parallel the slowest one sets the time.
++    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
++        f_status = pool.submit(
++            _run_git,
++            ctx,
++            [
++                "status",
++                "--porcelain=v2",
++                "-z",
++                "--branch",
++                "--ignored=matching",
++                "--untracked-files=all",
++                "--",
++                _workspace_pathspec(ctx),
++            ],
++            check=True,
++            disable_filter_attributes=workspace_git_destructive_enabled(),
++            neutralize_filter_programs=True,
++        )
++        f_staged = pool.submit(_collect_numstat, ctx, cached=True)
++        f_unstaged = pool.submit(_collect_numstat, ctx, cached=False)
++        f_staged_raw = pool.submit(_collect_numstat, ctx, cached=True, ignore_cr_at_eol=False)
++        f_unstaged_raw = pool.submit(_collect_numstat, ctx, cached=False, ignore_cr_at_eol=False)
++        f_staged_paths = pool.submit(_collect_diff_paths, ctx, cached=True)
++        f_unstaged_paths = pool.submit(_collect_diff_paths, ctx, cached=False)
++        result = f_status.result()
++        staged_stats = f_staged.result()
++        unstaged_stats = f_unstaged.result()
++        staged_raw_stats = f_staged_raw.result()
++        unstaged_raw_stats = f_unstaged_raw.result()
++        staged_diff_paths = f_staged_paths.result()
++        unstaged_diff_paths = f_unstaged_paths.result()
+ 
+     branch = ""
+     upstream = ""
