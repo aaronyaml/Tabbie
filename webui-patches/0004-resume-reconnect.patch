@@ -1,0 +1,151 @@
+diff --git a/static/messages.js b/static/messages.js
+index ece9e0976..786c020d0 100644
+--- a/static/messages.js
++++ b/static/messages.js
+@@ -2934,6 +2934,13 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
+ 
+   // ── Shared SSE handler wiring (used for initial connection and reconnect) ──
+   let _reconnectAttempted=false;
++  // Hermes patch (webui-patches/0004): a reply can lose its connection more than once
++  // (every app switch on a phone). After a successful reconnect, a later drop gets the
++  // full retry ladder again instead of one probe and an error; capped per reply.
++  let _reconnectCycles=0;
++  function _rearmReconnect(){
++    if(_reconnectCycles<12){_reconnectCycles+=1;_reconnectAttempted=false;}
++  }
+   let _terminalStateReached=false;
+   let _deferredStreamRecoveryBound=false;
+   let _pendingStreamEndRecovery=false;
+@@ -2945,28 +2952,85 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
+       (typeof document!=='undefined'&&document.wasDiscarded===true);
+   }
+ 
++  // Hermes patch (webui-patches/0004): coming back to the app must not end a live reply.
++  // On a phone the network often needs a few seconds after the app returns (Wi-Fi wake,
++  // Tailscale reconnect), so one failed probe is retried with backoff (about 50 s in all)
++  // before the reply is marked interrupted. Going hidden again re-arms the resume hook.
++  let _resumeRecoveryInFlight=false;
++  const _RESUME_RETRY_DELAYS=[1000,2000,3000,5000,8000,12000,20000];
+   function _reattachOrRestoreAfterDeferredStreamError(source){
+     if(_terminalStateReached||_streamFinalized) return;
+     if((S.session&&S.session.session_id)!==activeSid) return;
+-    (async()=>{
++    if(_resumeRecoveryInFlight) return;
++    _resumeRecoveryInFlight=true;
++    const done=()=>{_resumeRecoveryInFlight=false;};
++    const attempt=async(n)=>{
++      if(_terminalStateReached||_streamFinalized||(S.session&&S.session.session_id)!==activeSid){done();return;}
++      if(_pageHiddenForStreamError()){done();_deferStreamErrorIfPageHidden(source);return;}
+       try{
+         if(streamId){
+-          const st=await api(`/api/chat/stream/status?stream_id=${encodeURIComponent(streamId)}`);
+-          if(st.active){
+-            setComposerStatus('Reconnected',1000);
++          const st=await api(`/api/chat/stream/status?stream_id=${encodeURIComponent(streamId)}`,{timeoutMs:8000,retries:0,timeoutToast:false});
++          if(_terminalStateReached||_streamFinalized){done();return;}
++          if(st&&(st.active||st.replay_available)){
++            done();
++            setComposerStatus(st.active?'Reconnected':'Restoring stream…',1000);
+             _wireSSE(new EventSource(new URL(`api/chat/stream?stream_id=${encodeURIComponent(streamId)}${_runJournalReplayParams()}`,document.baseURI||location.href).href,{withCredentials:true}));
+             return;
+           }
+         }
+       }catch(_){
+-        if(_deferStreamErrorIfOffline()||_pageHiddenForStreamError()) return;
++        if(_deferStreamErrorIfOffline()){done();return;}
+       }
+-      if(await _restoreSettledSession(source, {preserveVisibleOnShorterTerminalSnapshot:true})) return;
+-      if(_deferStreamErrorIfOffline()||_pageHiddenForStreamError()) return;
++      try{
++        if(await _restoreSettledSession(source, {preserveVisibleOnShorterTerminalSnapshot:true})){done();return;}
++      }catch(_){}
++      if(_deferStreamErrorIfOffline()){done();return;}
++      const delay=_RESUME_RETRY_DELAYS[n];
++      if(delay!==undefined){
++        setComposerStatus('Reconnecting…');
++        setTimeout(()=>{void attempt(n+1);},delay);
++        return;
++      }
++      done();
++      if(_pageHiddenForStreamError()){_deferStreamErrorIfPageHidden(source);return;}
+       _flushReasoningToAnchor();
+       _scheduleAnchorRegistryCleanup(120000);
+       _handleStreamError(source);
+-    })();
++    };
++    void attempt(0);
++  }
++
++  // Hermes patch (webui-patches/0004): after a few seconds in the background the OS may
++  // have closed the socket without the EventSource noticing: it still reports OPEN and
++  // never receives another event, so the reply sits on "Composing…" forever. When the
++  // page comes back after being hidden for 2 s or more, reattach the stream. The server
++  // replays what was missed from its run journal (after_seq), so nothing is duplicated.
++  const _RESUME_STALE_MS=2000;
++  let _resumeWatchBound=false;
++  function _bindResumeWatch(){
++    if(_resumeWatchBound||!streamId||typeof document==='undefined') return;
++    _resumeWatchBound=true;
++    let hiddenAt=_pageHiddenForStreamError()?Date.now():0;
++    const onChange=()=>{
++      if(_terminalStateReached||_streamFinalized){
++        document.removeEventListener('visibilitychange',onChange);
++        window.removeEventListener('pageshow',onChange);
++        return;
++      }
++      if(_pageHiddenForStreamError()){if(!hiddenAt) hiddenAt=Date.now();return;}
++      const away=hiddenAt?Date.now()-hiddenAt:0;
++      hiddenAt=0;
++      if(away<_RESUME_STALE_MS) return;
++      if(_deferredStreamRecoveryBound||_resumeRecoveryInFlight) return;
++      if(!_isSessionCurrentPane(activeSid)) return;
++      const live=LIVE_STREAMS[activeSid];
++      if(!live||!live.source||live.streamId!==streamId) return;
++      const src=live.source;
++      _closeSource(src);
++      _reattachOrRestoreAfterDeferredStreamError(src);
++    };
++    document.addEventListener('visibilitychange',onChange);
++    window.addEventListener('pageshow',onChange);
+   }
+ 
+   function _deferStreamErrorIfPageHidden(source){
+@@ -6283,8 +6347,14 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
+           }catch(_){
+             // Runtime ownership is authoritative here.  If the probe itself
+             // fails, do not infer completion from already-cleared session
+-            // fields; surface the existing interrupted-stream path instead.
+-            if(isCurrent()) _handleStreamError(live.source);
++            // fields. Hermes patch (webui-patches/0004): the network is often
++            // still waking up when this runs right after the app returns, so
++            // go through the retrying reattach instead of failing the turn.
++            if(isCurrent()){
++              live.cancelIdleRecovery();
++              _closeSource(live.source);
++              _reattachOrRestoreAfterDeferredStreamError(live.source);
++            }
+             return;
+           }
+           if(!isCurrent()) return;
+@@ -6330,6 +6400,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
+       _cancelAnimationFramePendingStreamRender();
+     }};
+     _bindSidebarIdleRecovery(LIVE_STREAMS[activeSid]);
++    _bindResumeWatch();
+ 
+     // Note on #631 Bug B: the original PR description stated the server
+     // "replays buffered token events" on reconnect, and proposed resetting
+@@ -7424,11 +7495,13 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
+             const st=await api(`/api/chat/stream/status?stream_id=${encodeURIComponent(streamId)}`);
+             if(st&&st.active){
+               setComposerStatus('Reconnected',1000);
++              _rearmReconnect();
+               _wireSSE(new EventSource(new URL(`api/chat/stream?stream_id=${encodeURIComponent(streamId)}${_runJournalReplayParams()}`,document.baseURI||location.href).href,{withCredentials:true}));
+               return;
+             }
+             if(st&&st.replay_available){
+               setComposerStatus('Restoring stream…');
++              _rearmReconnect();
+               _wireSSE(new EventSource(new URL(`api/chat/stream?stream_id=${encodeURIComponent(streamId)}${_runJournalReplayParams()}`,document.baseURI||location.href).href,{withCredentials:true}));
+               return;
+             }
