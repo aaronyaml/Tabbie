@@ -159,8 +159,38 @@ def test_live_draft_only_whole_words_and_main_worker(tmp_path, monkeypatch):
     run.apply_claude(delta("sub-agent words ", parent="toolu_1"), now=3)
     run.draft_write(run._draft, 10, force=True)
     assert "sub-agent" not in json.loads((tmp_path / "r1" / "draft.json").read_text())["text"]
+    # a tool call keeps the words so far; the next text block joins after a blank line
     run.apply_claude({"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "tool_use"}}}, now=11)
-    assert json.loads((tmp_path / "r1" / "draft.json").read_text())["text"] == ""
+    assert json.loads((tmp_path / "r1" / "draft.json").read_text())["text"] == "Hello there, the key is "
+    run.apply_claude({"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "text"}}}, now=12)
+    run.apply_claude(delta("Done now "), now=13)
+    run.draft_write(run._draft, 20, force=True)
+    assert json.loads((tmp_path / "r1" / "draft.json").read_text())["text"].endswith("\n\nDone now ")
+    # finished: the draft becomes exactly the final reply, marked final, and nothing rewrites it
+    run.apply_claude({"type": "result", "subtype": "success", "result": "All done."}, now=21)
+    d = json.loads((tmp_path / "r1" / "draft.json").read_text())
+    assert d["text"] == "All done. " and d["final"] is True
+    run.draft_write("late timer text ", 30, force=True)
+    assert json.loads((tmp_path / "r1" / "draft.json").read_text())["text"] == "All done. "
+
+
+def test_live_draft_failed_run_clears_and_codex_messages_join(tmp_path, monkeypatch):
+    monkeypatch.setattr(agents, "REQUESTS_DIR", tmp_path)
+    run = agents.AgentRun("r2", "s1")
+    run.base = tmp_path
+    run.apply_codex({"type": "item.completed", "item": {"id": "m1", "type": "agent_message", "text": "Looking at it."}}, now=1)
+    assert json.loads((tmp_path / "r2" / "draft.json").read_text())["text"] == "Looking at it. "
+    run.apply_codex({"type": "item.completed", "item": {"id": "m2", "type": "agent_message", "text": "Fixed."}}, now=2)
+    assert json.loads((tmp_path / "r2" / "draft.json").read_text())["text"] == "Looking at it.\n\nFixed. "
+    run.apply_codex({"type": "turn.completed", "usage": {}}, now=3)
+    d = json.loads((tmp_path / "r2" / "draft.json").read_text())
+    assert d["text"] == "Fixed. " and d["final"] is True
+    bad = agents.AgentRun("r3", "s1")
+    bad.base = tmp_path
+    bad.apply_claude({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Trying this "}}}, now=1)
+    bad.draft_write(bad._draft, 5, force=True)
+    bad.apply_claude({"type": "result", "subtype": "error_during_execution", "is_error": True}, now=6)
+    assert json.loads((tmp_path / "r3" / "draft.json").read_text())["text"] == ""
 
 
 def test_app_added_item_gets_a_name_and_its_hidden_field(op):

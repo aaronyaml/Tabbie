@@ -388,7 +388,9 @@ class AgentRun:
             self.take_partial(ev, now)
             return False  # the draft has its own small file; agents.json is untouched
         if t == "result":
-            self.draft_write("", now, force=True)
+            ok = not ev.get("is_error") and ev.get("subtype", "success") == "success"
+            # the finished reply (exactly what the chat will show) stays until the real message lands
+            self.draft_close(now, keep=ok, text=ev.get("result") if isinstance(ev.get("result"), str) else None)
         if t in ("assistant", "user"):
             step_log_claude(self, ev, now)  # planner / hand-off runs keep no transcript: their own step log
         if t == "system" and st == "init":
@@ -546,25 +548,48 @@ class AgentRun:
     # -- live draft: the main worker's words as it writes them (draft.json, typed out by live-draft.js) --
     def take_partial(self, ev: dict, now: float) -> None:
         """One --include-partial-messages chunk. Only the main worker's text counts (a sub-agent's chunks
-        carry parent_tool_use_id); a tool call starting means that text was narration, so the draft clears."""
+        carry parent_tool_use_id). Every text block of the run adds to the draft (a blank line between
+        blocks), so the chat types the worker's words from the first one, not just the last block."""
         if ev.get("parent_tool_use_id") or self.file_name != "agents.json":
             return
         e = ev.get("event") or {}
         et = e.get("type")
         if et == "content_block_start":
-            kind = (e.get("content_block") or {}).get("type")
-            if kind == "text":
-                self._draft = ""
-            elif kind == "tool_use":
-                self._draft = ""
-                self.draft_write("", now, force=True)
+            if (e.get("content_block") or {}).get("type") == "text":
+                self._draft_closed = False  # a run that woke up again (background task) writes on
+                if getattr(self, "_draft", "").strip():
+                    self._draft = self._draft.rstrip() + "\n\n"
         elif et == "content_block_delta":
             d = e.get("delta") or {}
             if d.get("type") == "text_delta" and d.get("text"):
                 self._draft = (getattr(self, "_draft", "") + d["text"])[-DRAFT_MAX:]
                 self.draft_write(self._draft, now)
 
-    def draft_write(self, text: str, now: float, force: bool = False) -> None:
+    def take_message(self, text: str, now: float) -> None:
+        """A whole message (Codex sends no deltas): it joins the draft at once."""
+        if self.file_name != "agents.json" or not text.strip():
+            return
+        self._draft_closed = False
+        self._last_message = text
+        cur = getattr(self, "_draft", "")
+        self._draft = ((cur.rstrip() + "\n\n") if cur.strip() else "") + text
+        self._draft = self._draft[-DRAFT_MAX:]
+        self.draft_write(self._draft + " ", now, force=True)  # trailing space: the last word goes out too
+
+    def draft_close(self, now: float, keep: bool, text: str | None = None) -> None:
+        """The worker finished. keep: its reply (text, else the draft so far) stays, marked final, until the
+        real message replaces it; else the draft clears. Either way nothing writes the draft again (a late
+        timer can't retype it)."""
+        final = text if (text and text.strip()) else getattr(self, "_draft", "")
+        if keep and final.strip():
+            self.draft_write(final[-DRAFT_MAX:] + " ", now, force=True, final=True)
+        else:
+            self.draft_write("", now, force=True)
+        self._draft_closed = True
+
+    def draft_write(self, text: str, now: float, force: bool = False, final: bool = False) -> None:
+        if getattr(self, "_draft_closed", False):
+            return  # finished: the final draft stays as written
         last = getattr(self, "_draft_saved", 0.0)
         if not force and now - last < DRAFT_EVERY:
             if getattr(self, "_draft_timer", None) is None:  # the tail still lands if no more chunks come
@@ -588,7 +613,8 @@ class AgentRun:
         text = text[:cut + 1] if cut >= 0 else ""
         try:
             write_json((self.base or REQUESTS_DIR) / self.request_id / "draft.json",
-                       {"text": _scrub(text) if text else "", "at": now, "seq": self._draft_seq})
+                       {"text": _scrub(text) if text else "", "at": now, "seq": self._draft_seq,
+                        **({"final": True} if final and text else {})})
         except OSError:
             pass
 
@@ -722,6 +748,7 @@ class AgentRun:
                 step = _short(it["text"], 140)
                 if t == "item.completed":
                     self.take_text(main, it["text"], now, key=it.get("id"))
+                    self.take_message(it["text"], now)
             elif k == "command_execution":
                 step = "Running: " + _short(_codex_cmd(it.get("command")), 120)
                 if t == "item.started":
@@ -737,11 +764,13 @@ class AgentRun:
                 return True
             return False
         if t == "turn.completed":
+            self.draft_close(now, keep=True, text=getattr(self, "_last_message", None))
             u = ev.get("usage") or {}
             main["tokens"] += int(u.get("input_tokens") or 0) + int(u.get("output_tokens") or 0)
             main["output_tokens"] += int(u.get("output_tokens") or 0)
             return True
         if t in ("turn.failed", "error"):
+            self.draft_close(now, keep=False)
             main["step"] = _short((ev.get("error") or {}).get("message") if isinstance(ev.get("error"), dict)
                                   else ev.get("message") or "Failed", 140)
             return True
