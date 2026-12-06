@@ -40,7 +40,8 @@ os.environ["PATH"] = os.pathsep.join([str(HOME / ".hermes/bin"), str(HOME / ".lo
 sys.path.insert(0, str(ROOT))
 from hmem import agents as agent_set  # noqa: E402
 from hmem import motion as motion_studio  # noqa: E402
-from hmem import setup_news  # noqa: E402  (steps added since install: the WebUI offers them unless seen here)
+from hmem import setup_news  # noqa: E402
+from hmem import ports  # noqa: E402  (free ports for the secure address etc.; names an app that blocks one)  (steps added since install: the WebUI offers them unless seen here)
 import types as _types  # noqa: E402
 _pkg = _types.ModuleType("cc_sidecar_pkg"); _pkg.__path__ = [str(ROOT / "plugin" / "command-centre")]
 sys.modules.setdefault("cc_sidecar_pkg", _pkg)
@@ -94,8 +95,10 @@ def state() -> dict:
         "hub_in": lambda: have("hermes") and bool(hub) and re.search(
             rf"^{re.escape(hub)} .*\n(?:\s+.*\n)*?\s+#\d+\s+\S+\s+oauth", sh(["hermes", "auth", "list"])[1] + "\n", re.M) is not None,
         # every service in services/ (an update can add one, e.g. the cc-sidecar), not just the WebUI
-        "services": lambda: all(sh(["launchctl", "list", t.name[: -len(".plist.template")]])[0] == 0
+        # installed AND running: a service that keeps crashing (say, its port is taken) isn't "running"
+        "services": lambda: all(_running(t.name[: -len(".plist.template")])
                                 for t in (ROOT / "services").glob("*.plist.template")),
+        "ports": lambda: ports.pick(save=False),
         "trusted": lambda: CADDY_CA.exists() and sh(["security", "verify-cert", "-c", str(CADDY_CA)])[0] == 0,
         "git": lambda: sh(["xcode-select", "-p"])[0] == 0 and have("git"),
         # Linked isn't enough: Hermes loads a user plugin only once it's enabled.
@@ -105,10 +108,12 @@ def state() -> dict:
     ts = tailscale()
     if ts:
         checks["ts_on"] = lambda: sh(ts + ["status"])[0] == 0
-        checks["ts_served"] = lambda: "127.0.0.1:8788" in sh(ts + ["serve", "status"])[1] or "127.0.0.1:8787" in sh(ts + ["serve", "status"])[1]
+        checks["ts_served"] = lambda: any(f"127.0.0.1:{p}" in sh(ts + ["serve", "status"])[1]
+                                          for p in (ports.saved()["tailscale"], 8787))
     with ThreadPoolExecutor(max_workers=len(checks)) as ex:
         futs = {k: ex.submit(fn) for k, fn in checks.items()}
-        got = {k: bool(f.result()) for k, f in futs.items()}
+        got = {k: f.result() if k == "ports" else bool(f.result()) for k, f in futs.items()}
+    pr = got.pop("ports")
     ts_url = ""
     if got.get("ts_on"):
         try:
@@ -130,13 +135,23 @@ def state() -> dict:
         "cert": {"caddy": have("caddy"), "exists": CADDY_CA.exists(), "trusted": got["trusted"]},
         "tailscale": {"installed": bool(ts), "connected": got.get("ts_on", False), "served": got.get("ts_served", False),
                       "url": ts_url},
-        "open_url": "https://hermes.local",
+        "open_url": ports.url(),
+        "http_url": ports.url(scheme="http"),
+        # roles with no free port, and the apps holding them (the page offers to quit each one)
+        "ports": {"blocked": [dict(b, text=ports.describe(b)) for b in pr["blocked"] + pr["fixed"]],
+                  "moved": pr["moved"], "url": pr["url"]},
         "motion": _motion(),
         "onepassword": _onepassword(),
     }
 
 
 _OP_CACHE: dict = {}
+
+
+def _running(label: str) -> bool:
+    """Loaded, and either running now or (a scheduled one, like the Dreamer) its last run ended fine."""
+    rc, out = sh(["launchctl", "list", label])
+    return rc == 0 and ('"PID" =' in out or re.search(r'"LastExitStatus" = 0;', out) is not None)
 
 
 def _onepassword() -> dict:
@@ -296,7 +311,12 @@ def do(body: dict) -> dict:
         ts = tailscale()
         if not ts:
             return {"ok": False, "error": "Tailscale isn't installed yet."}
-        return {"ok": True, "job": job(ts + ["serve", "--bg", "8788"], "Sharing on Tailscale")}
+        return {"ok": True, "job": job(ts + ["serve", "--bg", str(ports.saved()["tailscale"])], "Sharing on Tailscale")}
+    if a == "free_port":  # quit the app holding a port Tabbie can't do without (ports.free refuses any other port)
+        p = body.get("port")
+        if not isinstance(p, int):
+            return {"ok": False, "error": "Which port?"}
+        return ports.free(p)
     if a == "seen":  # a step was shown here (done or skipped): the WebUI won't offer it again after an update
         setup_news.mark([str(i) for i in (body.get("ids") or [])][:20])
         return {"ok": True}

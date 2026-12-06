@@ -89,10 +89,14 @@ def health() -> int:
     check("Hermes gateway", bool(re.search(r"running|supervised", _out(["hermes", "gateway", "status"])[1])),
           "hermes gateway install")
     check("Hermes WebUI", _http("http://127.0.0.1:8787/health") == 200, "hub logs webui")
+    from hmem import ports
+    pr = ports.pick(save=False)
+    for b in pr["blocked"] + pr["fixed"]:  # a taken port is the usual reason the proxy won't start
+        check(ports.describe(b), False, "quit it, or run bin\\setup (it offers to)")
     check("HTTPS proxy (Caddy)", st.get("caddy", False), "hub logs caddy")
     check("Tabbie helper (cc-sidecar)", st.get("sidecar", False), "hub logs sidecar")
     check("hermes.local (mDNS)", st.get("mdns", False), "hub logs mdns", optional=True)
-    check("WebUI via hermes.local", _http("https://hermes.local/login") == 200, optional=True)
+    check(f"WebUI via {ports.url()}", _http(ports.url() + "/login") == 200, optional=True)
     plugins = _out(["hermes", "plugins", "list"])[1]
     for p in ("command-centre", "fragment-memory", "limits", "workboard"):
         check(f"Plugin {p} enabled", bool(re.search(rf"^. {re.escape(p)} .*enabled", plugins, re.M)),
@@ -182,7 +186,8 @@ def update() -> int:
 def main(argv: list[str]) -> int:
     cmd = argv[0] if argv else "open"
     if cmd == "open":
-        os.startfile("https://hermes.local")  # type: ignore[attr-defined]
+        from hmem import ports
+        os.startfile(ports.url())  # type: ignore[attr-defined]
     elif cmd == "cli":
         return subprocess.call([shutil.which("hermes") or "hermes", *argv[1:]])
     elif cmd == "health":

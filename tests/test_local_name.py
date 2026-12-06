@@ -41,7 +41,7 @@ def test_updater_fills_the_saved_admin_port(tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform == "win32", reason="bash script")
 def test_address_is_always_hermes_local():
     out = subprocess.run([str(ROOT / "bin" / "tabbie-host")], capture_output=True, text=True, timeout=30).stdout.strip()
-    assert out == "hermes.local"
+    assert re.fullmatch(r"https://hermes\.local(:\d+)?", out)
 
 
 def test_mdns_publishes_every_lan_address_not_just_the_default_route():

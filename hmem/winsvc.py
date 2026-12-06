@@ -70,6 +70,11 @@ def env() -> dict:
     extra = [str(hermes_home() / "bin"), str(Path.home() / ".local" / "bin")]
     e.update(HOME=home, PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
              PATH=os.pathsep.join(extra + [e.get("PATH", "")]))
+    try:  # Tabbie's ports (443 or the next free one, ...): the Caddyfile and the mDNS publisher read these
+        from hmem import ports
+        e.update(ports.env())
+    except Exception:  # noqa: BLE001  (defaults in the Caddyfile still work)
+        pass
     return e
 
 
@@ -113,6 +118,14 @@ def _log(msg: str) -> None:
 def _start(name: str, spec: dict) -> subprocess.Popen | None:
     log = Path(spec["log"])
     log.parent.mkdir(parents=True, exist_ok=True)
+    if name == "caddy":  # like bin/caddy-run: a port another app took since last time moves to a free one
+        try:
+            from hmem import ports
+            r = ports.pick()
+            for b in r["blocked"] + r["fixed"]:
+                _log("caddy: " + ports.describe(b))
+        except Exception as exc:  # noqa: BLE001
+            _log(f"caddy: couldn't check ports ({exc})")
     try:
         with open(log, "ab") as out:
             p = subprocess.Popen(spec["argv"], cwd=str(spec["cwd"]), env=env(), stdin=subprocess.DEVNULL,

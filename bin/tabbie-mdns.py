@@ -36,7 +36,7 @@ def main() -> None:
                 ip = new
                 if ip:
                     zc = Zeroconf(interfaces=[ip], ip_version=IPVersion.V4Only)
-                    info = ServiceInfo("_https._tcp.local.", "Hermes._https._tcp.local.", port=443,
+                    info = ServiceInfo("_https._tcp.local.", "Hermes._https._tcp.local.", port=int(os.environ.get("TABBIE_HTTPS_PORT") or 443),
                                        properties={"path": "/"}, server=NAME, addresses=[socket.inet_aton(ip)])
                     zc.register_service(info, allow_name_change=True)
                     print(f"{datetime.now():%Y-%m-%d %H:%M:%S} published {NAME.rstrip('.')} -> {ip}", flush=True)

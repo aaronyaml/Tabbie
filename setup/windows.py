@@ -33,6 +33,16 @@ sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
 from hmem.paths import hermes_home, link_dir, is_link, unlink  # noqa: E402
 
+
+def _ports():
+    from hmem import ports
+    return ports
+
+
+def _url(scheme: str = "https") -> str:
+    """Tabbie's address: hermes.local, plus a port if another app had the usual one (hmem/ports.py)."""
+    return _ports().url(scheme=scheme)
+
 HOME = Path.home()
 LOCAL_BIN = HOME / ".local" / "bin"
 PROGRAMS = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData" / "Local")) / "Programs"
@@ -495,6 +505,8 @@ def s_services(pw_changed: bool) -> None:
     if not _password_set():
         fail("Set a WebUI password first (step 6), then run bin\\setup.ps1 again.")
         return
+    from hmem import ports  # 443/80/8788/2019 move to a free port; name (and offer to quit) what blocks the rest
+    ports.setup(ASK)
     if winsvc.installed() and winsvc.running():
         winsvc.request_restart(["supervisor"])
         ok("Restarting the services")
@@ -512,7 +524,7 @@ def s_services(pw_changed: bool) -> None:
 
 
 def s_cert() -> None:
-    step("Secure address", "https://hermes.local on your home network, with a padlock.")
+    step("Secure address", f"{_url()} on your home network, with a padlock.")
     ca = Path(os.environ.get("APPDATA", HOME / "AppData" / "Roaming")) / "Caddy" / "pki" / "authorities" / "local" / "root.crt"
     if not have("caddy"):
         fail("Caddy is missing. Run bin\\setup.ps1 again (Tools step).")
@@ -525,7 +537,7 @@ def s_cert() -> None:
         warn("Caddy hasn't made its certificate yet (is the service running? hub logs caddy). Re-run later.")
         return
     shutil.copy(ca, ROOT / "state" / "ca" / "hermes-ca.crt")
-    ok("Phone certificate ready at http://hermes.local/hermes-ca.crt")
+    ok(f"Phone certificate ready at {_url('http')}/hermes-ca.crt")
     trusted = "Caddy Local Authority" in out(["certutil", "-user", "-store", "Root"])[1]
     if trusted:
         ok("This computer trusts it")
@@ -560,13 +572,13 @@ def s_motion() -> None:
 
 def s_phone() -> None:
     step("Your phone", "Optional. Use Tabbie from your phone, at home or anywhere.")
-    say(f"{B}At home (same Wi-Fi):{N} open {B}http://hermes.local/hermes-ca.crt{N} on the phone and install it.")
+    say(f"{B}At home (same Wi-Fi):{N} open {B}{_url('http')}/hermes-ca.crt{N} on the phone and install it.")
     say("  iPhone: then Settings › General › About › Certificate Trust Settings → turn it on.")
-    say(f"  Then open {B}https://hermes.local{N}. Windows may ask to let Python through the firewall")
+    say(f"  Then open {B}{_url()}{N}. Windows may ask to let Python through the firewall")
     say("  (hermes.local and the HTTPS proxy): allow it on private networks only.")
     print()
     say(f"{B}Away from home:{N} install Tailscale on this computer and the phone (same account), then run:")
-    say(f"  {B}tailscale serve --bg 8788{N}   and open this computer's .ts.net address on the phone.")
+    say(f"  {B}tailscale serve --bg {_ports().saved()['tailscale']}{N}   and open this computer's .ts.net address on the phone.")
 
 
 def s_check() -> None:
@@ -617,7 +629,7 @@ def main() -> int:
         s_check()
     if not A.only:
         print(f"\n{G}{B}━━ Done {'━' * 70}{N}")
-        say(f"Open Tabbie:   {B}https://hermes.local{N}   (or run bin\\hub.cmd)")
+        say(f"Open Tabbie:   {B}{_url()}{N}   (or run bin\\hub.cmd)")
         say("Log in with your WebUI password. Anything marked ! above can be fixed by running bin\\setup.ps1 again.")
     return 0
 

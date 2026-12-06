@@ -1,0 +1,11 @@
+#!/bin/bash
+# launchd entrypoint for Tabbie's HTTPS proxy: bin/caddy-run /path/to/caddy run --config ...
+# Before each start it re-checks Tabbie's ports (hmem/ports.py): one another app has taken since last
+# time moves to the next free one (443 -> 8443 -> 9443, 80 -> 8080 -> 8880, ...), so a port clash
+# changes the address instead of keeping Tabbie down. The choice lands in state/ports.env, which the
+# Caddyfile, hermes.local's announcement and bin/hub all read.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="$HOME/.hermes/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+(cd "$ROOT" && /usr/bin/env python3 -m hmem.ports pick --quiet) || echo "$(date '+%F %T') caddy-run: couldn't check ports; using the last choice"
+set -a; [ -f "$ROOT/state/ports.env" ] && . "$ROOT/state/ports.env"; set +a
+exec "$@"

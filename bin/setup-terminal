@@ -345,10 +345,10 @@ if { [ "$ASK" = 0 ] && [ -n "$SERVICES" ]; } || { [ "$ASK" = 1 ] && yn "$Q" "$DE
     bin/link-tools --check >/dev/null || warn "Background services can't find Claude Code or Codex. Install one (step 3), then run bin/setup --services again."
     CADDY="$(command -v caddy || echo "$HOME/.local/bin/caddy")"
     CADMIN="$(bin/tabbie-host --admin)"
-    for p in 80 443 8787 8794; do  # ports Tabbie needs: say which app holds one, instead of a service that won't start
-      who="$(lsof -nP -iTCP:$p -sTCP:LISTEN -Fc 2>/dev/null | sed -n 's/^c//p' | head -1)"
-      case "$who" in ""|caddy|Python|python*|uv|hermes*) ;; *) warn "Port $p is used by $who. Quit it (or change its port), then run bin/setup --services again." ;; esac
-    done
+    # Ports: 443/80/8788/2019 move to the next free one if another app has them (hmem/ports.py);
+    # 8787/8794 can't, so name the app holding one and offer to quit it.
+    if [ "$ASK" = 1 ]; then /usr/bin/env python3 -m hmem.ports setup --ask; else /usr/bin/env python3 -m hmem.ports setup; fi \
+      && ok "Ports: Tabbie will be at $(/usr/bin/env python3 -m hmem.ports get url)"
     for t in services/*.plist.template; do
       label="$(basename "$t" .plist.template)"
       [ -n "$MISSING" ] && case " $MISSING " in *" $label "*) ;; *) continue ;; esac
@@ -364,9 +364,12 @@ else
 fi
 fi
 
+URL="$(/usr/bin/env python3 -m hmem.ports get url 2>/dev/null)"; URL="${URL:-https://hermes.local}"
+HTTP_URL="$(/usr/bin/env python3 -m hmem.ports get http_url 2>/dev/null)"; HTTP_URL="${HTTP_URL:-http://hermes.local}"
+
 # ── 8. secure address ─────────────────────────────────────────────────────────────────────────────
 if want cert; then
-step "Secure address" "https://hermes.local on your home network, with a padlock."
+step "Secure address" "$URL on your home network, with a padlock."
 CA="$HOME/Library/Application Support/Caddy/pki/authorities/local/root.crt"
 if ! have caddy; then
   fail "Caddy is missing. Install it with bin/install-tool caddy, then run bin/setup again."
@@ -375,7 +378,7 @@ else
   if [ ! -f "$CA" ]; then
     warn "Caddy hasn't made its certificate yet (is the service running? bin/hub logs caddy). Re-run later."
   else
-    cp "$CA" state/ca/hermes-ca.crt && ok "Phone certificate ready at http://hermes.local/hermes-ca.crt"
+    cp "$CA" state/ca/hermes-ca.crt && ok "Phone certificate ready at $HTTP_URL/hermes-ca.crt"
     if security verify-cert -c "$CA" >/dev/null 2>&1; then
       ok "This Mac trusts it"
     elif yn "Trust it on this Mac (removes browser warnings)? macOS asks for your password." y; then
@@ -475,10 +478,10 @@ fi
 # ── 11. phone ──────────────────────────────────────────────────────────────────────────────────────
 if want phone; then
 step "Your phone" "Optional. Use Tabbie from your phone, at home or anywhere."
-PORT=8788
-say "${B}At home (same Wi-Fi):${N} open ${B}http://hermes.local/hermes-ca.crt${N} on the phone and install it."
+PORT="$(/usr/bin/env python3 -m hmem.ports get tailscale 2>/dev/null)"; PORT="${PORT:-8788}"
+say "${B}At home (same Wi-Fi):${N} open ${B}$HTTP_URL/hermes-ca.crt${N} on the phone and install it."
 say "  iPhone: then Settings › General › About › Certificate Trust Settings → turn it on."
-say "  Then open ${B}https://hermes.local${N}."
+say "  Then open ${B}$URL${N}."
 echo
 TS=""; for c in tailscale /Applications/Tailscale.app/Contents/MacOS/Tailscale; do
   [ -z "$TS" ] && { have "$c" || [ -x "$c" ]; } && TS="$c"
@@ -533,7 +536,7 @@ fi
 [ -n "$ONLY" ] && exit 0
 echo
 printf '%s━━ Done %s%s\n' "$G$B" "$(printf '━%.0s' $(seq 1 75))" "$N"
-say "Open Tabbie:   ${B}https://hermes.local${N}   (or run bin/hub)"
+say "Open Tabbie:   ${B}$URL${N}   (or run bin/hub)"
 [ -n "${TS_URL:-}" ] && say "From anywhere: ${B}$TS_URL${N}   (Tailscale on)"
 say "Log in with your WebUI password. Anything marked ! above can be fixed by running bin/setup again."
 echo

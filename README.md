@@ -452,6 +452,16 @@ service that's already running is never touched, except when an update changes i
 then it's reinstalled with the other restarts, once Tabbie is idle. Nothing is exposed to the internet. Always open Tabbie through
 Caddy (`https://hermes.local`, or `bin/hub`): the bare WebUI on `127.0.0.1:8787` lacks Tabbie's icons and page addresses.
 
+**Ports.** If another app already uses one of Caddy's ports, Tabbie takes the next free one instead
+of failing to start: HTTPS 443 → 8443 → 9443 (the address becomes `https://hermes.local:8443`),
+HTTP 80 → 8080 → 8880, Tailscale's upstream 8788 → 8798 → 8808, admin 2019 → 2029 → …
+(`hmem/ports.py`, checked by `bin/caddy-run` each time Caddy starts). The choice is kept in
+`state/ports.json`, so bookmarks keep working, and `bin/hub`, `hermes.local`'s Bonjour entry and setup
+all follow it. The WebUI (8787) and the helper (8794) can't move: if another app holds one, or every
+candidate for a role is taken, `bin/hub health` and setup name the app, and the setup page offers a
+**Quit** button for it (only for a port that's actually blocking Tabbie). Wherever this README says
+`https://hermes.local`, `bin/tabbie-host` prints this Mac's actual address.
+
 **Trust the local HTTPS certificate** (once per device). It enables passkeys and the installable app:
 
 - Mac: open Keychain Access and trust Caddy's local CA.

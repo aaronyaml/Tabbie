@@ -230,6 +230,27 @@ const btn = (key, label, attrs, primary) => `<button type="button" class="btn ${
 const log = (key) => (busy[key] && busy[key].lines && busy[key].lines.length)
   ? `<div class="log">${esc(busy[key].lines.slice(-40).join('\n'))}</div>` : '';
 
+// Ports: Tabbie moves its address to a free port by itself (443 taken: https://hermes.local:8443). Only a
+// role with no free port at all, or the web app's own port, needs the person: name the app, offer to quit it.
+function portsNote() {
+  const p = S.ports || { blocked: [] };
+  const moved = S.open_url && S.open_url !== 'https://hermes.local'
+    ? `<p class="note">Another app uses the usual port, so Tabbie's address is <code>${esc(S.open_url)}</code>.</p>` : '';
+  if (!p.blocked.length) return moved;
+  const quits = [];
+  for (const b of p.blocked) for (const h of b.holders) {
+    if (!quits.some((q) => q.port === h.port)) quits.push({ port: h.port, name: h.name });
+  }
+  return moved + `<div class="banner bad" role="alert"><b>Another app is using a port Tabbie needs.</b>
+    ${p.blocked.map((b) => `<div style="margin-top:6px">${esc(b.text)}</div>`).join('')}
+    ${quits.length ? `<div class="btns" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${quits.map((q) =>
+      btn('free-' + q.port, `Quit ${q.name}`, `data-freeport="${q.port}" data-freename="${esc(q.name)}"`, true)).join('')}</div>
+      <p class="note" style="margin:8px 0 0">Unsaved work in that app may be lost. Or quit it yourself, then press Check again.</p>`
+      : '<p class="note" style="margin:8px 0 0">macOS or another user owns it. Restart the Mac, or turn off that app or service, then press Check again.</p>'}
+    <p style="margin:10px 0 0"><button type="button" class="btn" data-recheck>Check again</button></p>
+    ${log('free')}</div>`;
+}
+
 // ── steps ─────────────────────────────────────────────────────────────────────────────────────────
 const VIEWS = {
   name: () => `<h2>Hi! What should Tabbie call you?</h2>
@@ -307,12 +328,13 @@ const VIEWS = {
   services: () => `<h2>Start Tabbie</h2>
     <p class="lead">Installs Tabbie's background services so it runs whenever your Mac is on: the web app, the hub, the secure address, and the nightly Dreamer.</p>
     ${!S.password ? '<p class="banner bad">Choose a password first (step 6).</p>' : ''}
+    ${portsNote()}
     ${S.services ? `<p class="ok">✓ Tabbie is running</p><p class="note">Restarting stops anything Tabbie is in the middle of. Only restart when it's idle.</p>
-      ${btn('services', 'Restart services', 'data-act="services"', false)}` : btn('services', 'Start Tabbie', `data-act="services" ${S.password ? '' : 'disabled'}`, true)}
+      ${btn('services', 'Restart services', 'data-act="services"', false)}` : btn('services', 'Start Tabbie', `data-act="services" ${S.password ? '' : 'disabled'}`, !(S.ports && S.ports.blocked.length))}
     ${log('services')}`,
 
   cert: () => `<h2>Secure address</h2>
-    <p class="lead">Lets your browser open <code>https://hermes.local</code> with a padlock and no warnings.</p>
+    <p class="lead">Lets your browser open <code>${esc(S.open_url)}</code> with a padlock and no warnings.</p>
     ${!S.cert.caddy ? '<p class="banner bad">Install Caddy in step 3 first. Tabbie needs it.</p>'
       : S.cert.trusted ? '<p class="ok">✓ This Mac trusts Tabbie\'s certificate</p>'
       : !S.cert.exists ? '<p class="banner">Start Tabbie first (step 7), then come back.</p>'
@@ -362,7 +384,7 @@ const VIEWS = {
     const t = S.tailscale;
     const step = (n, done, text, action) => `<div class="row"><div class="what"><b>${n}. ${text}</b></div>${done ? '<span class="ok">✓ Done</span>' : (action || '')}</div>`;
     return `<h2>Use Tabbie on your phone</h2>
-      <p class="lead">At home, your phone can open <code>https://hermes.local</code> on the same Wi-Fi. To use it anywhere, Tabbie uses
+      <p class="lead">At home, your phone can open <code>${esc(S.open_url)}</code> on the same Wi-Fi. To use it anywhere, Tabbie uses
       <b>Tailscale</b>: a free, private network between your own devices. Nobody else can reach your Mac.</p>
       ${step(1, t.installed, 'Install Tailscale on this Mac and log in', btn('ts1', 'Open App Store', 'data-act="ts_install"', !t.installed))}
       ${step(2, t.connected, 'Tailscale says Connected', '<span class="warn">Open Tailscale from the menu bar and log in</span>')}
@@ -405,6 +427,13 @@ document.addEventListener('click', async (e) => {
   if (t.hasAttribute('data-pwchange')) { window._pwChange = true; render(); return; }
   if (t.hasAttribute('data-recheck')) { await refresh(); return; }
   if (t.hasAttribute('data-finish')) { try { await api('/api/finish', {}); } catch (_) {} document.body.innerHTML = '<p style="font:16px system-ui;padding:3em;text-align:center">Setup is closed. You can close this tab.<br>Run <code>bin/setup</code> again any time.</p>'; return; }
+  if (t.dataset.freeport) {
+    const port = +t.dataset.freeport;
+    if (!window.confirm(`Quit ${t.dataset.freename} so Tabbie can use port ${port}? Unsaved work in it may be lost.`)) return;
+    const ok = await run('free-' + port, 'free_port', { port });
+    note = ok ? `Quit ${t.dataset.freename}. Tabbie starts on that port within a few seconds.` : note;
+    render(); return;
+  }
   if (t.dataset.install) { await run('i-' + t.dataset.install, 'install', { tool: t.dataset.install }); return; }
   if (t.hasAttribute('data-installall')) {
     for (const tool of toolsNeeded().filter((x) => !S.tools[x])) { if (!(await run('i-' + tool, 'install', { tool }))) break; }

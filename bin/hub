@@ -1,6 +1,6 @@
 #!/bin/bash
 # hub — one command for the Hermes command centre.
-#   hub              open Hermes WebUI (https://hermes.local)
+#   hub              open Hermes WebUI (https://hermes.local, plus a port if another app had 443)
 #   hub cli          Hermes in the terminal (same config, routing, sessions)
 #   hub health       lightweight health check of every component
 #   hub doctor       check Claude Code and Codex still have the options Tabbie uses
@@ -13,13 +13,15 @@
 export PATH="$HOME/.hermes/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 UID_=$(id -u)
 HOST=hermes.local
+# Tabbie's address: hermes.local on 443, or the next free port if another app had it (hmem/ports.py).
+URL="$(sed -n 's/^TABBIE_URL=//p' "$HOME/hermes/state/ports.env" 2>/dev/null | head -1)"; URL="${URL:-https://$HOST}"
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 bad()  { printf '  \033[31m✗\033[0m %s\n' "$1"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1${3:+: $3}"; fi; }
 opt()   { if eval "$2" >/dev/null 2>&1; then ok "$1"; else printf '  \033[33m!\033[0m %s\n' "$1 (optional)${3:+: $3}"; fi; }
 
 case "${1:-open}" in
-  open) open "https://$HOST" ;;
+  open) open "$URL" ;;
   cli) shift; exec hermes "$@" ;;
   doctor)  # do Claude Code / Codex still have the options Tabbie uses? (they update themselves)
     echo "Agents"
@@ -28,10 +30,15 @@ case "${1:-open}" in
     echo "Hermes command centre"
     check "Hermes gateway (launchd)"  "hermes gateway status | grep -q -E 'running|supervised'" "hermes gateway install"
     check "Hermes WebUI"              "curl -sf -m 5 http://127.0.0.1:8787/health" "hub logs webui"
+    # A port another app holds is the usual reason the proxy or the web app won't start: name the app.
+    (cd "$HOME/hermes" && python3 -c 'import json,sys
+from hmem import ports
+r = ports.pick(save=False)
+for b in r["blocked"] + r["fixed"]: print(ports.describe(b))' 2>/dev/null) | while IFS= read -r l; do bad "$l Quit it, or run bin/setup (it offers to)"; done
     check "HTTPS proxy (Caddy)"       "launchctl list ai.hermes.caddy | grep -q '\"PID\"'" "hub logs caddy"
     check "Tabbie helper (cc-sidecar)" "launchctl list ai.hermes.cc-sidecar | grep -q '\"PID\"'" "bin/setup --services (installs it), then hub logs sidecar"
     check "$HOST (mDNS)"       "dscacheutil -q host -a name $HOST | grep -q ip_address" "hub logs mdns"
-    check "WebUI via $HOST"    "curl -sk -m 5 -o /dev/null -w '%{http_code}' https://$HOST/login | grep -q 200"
+    check "WebUI via $URL"     "curl -sk -m 5 -o /dev/null -w '%{http_code}' $URL/login | grep -q 200"
     PL="$(hermes plugins list 2>/dev/null)"
     for p in command-centre fragment-memory limits workboard; do
       check "Plugin $p enabled"       "printf '%s' \"\$PL\" | grep -E '^. $p ' | grep -q enabled" "hermes plugins enable $p, then bin/hub restart"

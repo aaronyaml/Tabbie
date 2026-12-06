@@ -17,18 +17,21 @@ lan_ips() {  # IPv4 on physical Wi-Fi/Ethernet ports (en*), skipping VPN tunnels
   done | sort -u | tr '\n' ' '
 }
 alive() { local p; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null || return 1; done; }
+# The secure address's port (443 unless another app had it: hmem/ports.py, state/ports.env).
+https_port() { sed -n 's/^TABBIE_HTTPS_PORT=\([0-9][0-9]*\)$/\1/p' "$HOME/hermes/state/ports.env" 2>/dev/null | head -1; }
 n=0
 while true; do
-  new="$(lan_ips)"
-  if [ "$new" != "$ips" ] || ! alive; then
+  new="$(lan_ips)"; port="$(https_port)"; port="${port:-443}"
+  if [ "$new" != "$ips" ] || [ "$port" != "${pub_port:-}" ] || ! alive; then
+    pub_port="$port"
     for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
     PIDS=(); ips="$new"; n=0
     for ip in $ips; do
       n=$((n + 1))
-      /usr/bin/dns-sd -P "Tabbie $n" _https._tcp local 443 "$NAME" "$ip" path=/ >/dev/null 2>&1 &
+      /usr/bin/dns-sd -P "Tabbie $n" _https._tcp local "$port" "$NAME" "$ip" path=/ >/dev/null 2>&1 &
       PIDS+=($!)
     done
-    echo "$(date '+%F %T') published $NAME -> ${ips:-nothing (no Wi-Fi or Ethernet address)}"
+    echo "$(date '+%F %T') published $NAME:$port -> ${ips:-nothing (no Wi-Fi or Ethernet address)}"
   fi
   sleep 10
 done

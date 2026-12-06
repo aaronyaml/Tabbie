@@ -1,6 +1,9 @@
 # hermes.local -> Hermes WebUI (127.0.0.1:8787). LAN / Tailscale only; everything else is dropped.
 {
 	admin {$TABBIE_CADDY_ADMIN:localhost:2019}
+	# Ports come from state/ports.env (hmem/ports.py picks free ones; bin/caddy-run loads them).
+	http_port {$TABBIE_HTTP_PORT:80}
+	https_port {$TABBIE_HTTPS_PORT:443}
 	local_certs
 	skip_install_trust
 	# Rotated server log (launchd's caddy.log only catches start-up failures now). Streams the browser
@@ -173,7 +176,7 @@ https://hermes.local {
 }
 
 # Tailscale Serve upstream (tailnet-only; Serve adds HTTPS). Loopback only, never public.
-http://:8788 {
+http://:{$TABBIE_TS_PORT:8788} {
 	bind 127.0.0.1
 	import lan_only
 	import hermes_site
@@ -188,6 +191,6 @@ http://hermes.local {
 		file_server
 	}
 	handle {
-		redir https://hermes.local{uri} 308
+		redir {$TABBIE_URL:https://hermes.local}{uri} 308
 	}
 }
