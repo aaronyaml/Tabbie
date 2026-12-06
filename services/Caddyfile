@@ -62,9 +62,9 @@
 			}
 		}
 	}
-	# Page routes: /kanban, /settings, /projects, … are the app shell for "/" (motion-boot.js turns the
+	# Page routes: /kanban, /settings, /projects, /connections, … are the app shell for "/" (motion-boot.js turns the
 	# path into the page to open, routes.js keeps the address bar on the page you're looking at).
-	@page_shell path_regexp page_shell ^/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects)/?$
+	@page_shell path_regexp page_shell ^/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)/?$
 	handle @page_shell {
 		rewrite * /
 		reverse_proxy 127.0.0.1:8787 {

@@ -2,6 +2,7 @@
  *   /kanban, /tasks, /skills, /memory, /workspaces, /profiles, /todos, /insights, /logs, /settings
  *   /settings#<sub-page>   Appearance, Preferences… (Conversation is plain /settings)
  *   /projects   the Projects overlay        /motion   the studio (motion-boot.js + motion-studio.js)
+ *   /connections   the Connections overlay (mcp-apps.js)
  *   /projects#<project>[/<tab>]   an open project (projects.js owns the hash; it's kept here)
  *   /session/<id> or /   the chat (upstream)
  * motion-boot.js (first script) turns a page address into the page to open on load; Caddy serves the
@@ -13,7 +14,7 @@
   if (window.__hxRoutes) return;
   window.__hxRoutes = true;
 
-  const PANEL = /^\/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects)\/?$/;
+  const PANEL = /^\/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)\/?$/;
   const BOOT_GRACE = 10000;  // the launch page may take a moment to show (saved chat restores first)
   const started = Date.now();
   const raw = (url) => (window.__hxMoHist ? window.__hxMoHist.replace(history.state, url) : history.replaceState(history.state, '', url));
@@ -21,6 +22,7 @@
   const panelNow = () => { try { return typeof _currentPanel !== 'undefined' && _currentPanel ? _currentPanel : 'chat'; } catch (_) { return 'chat'; } };
   const studioOpen = () => document.documentElement.classList.contains('hx-studio-open');
   const projOpen = () => document.documentElement.classList.contains('hx-proj-open');
+  const connOpen = () => document.documentElement.classList.contains('hx-conn-open');
   const sid = () => { try { return (typeof S !== 'undefined' && S && S.session && S.session.session_id) || ''; } catch (_) { return ''; } };
   const chatUrl = () => {
     const s = sid();
@@ -45,6 +47,8 @@
     if (!booting) return;
     if (booting === 'projects') {
       if (window.hxProjects && document.body) { window.hxProjects.open(); booting = null; window.__hxBootPanel = null; }
+    } else if (booting === 'connections') {
+      if (window.hxConnections && document.body) { window.hxConnections.open(); booting = null; window.__hxBootPanel = null; }
     } else if (panelNow() === booting) {
       booting = null; window.__hxBootPanel = null;
     }
@@ -64,7 +68,7 @@
     if (booting) return;           // the launch page hasn't shown yet: leave its address alone
     if (studioOpen()) { window.__hxPanelRoute = null; return; }  // the studio owns the bar (/motion…)
     const p = panelNow();
-    const want = projOpen() ? '/projects' : (p && p !== 'chat' && PANEL.test('/' + p) ? '/' + p : null);
+    const want = connOpen() ? '/connections' : projOpen() ? '/projects' : (p && p !== 'chat' && PANEL.test('/' + p) ? '/' + p : null);
     if (want) {
       window.__hxPanelRoute = want;
       // Projects keeps its own hash (projects.js); Settings puts its sub-page there; other pages have none

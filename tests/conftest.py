@@ -16,6 +16,7 @@ os.environ["TABBIE_LINKED"] = ""  # no `claude auth` / `codex login` subprocess:
 os.environ["TABBIE_NO_SERVICES"] = "1"  # never install or reload real LaunchAgents
 os.environ["TABBIE_SIDECAR_PEER_CHECK"] = "off"  # test clients are not the WebUI process
 os.environ["HERMES_WEBUI_STATE_DIR"] = os.path.join(_TMP, "webui-state")  # never the real WebUI folder list
+os.environ["TABBIE_APPS_FILE"] = os.path.join(_TMP, "mcp-apps.json")  # never the real connected apps (or Keychain)
 
 
 @pytest.fixture(autouse=True)

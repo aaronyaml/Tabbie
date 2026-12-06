@@ -1,7 +1,7 @@
 /* Tabbie — sidebar laid out like ChatGPT's (plain JS, no build step). Pairs with sidebar.css.
  * Replaces the icon rail (desktop) and the drawer's icon row (phone). One left edge, one row height.
  *   Tabbie            [search]                 brand; search opens the chat filter
- *   New chat · Motion · Projects · Scheduled   (· Chats, when another panel is showing)
+ *   New chat · Motion · Projects · Scheduled · Connections   (· Chats, when another panel is showing)
  *   Projects:  each project (tap filters the list to it, tap again for all) · New project
  *   Recents ⋯  the chats, title only. A dot only while a chat has something you haven't seen
  *              (upstream's unread / needs-attention state); "Needs you" when it waits on an answer.
@@ -197,6 +197,7 @@
   const currentPanel = () => { try { return typeof _currentPanel !== 'undefined' ? _currentPanel : 'chat'; } catch (_) { return 'chat'; } };
   const studio = () => document.documentElement.classList.contains('hx-studio-open');
   const projOpen = () => document.documentElement.classList.contains('hx-proj-open');
+  const connOpen = () => document.documentElement.classList.contains('hx-conn-open');
   function ensureFrame() {
     const sb = $('aside.sidebar');
     if (!sb) return;
@@ -212,7 +213,8 @@
       ['new', 'Edit02Icon', 'New chat', false],
       !document.documentElement.classList.contains('hx-no-motion') && ['motion', 'Video01Icon', 'Motion', studio()],
       ['projects', 'Briefcase01Icon', 'Projects', projOpen()],
-      ['panel:tasks', 'Clock01Icon', 'Scheduled', panel === 'tasks'],
+      ['panel:tasks', 'Clock01Icon', 'Scheduled', panel === 'tasks' && !connOpen()],
+      ['connections', 'Plug01Icon', 'Connections', connOpen()],
     ].filter(Boolean);
     const html = `<div class="hx-side-brand"><span class="hx-side-name">Tabbie</span>
         <button type="button" class="hx-side-ic" data-act="search" aria-label="Search chats" title="Search chats">${icon('Search01Icon', 18)}</button></div>
@@ -312,6 +314,9 @@
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
+    // Connections is an overlay (mcp-apps.js): its row opens it, every other row leaves it
+    if (act === 'connections') { if (window.hxConnections) window.hxConnections.open(); afterNav(); return; }
+    if (connOpen() && act !== 'search' && window.hxConnections) window.hxConnections.close();
     if (act === 'new') {
       // from another panel (Settings, Scheduled…) go back to the chat view first: upstream's new-chat
       // button only resets the chat, it doesn't switch panels

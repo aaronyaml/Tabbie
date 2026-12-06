@@ -1281,6 +1281,7 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     """Run the request on the conversation's executor. feed: live-feed sink (early start), else this tool
     call's. force: {provider: anthropic|openai, model} to run this one request elsewhere (the user accepted
     a limit switch)."""
+    t_begin = time.time()
     cfg = load_config()
     manifest = Manifest(r.dir)
     cwd = _cwd(r)
@@ -1398,9 +1399,13 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     cfg = {**cfg, "executor": ecfg}
     delegate = _delegate_env(r, run, parent="claude", cwd=cwd, add_dirs=add_dirs, model=claude_model,
                              effort=claude_effort, profile=profile)
-    timings: dict = {}
+    timings: dict = {"begin": t_begin}
     started = time.time()
     snap = review.snapshot(cwd) if r["project"] else None
+    if started - t_begin > 10:  # a slow start: say where it went (prompt written = after prep)
+        log_decision(event="slow_prelaunch", request=r.id, seconds=round(started - t_begin, 1),
+                     prompt_written=round((r.dir / "claude_prompt.md").stat().st_mtime - t_begin, 1)
+                     if (r.dir / "claude_prompt.md").exists() else None)
     res = run_claude(prompt, cwd=cwd, add_dirs=add_dirs, cfg=cfg, resume_session=resume, on_progress=feed,
                      session_key=r["session_id"], on_event=_agent_events(run, "claude"),
                      model=claude_model, effort=claude_effort, inbox=r.dir, profile=profile, delegate=delegate,

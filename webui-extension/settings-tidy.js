@@ -135,10 +135,10 @@
       + (j.workers || []).map(workerCard).join('')
       + `<p class="hx-st-note">Pick which model runs a chat from the model picker in the composer.</p></section>`
       + `<section class="hx-st-group"><h3>Hub</h3>${hub}</section>`
-      + `<section class="hx-st-group"><h3>Connected services</h3>`
+      + `<section class="hx-st-group"><h3>Also set up on this computer</h3>`
       + (services.length ? `<div class="hx-st-card hx-st-list">${services.map(serviceRow).join('')}</div>`
         : '<p class="hx-st-note">None set up yet.</p>')
-      + `<p class="hx-st-note">Claude Code and Codex can use these while they work. They’re added in Claude Code (<code>claude mcp</code>), Codex, the hub’s config or with each service’s own command-line tool, and their sign-ins stay there.</p></section>`
+      + `<p class="hx-st-note">Set up outside Tabbie, in Claude Code (<code>claude mcp</code>), Codex, the hub’s config or a service’s own command-line tool; only that tool may use them. To give an app to every chat, connect it under Connections in the sidebar.</p></section>`
       + (linked.length ? `<section class="hx-st-group"><h3>Other model providers</h3><div class="hx-st-card hx-st-list">`
         + linked.map((p) => `<div class="hx-st-row"><div class="hx-st-main"><b>${esc(p.name)}</b><span class="hx-st-dim">${esc([p.billing, p.worker && `runs in ${p.worker}`].filter(Boolean).join(' · '))}</span></div></div>`).join('')
         + `</div><p class="hx-st-note">Add or remove these from the model picker in the composer.</p></section>` : '');

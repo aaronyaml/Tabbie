@@ -33,6 +33,8 @@ GET /setup-news, POST /setup-news/seen {id} -> setup steps added since install, 
 GET /secrets[?force=1], POST /secrets/{add,update,delete,rotate,connect} -> Settings → Accounts → Secrets (secrets.py):
                                      1Password vault names/variables only; values go in, never out (rotate
                                      returns the new value once)
+GET /apps, GET /apps/tools?id=[&force=1], POST /apps/{connect,callback,token,disconnect,toggle} -> Settings → Apps (mcp_apps.py): MCP servers
+                                     connected in Tabbie and given to every worker; tokens stay in the Keychain
 GET /draft?id=<session>              -> the reply the running worker is writing right now (live typing)
 GET /connections[?force=1]           -> Settings → Providers: Claude Code / Codex sign-in + plan, services set up
                                        (MCP servers, CLIs) and linked model providers (connections.py; names only)
@@ -92,6 +94,7 @@ team_link = importlib.import_module("cc_sidecar_pkg.team_link")
 push = importlib.import_module("cc_sidecar_pkg.push")
 usage_insights = importlib.import_module("cc_sidecar_pkg.usage_insights")
 linkicons = importlib.import_module("cc_sidecar_pkg.linkicons")
+mcp_apps = importlib.import_module("cc_sidecar_pkg.mcp_apps")
 procutil = importlib.import_module("cc_sidecar_pkg.procutil").procutil
 _HERMES_HOME = str(PKG.parents[1])  # ~/hermes: hmem (memory + Projects) lives here
 if _HERMES_HOME not in sys.path:
@@ -652,6 +655,36 @@ def secrets_post(path: str, body: dict) -> tuple[int, dict]:
         return 500, {"ok": False, "error": "Something went wrong talking to 1Password."}
 
 
+def apps_post(path: str, body: dict) -> tuple[int, dict]:
+    """Settings → Apps. Tokens, codes and client secrets pass through once, to the Keychain; never logged."""
+    acts = {"/apps/connect": mcp_apps.start, "/apps/callback": mcp_apps.callback, "/apps/disconnect": mcp_apps.disconnect,
+            "/apps/toggle": mcp_apps.toggle,
+            "/apps/token": lambda b: mcp_apps.set_token(str(b.get("id") or ""), str(b.get("token") or ""))}
+    fn = acts.get(path)
+    if not fn:
+        return 404, {"error": "not found"}
+    try:
+        return 200, fn(body)
+    except mcp_apps.AppError as exc:
+        return 400, {"ok": False, "error": str(exc)}
+    except Exception as exc:  # never echo: the body may hold a token
+        sys.stderr.write(f"cc-sidecar apps {path}: {type(exc).__name__}\n")
+        return 500, {"ok": False, "error": "Something went wrong connecting that app."}
+
+
+def _newer_request(sid: str, rid: str) -> bool:
+    """Is there a request for this session newer than rid (ids sort by time) that the index doesn't name yet?"""
+    try:
+        names = sorted((p.name for p in common.REQUESTS_DIR.iterdir() if p.name > rid), reverse=True)
+    except OSError:
+        return False
+    for name in names[:20]:
+        req = common.read_json(common.REQUESTS_DIR / name / "request.json", {}) or {}
+        if req.get("session_id") == sid:
+            return True
+    return False
+
+
 def draft_payload(sid: str) -> dict:
     """The reply the session's running worker is writing right now (typed out live by live-draft.js).
     Cheap: the session index names the newest request; only a running one has a draft."""
@@ -661,10 +694,19 @@ def draft_payload(sid: str) -> dict:
         return {}
     rid = rids[-1]
     req = common.read_json(common.REQUESTS_DIR / rid / "request.json", {}) or {}
-    if req.get("status") not in ("executing", "planning") or req.get("session_id") != sid:
+    if req.get("session_id") != sid:
         return {"id": rid, "text": ""}
+    live = req.get("status") in ("executing", "planning")
     d = common.read_json(common.REQUESTS_DIR / rid / "draft.json", {}) or {}
-    return {"id": rid, "text": str(d.get("text") or "")[:agents.DRAFT_MAX], "seq": d.get("seq"), "at": d.get("at")}
+    # a finished worker's final words stay until the chat's real message replaces them (the hub still
+    # writes its route line after the worker ends): no gap where the reply vanishes and comes back
+    final = bool(d.get("final")) and time.time() - float(d.get("at") or 0) < 600
+    if final and not live and _newer_request(sid, rid):
+        final = False  # a new turn began before the index names it: the old reply isn't this turn's
+    if not live and not final:
+        return {"id": rid, "text": ""}
+    return {"id": rid, "text": str(d.get("text") or "")[:agents.DRAFT_MAX], "seq": d.get("seq"), "at": d.get("at"),
+            "final": final}
 
 
 def session_payload(sid: str) -> dict:
@@ -1038,6 +1080,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, providers_payload())
             if u.path == "/connections":
                 return self._send(200, connections.payload(q.get("force") == "1"))
+            if u.path == "/apps":
+                return self._send(200, mcp_apps.listing())
+            if u.path == "/apps/tools":  # live check: connect to the app and list its tools
+                aid = q.get("id", "")
+                if not mcp_apps.ID_RX.match(aid):
+                    return self._send(400, {"error": "bad app id"})
+                return self._send(200, mcp_apps.probe(aid, force=q.get("force") == "1"))
             if u.path == "/hub":
                 return self._send(200, hub_setup.options())
             if u.path == "/agents":
@@ -1173,6 +1222,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(*team_link.post(u.path, body))
             if u.path.startswith("/secrets/") and isinstance(body, dict):
                 return self._send(*secrets_post(u.path, body))
+            if u.path.startswith("/apps/") and isinstance(body, dict):
+                return self._send(*apps_post(u.path, body))
             if u.path == "/update":
                 return self._send(*update_start())
             if u.path == "/hub" and isinstance(body, dict):

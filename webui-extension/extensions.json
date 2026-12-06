@@ -79,7 +79,7 @@
       "id": "sidebar",
       "name": "Chat sidebar (ChatGPT-style)",
       "scripts": [
-        "sidebar.js?v=23"
+        "sidebar.js?v=24"
       ],
       "stylesheets": [
         "sidebar.css?v=29"
@@ -314,7 +314,7 @@
       "id": "routes",
       "name": "Page addresses (/kanban, /projects, \u2026)",
       "scripts": [
-        "routes.js?v=3"
+        "routes.js?v=4"
       ],
       "stylesheets": []
     },
@@ -332,7 +332,7 @@
       "id": "settings-tidy",
       "name": "Honest Settings (Accounts, hub model, updates)",
       "scripts": [
-        "settings-tidy.js?v=5"
+        "settings-tidy.js?v=8"
       ],
       "stylesheets": [
         "settings-tidy.css?v=4"
@@ -504,10 +504,20 @@
       "id": "live-draft",
       "name": "The reply types itself out while the worker writes it",
       "scripts": [
-        "live-draft.js?v=1"
+        "live-draft.js?v=4"
       ],
       "stylesheets": [
-        "live-draft.css?v=1"
+        "live-draft.css?v=2"
+      ]
+    },
+    {
+      "id": "mcp-apps",
+      "name": "Apps: MCP servers connected to Tabbie, for every chat and model",
+      "scripts": [
+        "mcp-apps.js?v=17"
+      ],
+      "stylesheets": [
+        "mcp-apps.css?v=10"
       ]
     },
     {

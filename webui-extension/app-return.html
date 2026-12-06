@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Connecting app</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --text: #1d1d1f; --muted: #6e6e73; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111214; --text: #f5f5f7; --muted: #a1a1a6; } }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; padding: 16px; box-sizing: border-box; }
+  p { margin: 0; text-align: center; max-width: 360px; }
+  small { display: block; margin-top: 6px; color: var(--muted); }
+</style>
+</head>
+<body>
+<p id="msg">Connecting…<small>One moment.</small></p>
+<script>
+/* Tabbie — where an app's sign-in page sends the browser back (Settings → Apps, mcp-apps.js).
+ * The address bar is cleared of the one-time code at once. In the small sign-in window, code + state go
+ * to the Tabbie page that opened it (localStorage + BroadcastChannel, same origin) and the window closes;
+ * in a full-page sign-in (iPhone home-screen app) they wait in sessionStorage and the app reopens. Tabbie
+ * hands them to the sidecar (its POSTs carry the WebUI's CSRF token). */
+(() => {
+  const q = new URLSearchParams(location.search);
+  history.replaceState(null, '', location.pathname);  // the code never stays in the address bar or history
+  const pend = { state: q.get('state') || '', code: q.get('code') || '', error: q.get('error') || '' };
+  let mine = null;
+  try { mine = JSON.parse(localStorage.getItem('hx-apps-popup') || 'null'); } catch (_) {}
+  if (mine && mine.state && mine.state === pend.state && Date.now() - mine.at < 15 * 60 * 1000) {
+    // the small sign-in window Tabbie opened: hand over to the Tabbie page and close
+    try {
+      localStorage.removeItem('hx-apps-popup');
+      localStorage.setItem('hx-apps-pending', JSON.stringify(pend));
+      try { new BroadcastChannel('hx-apps').postMessage('done'); } catch (_) {}
+      document.getElementById('msg').innerHTML = 'Signed in. You can close this window.';
+      setTimeout(() => window.close(), 150);
+      return;
+    } catch (_) { /* storage blocked: fall through to the full-page return */ }
+  }
+  let back = '';
+  try {
+    sessionStorage.setItem('hx-apps-pending', JSON.stringify(pend));
+    back = sessionStorage.getItem('hx-apps-return') || '';
+  } catch (_) { document.getElementById('msg').textContent = 'This browser blocked the sign-in. Try again from Settings → Accounts.'; return; }
+  location.replace('/' + (back.startsWith('#') ? back : ''));
+})();
+</script>
+</body>
+</html>

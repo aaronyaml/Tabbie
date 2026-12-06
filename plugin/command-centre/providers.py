@@ -12,6 +12,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -584,6 +585,11 @@ WORKER_RULES = """You are the execution worker of the user's command centre (dis
 - This machine is an 8 GB M1: use at most {max_subagents} parallel subagents and only when they
   clearly help; never spawn agents for trivial edits. Reuse an already-running dev server instead of
   starting another (bind any you start to 127.0.0.1); stop any server/browser you started before finishing.
+- If Docker (or the VM behind it: Colima, Docker Desktop, OrbStack...) is not running, the user stopped
+  it on purpose. Never start it yourself (`colima start`, `supabase start`, anything that boots it): if
+  the job needs it, stop and ask with a hermes-question first (say why and roughly how long it will
+  run; options e.g. "Start Docker now" / "Skip the local tests" / "Wait, I'll say when"). If it is
+  already running, use it, and leave it running when you finish.
 - A short or vague request still gets a complete, high-quality result: infer the most sensible
   reading from the project and conversation, do it fully, and name the assumption in one Note line.
 - Specialist tools: Higgsfield via the `higgsfield` CLI / higgsfield-* skills (subscription);
@@ -728,6 +734,26 @@ def worker_rules(provider: str = "claude", *, dynamic: bool = False, max_subagen
     return base + "\n" + DYNAMIC_RULES.format(**d)
 
 
+def tabbie_apps() -> dict:
+    """Tabbie's connected apps for one worker run (mcp_apps.worker_mcp); empty if anything goes wrong."""
+    try:
+        from . import mcp_apps
+        return mcp_apps.worker_mcp()
+    except Exception as exc:
+        sys.stderr.write(f"tabbie apps: {type(exc).__name__}\n")
+        return {"env": {}, "claude": {}, "codex": [], "apps": []}
+
+
+def apps_prompt(prompt: str, apps: dict) -> str:
+    """The task plus Tabbie's apps note (connected ones, @tags); the task unchanged if anything goes wrong."""
+    try:
+        from . import mcp_apps
+        return mcp_apps.prompt_note(prompt, apps.get("apps") or [])
+    except Exception as exc:
+        sys.stderr.write(f"tabbie apps note: {type(exc).__name__}\n")
+        return prompt
+
+
 DELEGATE_SERVER = Path(__file__).resolve().parent / "delegate_mcp.py"
 DELEGATE_TIMEOUT_S = 7 * 86400  # hand-offs have no practical limit (Node timers overflow past ~24.8 days in ms)
 
@@ -864,6 +890,8 @@ def build_claude_cmd(ecfg: dict, *, add_dirs: list[str], resume_session: str | N
         if files.get("plugin_dir"):
             cmd += ["--plugin-dir", files["plugin_dir"]]
         lean_tools = list(worker_profile.LEAN_DISALLOWED)
+    elif mcp_config:  # full profile: Tabbie's apps on top of the user's own MCP setup
+        cmd += ["--mcp-config", mcp_config]
     # Shared memory changes only through hmem proposals; file tools can't edit the store directly (Bash
     # edits are caught by hmem's integrity check: uncommitted memory files are ignored).
     cmd += ["--disallowedTools", *[f"{t}(~/hermes/memory/**)" for t in ("Edit", "Write", "MultiEdit", "NotebookEdit")],
@@ -936,11 +964,20 @@ def run_claude(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict, resume_
     live = LiveInput(inbox) if (inbox and on_progress) else None
     profile = (profile or str(ecfg.get("worker_profile", "full"))).lower()
     mcp_file = None
-    if profile == "lean":
+    apps = tabbie_apps()  # the apps connected in Tabbie (Connections), whatever the worker
+    prompt = apps_prompt(prompt, apps)
+    if inbox:  # what the worker is actually sent (apps note included), next to the request
+        try:
+            (Path(inbox) / "worker_prompt.md").write_text(prompt, encoding="utf-8")
+        except OSError:
+            pass
+    servers = dict(apps["claude"])
+    if delegate and profile == "lean":
+        servers["tabbie"] = delegate_server_spec(delegate)
+    if profile == "lean" or servers:
         from . import worker_profile
         name = f"mcp-{Path(inbox).name}.json" if inbox else f"mcp-{os.getpid()}-{int(time.time())}.json"
-        mcp_file = worker_profile.mcp_config(worker_profile.WORKER_DIR / name,
-                                             {"tabbie": delegate_server_spec(delegate)} if delegate else None)
+        mcp_file = worker_profile.mcp_config(worker_profile.WORKER_DIR / name, servers)
     cmd = build_claude_cmd(ecfg, add_dirs=add_dirs, resume_session=resume_session, stream=bool(on_progress),
                            model=model, effort=effort, live=bool(live), profile=profile, mcp_config=mcp_file,
                            dynamic=bool(delegate and profile == "lean"))
@@ -953,6 +990,7 @@ def run_claude(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict, resume_
             run_env, run_timeout = _clean_env(_ANTHROPIC_BILLING_VARS), run_limit(ecfg)
             run_env["TABBIE_WORKER_MODEL"] = model or str(ecfg.get("model") or "")
             run_env.update(endpoint_env)
+            run_env.update(apps["env"])
             if delegate:
                 run_env["MCP_TOOL_TIMEOUT"] = str(DELEGATE_TIMEOUT_S * 1000)  # a hand-off may run long
             if on_progress:
@@ -967,6 +1005,11 @@ def run_claude(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict, resume_
                         return
                     if ev.get("type") == "system" and ev.get("subtype") == "init":
                         timings.setdefault("init", time.time())
+                        bad = [f"{m.get('name')}:{m.get('status')}" for m in ev.get("mcp_servers") or []
+                               if isinstance(m, dict) and m.get("status") not in ("connected", None)]
+                        slow = timings["init"] - timings.get("spawn", timings["init"])
+                        if bad or slow > 15:  # which MCP server held up (or failed) the start
+                            sys.stderr.write(f"claude init {slow:.1f}s; mcp not connected: {', '.join(bad) or 'none'}\n")
                     elif ev.get("type") == "assistant":
                         timings.setdefault("first_reply", time.time())
                     if on_event:
@@ -1134,13 +1177,15 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
             return {"ok": False, "error": f"Codex auth check failed: {why}", "billing": None}
         if model not in codex_models():
             return {"ok": False, "error": f"model '{model}' not exposed to this Codex login", "billing": why}
+    apps = tabbie_apps()
+    prompt = apps_prompt(prompt, apps)
     out_file = pid_file.with_suffix(".last.txt")
     out_file.unlink(missing_ok=True)
     if stop_marker:
         Path(stop_marker).unlink(missing_ok=True)
     cmd = build_codex_exec_cmd(model=model, effort=effort, out_file=out_file, cwd=cwd, add_dirs=add_dirs,
                                resume_thread=resume_thread,
-                               extra=[*launch_args, *(codex_mcp_overrides(delegate) if delegate else [])])
+                               extra=[*launch_args, *apps["codex"], *(codex_mcp_overrides(delegate) if delegate else [])])
     started = time.time()
     timings = timings if timings is not None else {}
     timings.setdefault("run_start", started)
@@ -1169,7 +1214,7 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
         pid_file.parent.mkdir(parents=True, exist_ok=True)
         pid_file.write_text(str(proc.pid), encoding="utf-8")
     try:
-        code, _out, err = _run_stream(cmd, cwd=cwd, env={**_clean_env(_OPENAI_BILLING_VARS), **launch_env},
+        code, _out, err = _run_stream(cmd, cwd=cwd, env={**_clean_env(_OPENAI_BILLING_VARS), **launch_env, **apps["env"]},
                                       timeout=run_limit(cfg.get("executor", {}) or {}),
                                       stdin=prompt, on_line=_json_lines(on_ev), on_start=on_start)
     finally:

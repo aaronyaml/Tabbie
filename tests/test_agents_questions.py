@@ -378,3 +378,23 @@ def test_stopped_is_not_failed():
     assert a["status"] == "stopped" and a["step"] == "Stopped by you"
     s = run.summary()
     assert s["failed"] == 0 and s["stopped"] == 1
+
+
+def test_draft_skips_last_turns_reply_when_a_new_turn_began(tmp_path, monkeypatch):
+    """A new request not yet in the session index: the previous request's final reply isn't this turn's."""
+    sc = _sidecar()
+    reqs, idx = tmp_path / "requests", tmp_path / "agents"
+    monkeypatch.setattr(sc.common, "REQUESTS_DIR", reqs)
+    monkeypatch.setattr(sc.agents, "AGENTS_INDEX_DIR", idx)
+    old, new = "20261202-000446-aaaaaa", "20261202-001345-bbbbbb"
+    (reqs / old).mkdir(parents=True)
+    (reqs / old / "request.json").write_text(json.dumps({"session_id": "s1", "status": "done"}))
+    (reqs / old / "draft.json").write_text(json.dumps({"text": "old reply ", "final": True, "at": sc.time.time()}))
+    idx.mkdir()
+    (idx / "s1.json").write_text(json.dumps({"requests": {old: {}}}))
+    assert sc.draft_payload("s1")["text"] == "old reply "
+    (reqs / new).mkdir()
+    (reqs / new / "request.json").write_text(json.dumps({"session_id": "other", "status": "planning"}))
+    assert sc.draft_payload("s1")["text"] == "old reply "  # another chat's request doesn't count
+    (reqs / new / "request.json").write_text(json.dumps({"session_id": "s1", "status": "planning"}))
+    assert sc.draft_payload("s1")["text"] == ""

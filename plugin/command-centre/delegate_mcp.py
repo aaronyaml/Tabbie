@@ -263,16 +263,18 @@ class Delegator:
 
         timeout = providers.run_limit(ecfg)
         out_file = ddir / "last.txt"
+        apps = providers.tabbie_apps()  # the apps connected in Tabbie come along to the hand-off
+        prompt = providers.apps_prompt(prompt, apps)
         if target == "codex":
             cmd = providers.build_codex_exec_cmd(model=model, effort=effort, out_file=out_file, cwd=cwd,
                                                  add_dirs=add_dirs if mode == "write" else [],
                                                  sandbox="workspace-write" if mode == "write" else "read-only",
-                                                 ephemeral=True)
+                                                 ephemeral=True, extra=apps["codex"])
             env = providers._clean_env(providers._OPENAI_BILLING_VARS)
         else:
             from importlib import import_module
             wp = import_module("cc_delegate_pkg.worker_profile")
-            empty = wp.mcp_config(ddir / "mcp-empty.json")
+            empty = wp.mcp_config(ddir / "mcp-empty.json", apps["claude"])
             cmd = providers.build_claude_cmd(
                 ecfg, add_dirs=add_dirs, resume_session=None, stream=True, model=model, effort=effort,
                 profile=ecfg.get("worker_profile", "lean"), mcp_config=empty, dynamic=False,
@@ -280,6 +282,7 @@ class Delegator:
             cmd.append("--no-session-persistence")
             env = providers._clean_env(providers._ANTHROPIC_BILLING_VARS)
             env["TABBIE_WORKER_MODEL"] = model
+        env.update(apps["env"])
         env["TABBIE_DELEGATE_DEPTH"] = "1"
         started = time.time()
         try:

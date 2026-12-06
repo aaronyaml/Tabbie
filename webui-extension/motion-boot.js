@@ -39,7 +39,7 @@
   };
   window.__hxMoRoute = null;
   window.__hxMoQuietUntil = 0;
-  var PANEL = /^\/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects)\/?$/;
+  var PANEL = /^\/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)\/?$/;
   window.__hxPanelRoute = null;
   window.__hxBootPanel = null;
   var pr = L.pathname.match(PANEL);
@@ -47,7 +47,7 @@
     window.__hxPanelRoute = '/' + pr[1];
     window.__hxBootPanel = pr[1];
     var q = new URLSearchParams(L.search);
-    if (pr[1] !== 'projects') q.set('panel', pr[1]);
+    if (pr[1] !== 'projects' && pr[1] !== 'connections') q.set('panel', pr[1]);
     var qs = q.toString();
     rep.call(H, H.state, '', '/' + (qs ? '?' + qs : '') + L.hash);
     var pb = D.querySelector('base');  // "/kanban/" would have made the base "/kanban/"
@@ -59,7 +59,7 @@
   // upstream's own switchPanel takes over (declutter.js), or after 8 s at the latest.
   try {
     var bp = window.__hxBootPanel || new URLSearchParams(L.search).get('panel');
-    if (bp && bp !== 'chat' && bp !== 'projects' && /^[a-z0-9_-]{1,40}$/.test(bp)) {
+    if (bp && bp !== 'chat' && bp !== 'projects' && bp !== 'connections' && /^[a-z0-9_-]{1,40}$/.test(bp)) {
       D.documentElement.setAttribute('data-hx-boot', bp);
       // Settings remembers its sub-page in the hash (/settings#appearance): that pane paints first too
       var sec = bp === 'settings' && /^#(appearance|preferences|providers|plugins|extensions|system|help)$/.exec(L.hash);

@@ -80,8 +80,8 @@ it bills.
 Each request passes through the hub, a worker and back. To cut both time and tokens:
 
 - **Lean workers** (`executor.worker_profile: lean`): Claude Code starts with project settings only and no
-  stray MCP servers, but keeps your user skills and the plugins in `plugins_keep` (the design
-  plugins by default). `worker_profile: full` loads everything, as before.
+  stray MCP servers (only Tabbie's own Apps), but keeps your user skills and the plugins in
+  `plugins_keep` (the design plugins by default). `worker_profile: full` loads everything, as before.
 - **Early start**: a clear request starts its worker while the hub is still replying.
 - **Per-chat sessions**: a follow-up in the same chat continues that chat's Claude session
   (`resume_max_age_minutes`); once it passes `resume_max_context` (120k tokens) the next one starts
@@ -839,6 +839,23 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   After an update Tabbie offers this once. Under the
   hood it's `bin/tt` (`team/`), also usable by hand: `tt connect URL`, `tt pair`, `tt approve CODE`,
   `tt share PROJECT`, `tt status`. Protocol and relay API: [docs/team/PROTOCOL.md](docs/team/PROTOCOL.md).
+- **Connections** (sidebar, under Scheduled; `/connections`): MCP servers connected to Tabbie itself, so
+  every chat can use them whichever model runs it (Claude Code, Codex/GPT, hand-offs), the moment they're
+  added, no restart. Each app is a tile with its own icon: **Connect** (blue) or **Connected** (grey: a menu
+  to switch it off for chats, check the connection and list its tools, reconnect or disconnect). Ready now:
+  Notion, Linear, Higgsfield, Vercel, Meta Ads (sign in), GitHub (a token). "Not yet", at the back: Gmail,
+  Google Calendar, Drive, Docs and Slack (they need your own OAuth client first), ElevenLabs (only lets
+  apps it knows sign in). **Add custom** takes any MCP server link and works out how it signs in (its own
+  sign-in page, a token, your client ID, or nothing). Sign-in opens in a small window and comes
+  back by itself (on the iPhone home-screen app it takes over the view instead). Tokens stay in the
+  Keychain (`tabbie-mcp`), refresh on their own, and reach a worker only as an environment variable
+  (`TABBIE_APP_<NAME>`), never in a file or command line. Settings → System's read-only MCP list (the
+  hub's own config.yaml servers) points here. Workers are told which apps are connected and use them
+  whenever they help, unasked. Typing **@** in the message box lists the connected apps (filtered by the
+  letters typed; arrows, Enter or Tab to pick); `@Notion …` or "use Notion" makes the worker use that app,
+  and tagging one that isn't connected gets a pointer to Connections. The note rides at the end of the
+  task, so the cached system rules don't change. Each app can be switched off without
+  disconnecting. Code: `plugin/command-centre/mcp_apps.py`.
 - **Secrets in 1Password** (optional): API keys live in a 1Password vault ("Tabbie") that a 1Password service
   account can use; its token sits in the macOS Keychain. **Settings → Accounts → Secrets** lists each key by
   name and variable (`RESEND_API_KEY`), never its value; add, replace or delete keys there. **Rotate**
@@ -891,9 +908,13 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
 - **Font size** (Settings › Appearance) scales the whole sidebar and chat.
 - **Dropdowns** across the app (workspace, project, Settings) share the model picker's look. The
   composer's workspace menu lists **General** and your projects by name.
-- **Settings › Providers** shows what's actually connected: Claude Code and Codex (plan, signed in or
-  not), the hub's login, services set up on this Mac (from MCP configs and CLIs) and providers linked
-  in the model picker. Names and plan labels only, never a key.
+- **Settings › Accounts** shows what's actually connected: Claude Code and Codex (plan, signed in or
+  not), the hub's login, Tabbie's Apps, services set up elsewhere on this Mac (from MCP configs and
+  CLIs; only the tool they're set up in can use those) and providers linked in the model picker. Names
+  and plan labels only, never a key.
+- **Live replies**: the worker's words type into the chat as it writes them, from its first sentence
+  (Codex: message by message). When it finishes, its reply stays on screen until the finished message
+  replaces it, so nothing disappears and nothing is typed twice.
 - **Settings › Preferences › Model** is the model new chats start on, kept in sync with the composer's
   picker both ways. **Hub model** picks the hub's own model (newest Claude or ChatGPT; Claude uses
   Claude Code's login, no API key).
