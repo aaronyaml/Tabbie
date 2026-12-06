@@ -253,11 +253,8 @@ def free(port: int) -> dict:
     if not victims:
         return {"ok": False, "error": f"Couldn't see which app holds port {port}. It may belong to another user or macOS itself."}
     for h in victims:
-        try:
-            if _WIN:
-                _run(["taskkill", "/PID", str(h["pid"])])
-            else:
-                os.kill(h["pid"], signal.SIGTERM)
+        try:  # SIGTERM: a normal quit on macOS; TerminateProcess on Windows
+            os.kill(h["pid"], signal.SIGTERM)
         except OSError as exc:
             return {"ok": False, "error": f"Couldn't quit {h['name']}: {exc.strerror or exc}"}
     for _ in range(30):

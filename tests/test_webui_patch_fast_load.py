@@ -189,7 +189,12 @@ def test_dirty_version_is_never_ambiguous(webui):
 
 def _enabled_scripts() -> list[Path]:
     manifest = json.loads((EXT / "extensions.json").read_text(encoding="utf-8"))
-    return [EXT / f.split("?")[0] for e in manifest["extensions"] if e.get("enabled", True) for f in e.get("scripts", [])]
+    out = []
+    for f in (EXT / f.split("?")[0] for e in manifest["extensions"] if e.get("enabled", True) for f in e.get("scripts", [])):
+        # local.js is per machine (git-ignored, written by setup): a fresh checkout or CI has only its example
+        example = f.with_name(f.stem + ".example.js")
+        out.append(f if f.exists() or not example.exists() else example)
+    return out
 
 
 def _code(text: str) -> str:
