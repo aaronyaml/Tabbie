@@ -256,3 +256,25 @@ def test_routing_is_decided_once_and_kept(path, monkeypatch):
     cfg["routing"] = {"profile": "claude-only"}  # a config change after the route line was shown
     cc._execute(st.Request(rid))
     assert calls["codex"] and not calls["claude"]  # the run uses the route the user was shown
+
+
+def test_gate_no_duplicate_paid_call_when_the_same_message_is_retried(path, monkeypatch):
+    cfg, calls, _ = path
+    a = _rid(cc._route_turn("e10", "add a test for parse_date in utils.py"))
+    b = _rid(cc._route_turn("e10", "add a test for parse_date in utils.py"))  # gateway / user resend while open
+    assert a == b
+    cc._execute(st.Request(a))
+    assert len(calls["claude"]) == 1
+
+
+def test_gate_no_work_before_approval_on_the_planning_route(path, monkeypatch):
+    cfg, calls, _ = path
+    ran = []
+    monkeypatch.setattr(cc, "_execute", lambda r, feed=None, force=None: ran.append(r.id) or {"ok": True})
+    d = cc._route_turn("e11", "@plan redesign the whole onboarding flow")
+    assert "cc_astra_plan" in d and not ran and not calls["claude"] and not calls["codex"]
+    r = st.Request(_rid(d))
+    r["status"] = "awaiting_approval"; r.save()
+    d2 = cc._route_turn("e11", "what would it cost?")  # a question is not approval: back to the planner
+    assert "cc_astra_plan" in d2 and "execution waits for the user's approval" in d2
+    assert st.Request(r.id)["status"] == "planning" and not ran and not calls["claude"]
