@@ -55,18 +55,44 @@
   // ── render ───────────────────────────────────────────────────────────────────────────────────────
   
   // live check per connected app: GET apps/tools connects to it like a worker will and lists its tools
+  // Signed in is not the same as reachable: a failed check keeps its last answer on screen (no flicker)
+  // and is re-checked by itself (after 20 s, when the tab comes back, when the network returns), so a
+  // blip during wake or a helper restart doesn't stay on "can't reach it" while chats can use the app.
   const probes = {};  // id -> {ok, tools, error} | 'loading'
+  const prev = {};    // id -> last finished answer, shown while a re-check runs
+  let retryT = 0;
   async function probe(id, force) {
     if (probes[id] === 'loading') return;
+    if (probes[id] && probes[id] !== 'loading') prev[id] = probes[id];
     probes[id] = 'loading';
     try { probes[id] = await call('/tools?id=' + encodeURIComponent(id) + (force ? '&force=1' : '')); }
-    catch (e) { probes[id] = { ok: false, error: e.message }; }
+    catch (e) { probes[id] = { ok: false, error: e.status ? e.message : 'Couldn’t reach Tabbie’s helper.', helper: !e.status }; }
+    prev[id] = probes[id];
     rerender();
+    if (!probes[id].ok && !retryT) retryT = setTimeout(() => { retryT = 0; if (box && box.isConnected) recheckFailed(); }, 20000);
   }
   function probeAll(force) { ((data && data.apps) || []).filter((a) => a.connected).forEach((a) => probe(a.id, force)); }
+  function recheckFailed() {
+    ((data && data.apps) || []).filter((a) => a.connected && probes[a.id] && probes[a.id] !== 'loading' && !probes[a.id].ok)
+      .forEach((a) => probe(a.id, true));
+  }
+  const shown = (id) => (probes[id] === 'loading' ? prev[id] : probes[id]);
+  // The button tells the real state: Connected only once a check reached the app's tools (or while the
+  // first check runs); a failed check says Can't reach / Signed out instead of Connected beside an error.
+  function stateLabel(a) {
+    if (!a.enabled) return 'Off';
+    const p = shown(a.id);
+    if (!p || p.ok) return 'Connected';
+    if (/sign|connect it again/i.test(p.error || '')) return 'Signed out';
+    return 'Can’t reach';
+  }
+  window.addEventListener('online', () => recheckFailed());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheckFailed(); });
+  window.addEventListener('hx:helper-back', () => recheckFailed());
   function toolLine(a) {
-    const p = probes[a.id];
-    if (!p || p === 'loading') return '<span class="hx-st-dim">Checking…</span>';
+    const p = shown(a.id);
+    if (!p) return '<span class="hx-st-dim">Checking…</span>';
+    if (probes[a.id] === 'loading' && !p.ok) return '<span class="hx-st-dim">Checking again…</span>';
     if (!p.ok) return `<span class="hx-apps-bad">${esc(p.error || 'can’t reach it')}</span>`;
     const n = (p.tools || []).length;
     return `<span class="hx-st-dim" title="${esc((p.tools || []).map((t) => t.name).join(', '))}">${n} tool${n === 1 ? '' : 's'}</span>`;
@@ -83,7 +109,7 @@
     else if (busy === a.id) btn = signingIn
       ? `<span class="hx-st-dim">Signing in…</span><button type="button" class="hxc-btn" data-act="stop">Cancel</button>`
       : '<span class="hx-st-dim">Opening…</span>';
-    else if (a.connected) btn = `<button type="button" class="hxc-btn is-done" data-act="menu" data-id="${esc(a.id)}" aria-expanded="${menu === a.id}">${a.enabled ? 'Connected' : 'Off'}${icon('ArrowDown01Icon', 14)}</button>`;
+    else if (a.connected) btn = `<button type="button" class="hxc-btn is-done${/Connected|Off/.test(stateLabel(a)) ? '' : ' is-warn'}" data-act="menu" data-id="${esc(a.id)}" data-state="${esc(stateLabel(a))}" aria-expanded="${menu === a.id}">${stateLabel(a)}${icon('ArrowDown01Icon', 14)}</button>`;
     else btn = `<button type="button" class="hxc-btn ${open === a.id ? '' : 'is-primary'}" data-act="${a.auth === 'oauth' ? 'connect' : 'form'}" data-id="${esc(a.id)}">${open === a.id ? 'Cancel' : 'Connect'}</button>`;
     const letter = esc((a.name || '?').slice(0, 1).toUpperCase());
     // one line under the name, the same height on every tile: status when connected, else what it does

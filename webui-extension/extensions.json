@@ -515,10 +515,10 @@
       "id": "mcp-apps",
       "name": "Apps: MCP servers connected to Tabbie, for every chat and model",
       "scripts": [
-        "mcp-apps.js?v=17"
+        "mcp-apps.js?v=18"
       ],
       "stylesheets": [
-        "mcp-apps.css?v=10"
+        "mcp-apps.css?v=11"
       ]
     },
     {
