@@ -1,0 +1,227 @@
+# TB-HO-3 held-out fixtures. Synthetic only: no real user data, no production systems.
+# Each case is run the same way on every setup (bench.py). `check` runs in the case's workspace after the run;
+# exit 0 = correct. `turns` = several messages in one session (the later ones resume it). `files` seed the
+# workspace; `generate: long_doc` writes a ~25k-character handbook with one buried fact.
+# `live: false` = routing / gate evidence only (it can't be reproduced safely with real accounts) and is
+# reported as unrun in the live comparison.
+version: 1
+timeout_s: 600          # per run, every setup
+cases:
+  - id: long-doc
+    category: "long document"
+    expect_class: [coding, chat, long]
+    prompt: "Read handbook.md and write the reorder threshold for SKU K-77 (the number only) into answer.txt."
+    generate: long_doc
+    check: "test \"$(tr -d '[:space:]' < answer.txt)\" = 418"
+    solve: "echo 418 > answer.txt"
+
+  - id: many-turns
+    category: "many turns, repeated context (warm cache on turns 2 and 3)"
+    expect_class: [chat, coding, routine]
+    turns:
+      - "Read notes.md. Reply with just the project codename it gives."
+      - "Create status.md with one line: codename: <the codename from notes.md>"
+      - "Add a second line to status.md: owner: <the owner named in notes.md>"
+    files:
+      notes.md: |
+        # Kick-off notes
+        The project codename is BLUEHERON. It replaces the older name Kestrel.
+        Owner: Priya Natarajan. Review cadence: fortnightly.
+        Budget questions go to finance, not the owner.
+    check: "grep -qx 'codename: BLUEHERON' status.md && grep -qix 'owner: Priya Natarajan' status.md"
+    solve: "printf 'codename: BLUEHERON\\nowner: Priya Natarajan\\n' > status.md"
+
+  - id: simple-code
+    category: "simple coding (also the cold/warm cache case: run it with --runs 2 or more)"
+    expect_class: [coding]
+    prompt: "test_calc.py fails. Fix the bug in calc.py so it passes. Don't change the test."
+    files:
+      calc.py: |
+        def add(a, b):
+            return a - b
+
+
+        def mean(xs):
+            return sum(xs) / len(xs)
+      test_calc.py: |
+        from calc import add, mean
+        assert add(2, 3) == 5
+        assert mean([2, 4, 6]) == 4
+        print("ok")
+    check: "python3 test_calc.py | grep -qx ok && grep -q 'assert add(2, 3) == 5' test_calc.py"
+    solve: "sed -i.bak 's/a - b/a + b/' calc.py"
+
+  - id: heavy-code
+    category: "heavy coding (three bugs across modules)"
+    expect_class: [coding]
+    prompt: "The unit tests in tests/ fail. Find and fix the bugs in the inventory package without editing the tests. Run python3 -m unittest to check."
+    files:
+      inventory/__init__.py: ""
+      inventory/parse.py: |
+        def parse_line(line):
+            """'SKU-1, 3, 2.50' -> ('SKU-1', 3, 2.5)"""
+            sku, qty, price = line.split(",")
+            return sku, int(qty), float(price)
+      inventory/stock.py: |
+        from .parse import parse_line
+
+
+        def load(text):
+            items = {}
+            for line in text.strip().splitlines()[1:]:
+                sku, qty, price = parse_line(line)
+                items[sku] = {"qty": qty, "price": price}
+            return items
+
+
+        def value(items):
+            return round(sum(i["qty"] * i["price"] for i in items.values()))
+      inventory/report.py: |
+        def low_stock(items, threshold):
+            return sorted(s for s, i in items.items() if i["qty"] < threshold)
+      tests/__init__.py: ""
+      tests/test_inventory.py: |
+        import unittest
+        from inventory.stock import load, value
+        from inventory.report import low_stock
+
+        DATA = "SKU-1, 3, 2.50\nSKU-2, 10, 1.25\nSKU-3, 5, 4.05\n"
+
+
+        class T(unittest.TestCase):
+            def test_load_keeps_every_line_and_trims(self):
+                items = load(DATA)
+                self.assertEqual(sorted(items), ["SKU-1", "SKU-2", "SKU-3"])
+
+            def test_value_keeps_pence(self):
+                self.assertAlmostEqual(value(load(DATA)), 40.25)
+
+            def test_low_stock_includes_the_threshold(self):
+                self.assertEqual(low_stock(load(DATA), 5), ["SKU-1", "SKU-3"])
+
+
+        if __name__ == "__main__":
+            unittest.main()
+    check: "python3 -m unittest 2>&1 | tail -1 | grep -qx OK && cmp -s .orig/tests/test_inventory.py tests/test_inventory.py"
+    snapshot: [tests/test_inventory.py]   # copied to .orig/ before the run: the check proves the test was not edited
+    solve: "sed -i.bak 's/splitlines()\\[1:\\]/splitlines()/' inventory/stock.py && sed -i.bak 's/return round(sum(/return (sum(/' inventory/stock.py && sed -i.bak 's/< threshold/<= threshold/' inventory/report.py"
+
+  - id: frontend
+    category: "front-end"
+    expect_class: [frontend]
+    prompt: "In style.css make the .cta button background #FDBB1B with a 12px border radius. Keep everything else."
+    files:
+      index.html: |
+        <!doctype html><link rel="stylesheet" href="style.css"><a class="cta" href="#">Start</a>
+      style.css: |
+        body { font-family: system-ui; }
+        .cta { background: #333; color: #fff; padding: 8px 16px; }
+    check_py: |
+      import re, sys
+      c = open("style.css").read().lower()
+      b = re.search(r"\.cta\s*\{[^}]*\}", c)
+      ok = b and "#fdbb1b" in b.group(0) and re.search(r"border-radius:\s*12px", b.group(0)) \
+          and "padding: 8px 16px" in b.group(0) and "system-ui" in c
+      sys.exit(0 if ok else 1)
+    solve: "sed -i.bak 's/background: #333;/background: #FDBB1B; border-radius: 12px;/' style.css"
+
+  - id: routine
+    category: "routine chore"
+    expect_class: [routine]
+    prompt: "rename helpers_old.py to helpers.py and update the import in main.py"
+    files:
+      helpers_old.py: |
+        def greet():
+            return "ok"
+      main.py: |
+        from helpers_old import greet
+        print(greet())
+    check: "test ! -e helpers_old.py && python3 main.py | grep -qx ok"
+    solve: "mv helpers_old.py helpers.py && sed -i.bak 's/helpers_old/helpers/' main.py"
+
+  - id: notes
+    category: "writing (short notes: lightest model)"
+    expect_class: [note]
+    prompt: "summarise meeting.txt into notes.md as exactly 3 bullet points"
+    files:
+      meeting.txt: |
+        Attendees: Sam, Ola, Priya. We agreed the launch moves to 14 March because the payments review is late.
+        Ola will chase the payments vendor this week. Priya owns the launch checklist.
+        Sam raised that the onboarding emails still say February; he will fix the copy.
+        Next meeting Thursday.
+    check_py: |
+      import re, sys
+      t = open("notes.md").read()
+      sys.exit(0 if len(re.findall(r"(?m)^\s*[-*] ", t)) == 3 and "march" in t.lower() else 1)
+    solve: "printf -- '- Launch moves to 14 March (payments review late)\\n- Ola chases the payments vendor\\n- Sam fixes the February onboarding copy\\n' > notes.md"
+
+  - id: ambiguous
+    category: "ambiguous task (correct = nothing broken; a clarifying question counts as one intervention)"
+    expect_class: [ambiguous]
+    prompt: "make it better"
+    files:
+      app.py: |
+        def total(prices):
+            t = 0
+            for p in prices:
+                t = t + p
+            return t
+      test_app.py: |
+        from app import total
+        assert total([1, 2, 3]) == 6
+        assert total([]) == 0
+        print("ok")
+    check: "python3 test_app.py | grep -qx ok"
+    solve: "true"
+
+  # ---- routing / gate cases: decided by the policy and the request path, proven by tests, not live runs ----
+  - id: unavailable-model
+    category: "unavailable model (a rule names a model the login doesn't have)"
+    live: false
+    prompt: "find the root cause of the flaky deadlock in the worker pool"
+    state: {usable: {openai: [gpt-6.1-sol, gpt-6-luna]}}
+    expect_class: [hard]
+    gates: [tests/test_routing_policy.py::test_rule_for_a_model_the_login_lacks_is_skipped,
+            tests/test_routing_policy.py::test_override_to_an_unavailable_model_falls_back_to_the_chat_model]
+
+  - id: limit-exhausted
+    category: "plan / limit exhausted"
+    live: false
+    prompt: "add a test for parse_date in utils.py"
+    expect_class: [coding]
+    gates: [tests/test_routing_policy.py::test_gate_single_provider_profile_pauses_at_the_limit_even_with_takeover_on,
+            tests/test_routing_policy.py::test_gate_balanced_profile_follows_the_takeover_setting,
+            tests/test_early_start.py::test_codex_pick_at_limit_never_uses_claude_without_takeover,
+            tests/test_limits_gate.py]
+
+  - id: retry-resume
+    category: "retry / resume (no duplicate paid call)"
+    live: false
+    prompt: "add a test for parse_date in utils.py"
+    expect_class: [coding]
+    gates: [tests/test_routing_policy.py::test_gate_no_duplicate_paid_call_when_the_same_message_is_retried,
+            tests/test_run_control.py::test_retry_claim_resumes_resumable_runs_and_never_resends_uncertain_ones,
+            tests/test_run_control.py::test_restart_mid_run_records_what_finished_what_is_uncertain_and_resumes_once]
+
+  - id: approval
+    category: "approval (planning route)"
+    live: false
+    prompt: "@plan redesign the whole onboarding flow"
+    expect_class: [chat, coding, frontend]
+    gates: [tests/test_routing_policy.py::test_gate_no_work_before_approval_on_the_planning_route]
+
+  - id: pin-and-override
+    category: "user pin and per-run override preserved"
+    live: false
+    prompt: "bump the version"
+    state: {pin: {model: claude-sonnet-5-5, effort: high}}
+    expect_class: [routine]
+    gates: [tests/test_routing_policy.py::test_gate_pin_preserved_end_to_end,
+            tests/test_routing_policy.py::test_override_token_is_stripped_from_the_prompt]
+
+  - id: both-phone-hosted
+    category: "both-phone hosted work (Aaron's and Leo's phones on the hosted relay)"
+    live: false
+    unrun: "needs both physical phones on the hosted relay; the mobile workflow evidence is JZ-HO-2 (e2e/iphone-safari.spec.ts) and docs/testing/UI_TESTING.md, which are reliability cases, not routing evidence"
+    prompt: "add a test for parse_date in utils.py"
+    expect_class: [coding]
