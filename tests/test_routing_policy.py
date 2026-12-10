@@ -98,6 +98,9 @@ def test_effort_is_high_only_when_asked():
     assert _resolve("add pagination to the users endpoint").effort == "medium"
     assert _resolve("think hard about the pagination for the users endpoint").effort == "high"
     assert _resolve("what is in config?").effort == "low"
+    # short notes are low too, however they're phrased (found by the routing replay)
+    assert _resolve("summarise meeting.txt into notes.md as exactly 3 bullet points", writing="note").effort == "low"
+    assert _resolve("summarise this, think hard about what matters", writing="note").effort == "high"
 
 
 # ---- entitlements --------------------------------------------------------------------------------------------

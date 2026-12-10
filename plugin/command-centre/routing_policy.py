@@ -143,10 +143,11 @@ def task_class(text: str, *, writing: str | None = None) -> tuple[str, str]:
 
 def auto_effort(cls: str, text: str) -> str:
     """The lightest effort that meets the task: high only when asked, low for chores and short questions
-    (executor_choice.auto_effort, unchanged), low for routine chores of any phrasing, else medium."""
+    (executor_choice.auto_effort, unchanged), low for routine chores and short notes of any phrasing (the TB-HO-3
+    routing replay found notes on medium), else medium."""
     from .executor_choice import auto_effort as by_words
     e = by_words(text)
-    return "low" if e == "medium" and cls == "routine" else e
+    return "low" if e == "medium" and cls in ("routine", "note") else e
 
 
 # ---- resolution -------------------------------------------------------------------------------------------
