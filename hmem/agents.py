@@ -34,14 +34,17 @@ def has(agent: str) -> bool:
     return agent in enabled()
 
 
-def _flag(key: str) -> bool:
-    """A default-ON switch in agents.yaml: only an explicit `<key>: false` turns it off."""
+def _flag(key: str, default: bool = True) -> bool:
+    """A switch in agents.yaml: absent = `default`; an explicit true/false wins."""
     try:
         text = path().read_text(encoding="utf-8")
     except OSError:
-        return True
+        return default
     m = re.search(rf"^{key}:\s*(\S+)", text, re.M)
-    return not (m and m.group(1).strip().strip("'\"").lower() in ("false", "no", "off", "0"))
+    if not m:
+        return default
+    v = m.group(1).strip().strip("'\"").lower()
+    return False if v in ("false", "no", "off", "0") else True if v in ("true", "yes", "on", "1") else default
 
 
 def dynamic_enabled() -> bool:
@@ -51,8 +54,9 @@ def dynamic_enabled() -> bool:
 
 def takeover_enabled() -> bool:
     """Takeover: a job that hits Claude's or Codex's usage limit carries on in the other one (same task,
-    no question). Default ON."""
-    return _flag("takeover")
+    no question). Default OFF: it spends the other subscription's quota, so the user opts in
+    (model picker → Agents → Takeover). An install whose agents.yaml says `takeover: true` keeps it."""
+    return _flag("takeover", default=False)
 
 
 def step_commits_enabled() -> bool:
