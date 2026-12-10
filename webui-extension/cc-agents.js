@@ -60,7 +60,7 @@
         lastFetch = Date.now();
         if (r.status === 403) { state = 'consent'; data = null; }
         else if (!r.ok) { state = 'down'; }
-        else { const j = await r.json(); if (sid() === s) { data = j; dataSid = s; state = 'ok'; try { window.dispatchEvent(new CustomEvent('hx-agents-data')); } catch (_) {} } }
+        else { const j = await r.json(); if (sid() === s) { data = settled(j); dataSid = s; state = 'ok'; try { window.dispatchEvent(new CustomEvent('hx-agents-data')); } catch (_) {} } }
       } catch (_) { state = 'down'; }
       finally { inflight = null; }
       render();
@@ -87,6 +87,11 @@
     return expanded.has(el.dataset.key);
   };
   window.hxAgentsData = () => (data && dataSid === sid() ? data : null); // cc-narration.js reads the same payload
+  // A finished request has nothing running, whatever a row it never closed says ("Working" beside a
+  // finished result, TB-HO-9). The helper closes them too (agents.close_leftovers); this covers an older one.
+  const REQ_END = { done: 'done', failed: 'stopped', cancelled: 'stopped', stopped: 'stopped' };
+  const settle = (a, st) => (a.status === 'running' && REQ_END[st] ? Object.assign({}, a, { status: REQ_END[st] }) : a);
+  const settled = (j) => { (j.requests || []).forEach((r) => { if (r.agents_list) r.agents_list = r.agents_list.map((a) => settle(a, r.status)); }); return j; };
   const allAgents = () => (data ? data.requests.flatMap((r) => (r.agents_list || []).map((a) => Object.assign({ request: r.id, reqStatus: r.status }, a))) : []);
 
   // ── formatting ──────────────────────────────────────────────────────────

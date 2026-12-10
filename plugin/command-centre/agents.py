@@ -814,8 +814,10 @@ class AgentRun:
         if not m:
             return
         end = "stopped" if stopped else ("done" if ok else "failed")
+        # every row still open ends with the worker, not only its direct sub-agents: a delegate's own
+        # sub-agents and background tasks were left "running" beside a finished result (TB-HO-9)
         for a in self.agents:
-            if a["parent"] == m["id"] and a["status"] == "running":
+            if a is not m and a["status"] == "running":
                 _finish(a, end, now)
         if m["status"] == "running":
             _finish(m, end, now)
@@ -910,6 +912,24 @@ def merged_summary(rows: list[dict], base: dict | None = None) -> dict:
     return {**(base or {}), **run.summary()}
 
 
+FINISHED = {"done": "done", "failed": "stopped", "cancelled": "stopped", "stopped": "stopped"}
+
+
+def close_leftovers(req_status: str, rows: list[dict]) -> list[dict]:
+    """Display only: once a request has finished its worker has exited, so nothing in it still runs. A row
+    whose end was never recorded (a hand-off's own file, a sub-agent of a sub-agent) showed "Working"
+    beside the finished result (TB-HO-9). It shows as done (or stopped, if the request didn't finish well)."""
+    end = FINISHED.get(req_status or "")
+    if not end or not any(a.get("status") == "running" for a in rows):
+        return rows
+    out = []
+    for a in rows:
+        if a.get("status") == "running":
+            a = {**a, "status": end, "step": "Done" if end == "done" else "Stopped"}
+        out.append(a)
+    return out
+
+
 def _pid_alive(pid) -> bool:
     if not isinstance(pid, int) or pid <= 1:
         return False
@@ -943,7 +963,11 @@ def session_view(session_id: str) -> dict:
         row["agents_list"] = merged_agents(rid)
         if row["status"] in ("executing", "planning") and _worker_gone(rid, row["agents_list"]):
             row["status"] = "stopped"  # display only: its worker exited without the request being closed
-        if any(a.get("kind") in ("delegate", "background") or a.get("status") == "stopped" for a in row["agents_list"]):
+        closed = close_leftovers(row["status"], row["agents_list"])
+        if closed is not row["agents_list"]:
+            row["agents_list"] = closed
+            row.update(merged_summary(closed))
+        elif any(a.get("kind") in ("delegate", "background") or a.get("status") == "stopped" for a in row["agents_list"]):
             row.update(merged_summary(row["agents_list"]))
         row["waiting"] = any(a.get("status") == "waiting" for a in row["agents_list"])
         if row["status"] in ("awaiting_answer", "awaiting_answers") and isinstance(req.get("question"), dict):
