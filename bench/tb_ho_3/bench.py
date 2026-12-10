@@ -312,7 +312,8 @@ def leg_claude(prompt: str, ws: Path, model: str, timeout: int, session: str | N
 
 def leg_codex(prompt: str, ws: Path, model: str, timeout: int, session: str | None) -> dict:
     base = ["codex", "exec"] + (["resume", session] if session else [])
-    cmd = base + ["--json", "--skip-git-repo-check", "-s", "workspace-write", "-m", model, prompt]
+    # `codex exec resume` has no -s/--sandbox flag: set the sandbox through config on both paths
+    cmd = base + ["--json", "--skip-git-repo-check", "-c", 'sandbox_mode="workspace-write"', "-m", model, prompt]
     code, out, err, dt = _run(cmd, ws, timeout)
     tok = {"input": 0, "output": 0, "cache_read": 0, "cache_write": None, "reasoning": 0}
     thread = None
