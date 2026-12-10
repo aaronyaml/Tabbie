@@ -38,7 +38,11 @@ for b in r["blocked"] + r["fixed"]: print(ports.describe(b))' 2>/dev/null) | whi
     check "HTTPS proxy (Caddy)"       "launchctl list ai.hermes.caddy | grep -q '\"PID\"'" "hub logs caddy"
     check "Tabbie helper (cc-sidecar)" "launchctl list ai.hermes.cc-sidecar | grep -q '\"PID\"'" "bin/setup --services (installs it), then hub logs sidecar"
     check "$HOST (mDNS)"       "dscacheutil -q host -a name $HOST | grep -q ip_address" "hub logs mdns"
-    check "WebUI via $URL"     "curl -sk -m 5 -o /dev/null -w '%{http_code}' $URL/login | grep -q 200"
+    # verified like a browser here (Caddy's local CA, the name on the certificate), not curl -k: a broken
+    # or untrusted certificate used to pass this line and setup said "All done" (TB-HO-9)
+    CA="$HOME/Library/Application Support/Caddy/pki/authorities/local/root.crt"
+    check "WebUI via $URL"     "curl -s -m 5 --cacert \"\$CA\" -o /dev/null -w '%{http_code}' $URL/login | grep -q 200" "bin/setup (Secure address), then hub logs caddy"
+    check "Certificate trusted by this Mac" "security verify-cert -q -p ssl -c \"\$CA\"" "bin/setup --only cert"
     PL="$(hermes plugins list 2>/dev/null)"
     for p in command-centre fragment-memory limits workboard; do
       check "Plugin $p enabled"       "printf '%s' \"\$PL\" | grep -E '^. $p ' | grep -q enabled" "hermes plugins enable $p, then bin/hub restart"
