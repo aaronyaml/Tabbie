@@ -333,7 +333,7 @@
       "id": "settings-tidy",
       "name": "Honest Settings (Accounts, hub model, updates)",
       "scripts": [
-        "settings-tidy.js?v=8"
+        "settings-tidy.js?v=9"
       ],
       "stylesheets": [
         "settings-tidy.css?v=4"
@@ -353,10 +353,10 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=30"
+        "model-picker.js?v=31"
       ],
       "stylesheets": [
-        "model-picker.css?v=16"
+        "model-picker.css?v=17"
       ]
     },
     {
