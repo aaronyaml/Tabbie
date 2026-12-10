@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import executor_choice, limits_gate, prep, projects, providers, questions, review, runctl, worker_profile
+from . import executor_choice, limits_gate, prep, projects, providers, questions, review, routing_policy, runctl, worker_profile
 from .agents import AgentRun, attach_docs, strip_attach
 from .attachments import Manifest, find_candidates, kind_of
 from .common import REQUESTS_DIR, STATE_DIR, load_config, log_decision, read_json, write_json
@@ -103,10 +103,69 @@ def _worker_label(session_id: str) -> str:
 
 
 def _route_line(r: Request) -> str:
-    who = _worker_label(r["session_id"])
+    rt = r.data.get("routing") if r["route"] == CLAUDE else None  # set when the request was made (_route_for)
+    rt = rt if isinstance(rt, dict) and rt.get("model") else None
+    who = _routed_label(rt) if rt else _worker_label(r["session_id"])
     if r["route"] == CLAUDE:
-        return f"Route: {who} — {r['route_reason']}"
+        why = f" · {rt['reason']}" if rt and rt.get("reason") else ""
+        return f"Route: {who} — {r['route_reason']}{why}"
     return f"Route: Codex → approval → {who} — {r['route_reason']}"
+
+
+# --------------------------------------------------------------------------- routing policy (TB-HO-3)
+
+def _routed_label(rt: dict) -> str:
+    info = executor_choice.model_info(rt["provider"], rt["model"]) or {"name": rt["model"]}
+    return routing_policy.label(rt, info["name"])
+
+
+def _route_for(r: Request, choice: dict | None = None) -> dict | None:
+    """The request's route (routing_policy.resolve), worked out once and kept on the request so the route line,
+    the run and the benchmark agree. None when the policy can't decide (the chat's choice then runs as before)."""
+    got = r.data.get("routing")
+    if isinstance(got, dict) and got.get("model"):
+        return got
+    try:
+        choice = choice or executor_choice.get_choice(r["session_id"])
+        catalog = {p: {"models": executor_choice._models(p)} for p in executor_choice.CATALOG}
+        route = routing_policy.resolve(
+            _brief_text(r), choice, policy=load_config().get("routing") or {},
+            enabled=executor_choice.providers_on(), catalog=catalog, usable={"openai": _codex_models_safe()},
+            override=r.data.get("run_override"), writing=writing_task(r.data.get("raw_message") or r["original_prompt"] or ""),
+            writing_on=agents().writing_model_enabled(), peers=executor_choice.PEER)
+    except Exception as exc:  # the policy must never stop work
+        log_decision(event="routing_error", request=r.id, error=repr(exc)[:200])
+        return None
+    d = route.as_dict()
+    d["model"] = executor_choice.model_latest.upgrade(d["model"]) or d["model"]
+    r["routing"] = d
+    r.save()
+    log_decision(event="routing", request=r.id, provider=d["provider"], model=d["model"], effort=d["effort"],
+                 task_class=d["task_class"], source=d["source"], reason=d["reason"], cross_provider=d["cross_provider"],
+                 skipped=d["skipped"] or None)
+    return d
+
+
+def _apply_route(r: Request, choice: dict) -> dict:
+    """The chat's choice with the routed provider / model / effort applied."""
+    rt = _route_for(r, choice)
+    if not rt:
+        return choice
+    if rt["source"] == "pin":
+        return {**choice, "effort": choice["effort"] or rt["effort"]}
+    info = executor_choice.model_info(rt["provider"], rt["model"]) or {"name": rt["model"], "desc": ""}
+    out = {**choice, "provider": rt["provider"], "model": rt["model"], "effort": rt["effort"], "name": info["name"],
+           "desc": info.get("desc", ""), "agent": executor_choice.worker_of(rt["provider"]),
+           "worker": executor_choice.WORKER_NAME.get(executor_choice.worker_of(rt["provider"]) or "", "")}
+    if rt.get("writing"):
+        out["writing"] = rt["writing"]
+    return out
+
+
+def _cross_ok(r: Request) -> bool:
+    """False under a single-provider profile: no takeover, busy fallback, hand-off or review on the other one."""
+    rt = r.data.get("routing")
+    return not isinstance(rt, dict) or rt.get("cross_provider", True) is not False
 
 
 def _known_projects_hint() -> str:
@@ -468,10 +527,11 @@ def _limit_block(r: Request, agent: str, model: str | None, *, offer: bool = Tru
                                           (load_config().get("dynamic_agents") or {}).get("models") or {},
                                           _codex_models_safe())
         og = limits_gate.check(other, peer["model"], purpose="work")
-        if offer and _handover_on() and not og.blocked:
+        if offer and _handover_on() and _cross_ok(r) and not og.blocked:
             log_decision(event="limit_switch_auto", request=r.id, to=other, model=peer["model"])
             return {"switch": peer}
-    alt = _endpoint_peer("anthropic" if agent == "claude" else "openai", model) if offer and _handover_on() else None
+    alt = (_endpoint_peer("anthropic" if agent == "claude" else "openai", model)
+           if offer and _handover_on() and _cross_ok(r) else None)
     if alt:  # both subscriptions are out (or the other isn't linked): a linked provider does it
         log_decision(event="limit_switch_endpoint", request=r.id, to=alt["provider"], model=alt["model"])
         return {"switch": alt}
@@ -511,9 +571,6 @@ def _limit_text(agent: str, text: str, model: str | None = None) -> str:
     return f"{who} hit its usage limit" + (f" (resets {when.group(1).strip()})" if when else "")
 
 
-_TIER_RANK = {"fast": 0, "mid": 1, "top": 2}
-
-
 def _writing_choice(r: Request, choice: dict) -> dict:
     """Agents & behaviour → Cheaper model for writing (default on): a request that is only writing runs on the
     provider's mid model (documents: Sonnet / GPT Terra) or fast model (notes, summaries: Haiku / GPT Luna).
@@ -529,11 +586,8 @@ def _writing_choice(r: Request, choice: dict) -> dict:
         return choice
     want = "fast" if kind == "note" else "mid"
     prov = choice["provider"]
-    if _TIER_RANK.get(executor_choice.tier_of(prov, choice["model"]), 2) <= _TIER_RANK[want]:
-        return choice
     usable = _codex_models_safe() if prov == "openai" else None
-    pick = next((m for m in executor_choice.CATALOG[prov]["models"]
-                 if m["tier"] == want and (usable is None or not usable or m["id"] in usable)), None)
+    pick = routing_policy.downshift(prov, choice["model"], want, executor_choice.CATALOG, usable)
     if not pick:
         return choice
     log_decision(event="writing_model", request=r.id, kind=kind, frm=choice["model"], to=pick["id"])
@@ -550,6 +604,8 @@ def _codex_models_safe() -> list[str]:
 def _delegate_env(r: Request, run: AgentRun, *, parent: str, cwd: str, add_dirs: list[str], model, effort,
                   profile: str = "lean") -> dict | None:
     """Delegate-server env when dynamic agents are allowed for this run, else None."""
+    if not _cross_ok(r):
+        return None
     if parent == "claude" and profile != "lean":
         return None
     try:
@@ -926,7 +982,9 @@ def _route_turn(session_id: str, user_message, history=None):
     if dup is not None:
         log_decision(event="retry_deduped", request=dup.id, status=dup["status"])
         return _directive_execute(dup) if dup["route"] == CLAUDE else _directive_plan(dup, cfg)
-    decision = classify(text, cfg)
+    # "@sonnet …", "@sol:high …", "@model=<id> …": this message only (routing_policy.parse_override)
+    run_override, text_ov = routing_policy.parse_override(text)
+    decision = classify(text_ov if run_override else text, cfg)
     attached = _attached_text(user_message)
     effective = (text + "\n\n" + attached).strip() if attached else ""
     if effective and not decision.forced:  # a brief sent as a file decides the route too
@@ -962,6 +1020,11 @@ def _route_turn(session_id: str, user_message, history=None):
                        project=project, project_source=source)
     if effective:
         r["effective_text"] = effective[:20000]
+    if run_override:
+        r["run_override"] = run_override
+        r.save()
+    if decision.route == CLAUDE:
+        _route_for(r)  # decided and stored now, before an early start: route line and run use the same one
     if registry_project:
         r["project_id"] = registry_project["id"]
     if extra_dirs:
@@ -1284,7 +1347,7 @@ def _auto_review(r: Request, cwd: str, snap: str, claude_model: str | None, feed
     """Codex reviews a finished Claude job's sensitive changes (see review.py). Never fails the request."""
     try:
         hot = review.risky(review.changed(cwd, snap))
-        if not hot or not agents().has("codex"):
+        if not hot or not agents().has("codex") or not _cross_ok(r):
             return None
         cfg = load_config()
         peer = executor_choice.peer_model("anthropic", claude_model or executor_choice.DEFAULT["model"],
@@ -1341,7 +1404,7 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
                   "worker": executor_choice.WORKER_NAME.get(executor_choice.worker_of(force["provider"]) or "", ""),
                   "effort": force.get("effort") or choice["effort"]}
     if not force and not answer:
-        choice = _writing_choice(r, choice)
+        choice = _apply_route(r, choice)  # override, pin, task-class rule, profile, writing downshift (TB-HO-3)
     # a linked model provider (DeepSeek, an API key, Ollama...): no subscription limits, its own sessions
     endpoint = choice["provider"] if executor_choice.is_endpoint(choice["provider"]) else None
     on_claude = executor_choice.worker_of(choice["provider"]) == "claude"
@@ -1383,6 +1446,7 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     if blocked:
         return blocked
     if (not force and not answer and not endpoint and not studio and ecfg.get("busy_fallback", True) and agents().has("codex")
+            and _cross_ok(r)
             and providers.WorkerSlot.all_busy(ecfg.get("max_parallel", 1), r["session_id"])):
         # every Claude slot is running another chat's job: its GPT equivalent starts now instead of queueing
         peer = executor_choice.peer_model("anthropic", claude_model or ecfg.get("model") or executor_choice.DEFAULT["model"],
