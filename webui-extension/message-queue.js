@@ -17,6 +17,11 @@
  *      step) and Send now interrupts its current step first. Without a live worker (Codex, or the
  *      hub replying by itself) both fall back to the steer above. Each one Claude takes leaves a
  *      "Sent to Claude" note under that turn's message, kept through re-renders.
+ *   4b. Ask / Steer / Pause / Cancel (TB-HO-5): a queued message first goes to the helper in "auto" mode.
+ *      A status question ("how's it going?", "what's left?") is answered by Tabbie from the run's records,
+ *      shown under the message, and never reaches a worker (no pause, restart or extra context). "pause",
+ *      "continue", "cancel" act on the run. Anything else is a steer for the named run, as before.
+ *      "ask: …" / "steer: …" force either. Works for Codex runs too (asks, pause, cancel).
  *   5. Composer Enter fixes: no stray newline after Enter queues a message, and Enter on a
  *      slash command that is already typed in full sends it instead of only closing the menu.
  * Never drops a message: if the push is refused the item stays queued (it drains when the turn
@@ -111,10 +116,12 @@
     liveCache = { sid, at: Date.now(), open, reason };
     return open;
   }
-  // true = Claude has it; false = no live worker (or it closed before reading it): use the old path
+  // true = Claude has it; false = no live worker (or it closed before reading it): use the old path.
+  // mode 'auto': an object when Tabbie handled it itself (kind ask | pause | resume | cancel).
   async function toWorker(sid, text, mode) {
     let res;
     try { res = await sideJSON(`${SIDE}/message`, { session: sid, text, mode }); } catch (_) { return false; }
+    if (res && res.kind && res.kind !== 'steer') return res.kind === 'none' ? false : res;
     if (!res || !res.ok) return false;
     for (let i = 0; i < 12; i++) {
       await new Promise((r) => setTimeout(r, 700));
@@ -158,14 +165,16 @@
     observer.observe(inner, { childList: true });
     observed = inner;
   }
-  function noteSent(sid, text) {
+  function noteSent(sid, text, label, kind) {
     const inner = document.getElementById('msgInner');
     const last = inner && userRows(inner).pop();
     if (!last) return;
     const el = document.createElement('div');
-    el.className = 'hxq-sent';
-    el.innerHTML = '<span class="hxq-sent-label">Sent to Claude</span><span class="hxq-sent-body"></span>';
-    el.lastChild.textContent = text.length > 300 ? text.slice(0, 297) + '…' : text;
+    el.className = 'hxq-sent' + (kind ? ' is-' + kind : '');
+    el.innerHTML = '<span class="hxq-sent-label"></span><span class="hxq-sent-body"></span>';
+    el.firstChild.textContent = label || 'Sent to Claude';
+    const cap = kind === 'ask' ? 1400 : 300;
+    el.lastChild.textContent = text.length > cap ? text.slice(0, cap - 3) + '…' : text;
     const list = notes.get(sid) || [];
     list.push({ el, idx: last.dataset.sessionMsgIdx, raw: last.dataset.rawText });
     notes.set(sid, list.slice(-20));
@@ -174,7 +183,26 @@
     try { scrollIfPinned(); } catch (_) {}
   }
 
+  // What Tabbie did with a message it handled itself (not a steer). Plain text: ** and _ marks dropped.
+  const plain = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/(^|\s)_(.+?)_(?=\s|$)/g, '$1$2');
+  function handled(sid, text, res) {
+    const k = res.kind;
+    if (k === 'ask') {
+      if (curSid() === sid) noteSent(sid, `“${text}”\n${plain(res.answer)}`, 'Asked Tabbie · workers kept running', 'ask');
+      return;
+    }
+    const msg = {
+      pause: res.state === 'pausing' ? 'Pausing at the next safe point (no model call is cut off)' : res.ok ? 'Paused. Say "continue" or tap Resume to carry on' : 'Nothing is running to pause',
+      resume: res.ok ? 'Resumed where it stopped' : 'Nothing is paused',
+      cancel: res.ok ? 'Stopped. Work so far stays' : 'Nothing is running to stop',
+    }[k] || '';
+    if (curSid() === sid && res.ok) noteSent(sid, msg, { pause: 'Pause', resume: 'Resume', cancel: 'Cancel' }[k], k);
+    toast(msg, 3200);
+  }
+
   // ── 2. push one queued entry straight into the running turn ───────────────
+  // mode: 'queue' (next step), 'now' (interrupt: always a steer), 'ask-only' (no live Claude worker:
+  // Tabbie answers Ask / Pause / Cancel itself, anything else stays queued for after the reply).
   async function pushNow(sid, ts, mode) {
     if (!sid || ts == null || pushing.has(ts)) return;
     const taken = takeEntry(sid, ts); // out of the queue first so a drain can't also send it
@@ -182,7 +210,21 @@
     const { entry, index } = taken;
     const text0 = entryText(entry);
     if (runningFor(sid)) liveCache.at = 0;  // fresh state (and the reason for the toast)
-    if (text0 && !realFiles(entry).length && runningFor(sid) && await workerOpen(sid)) {
+    if (text0 && !realFiles(entry).length && runningFor(sid) && mode !== 'now') {
+      pushing.add(ts);
+      const live = await workerOpen(sid);
+      const res = await toWorker(sid, text0, 'auto');
+      pushing.delete(ts);
+      if (res && typeof res === 'object') { markDelivered(ts); handled(sid, text0, res); return; }
+      if (res === true) {
+        markDelivered(ts);
+        if (curSid() === sid) noteSent(sid, text0);
+        toast('Passed to Claude: it reads it at its next step', 2600);
+        return;
+      }
+      if (mode === 'ask-only' || live) { putBack(sid, entry, index); if (live) liveCache.at = 0; return; }
+    } else if (mode === 'ask-only') { putBack(sid, entry, index); return; }
+    if (text0 && !realFiles(entry).length && runningFor(sid) && mode === 'now' && await workerOpen(sid)) {
       pushing.add(ts);
       const ok = await toWorker(sid, text0, mode === 'queue' ? 'queue' : 'now');
       pushing.delete(ts);
@@ -375,16 +417,21 @@
   // Queued messages don't wait for the whole reply: while a Claude Code worker runs, each one is
   // handed to it (like typing ahead in Claude Code), oldest first. Ones with files keep waiting.
   let forwarding = false;
+  const askTried = new Set(); // queued while no live Claude worker: offered to Tabbie once as Ask / Pause / Cancel
   setInterval(async () => {
     const sid = curSid();
     hookLoadSession(); // no-op once hooked
     tryRestore(sid); // start-up load that ran before this file was hooked in
     dropDelivered(sid);
     if (forwarding || !sid || !runningFor(sid)) return;
-    const next = liveQueue(sid).find((e) => e && entryText(e) && !realFiles(e).length && !pushing.has(e._queued_at));
-    if (!next || !(await workerOpen(sid))) return;
+    const next = liveQueue(sid).find((e) => e && entryText(e) && !realFiles(e).length && !pushing.has(e._queued_at)
+      && !askTried.has(e._queued_at));
+    if (!next) return;
     forwarding = true;
-    try { await pushNow(sid, next._queued_at, 'queue'); } finally { forwarding = false; }
+    try {
+      if (await workerOpen(sid)) await pushNow(sid, next._queued_at, 'queue');
+      else { askTried.add(next._queued_at); await pushNow(sid, next._queued_at, 'ask-only'); } // Codex / no live worker
+    } finally { forwarding = false; }
   }, 2500);
 
   // ── restyle/augment upstream's card after each render ─────────────────────

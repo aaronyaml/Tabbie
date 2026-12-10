@@ -904,6 +904,20 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   straight to Claude, which reads it at its next step (like typing ahead in Claude Code). **Send now**
   (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
   take messages mid-run, so for those the queue sends after the reply.
+- **Ask, steer, pause or cancel while it works**: a status question ("how's it going?", "what's left?") is
+  answered by Tabbie from the run's own records (steps done, what it's on now, next steps, files changed,
+  pictures) and never reaches the worker, so nothing pauses, restarts or spends extra context. "pause" freezes
+  the worker at a safe point (a tool running, never mid model call) and "continue" carries on; "cancel" stops
+  it. Anything else is a steer for the running job, as above. Start with `ask:` or `steer:` to force either.
+  The Agents block has **Pause** / **Resume** next to **Stop**. Works for Codex runs too (ask, pause, cancel).
+- **While you were away**: workers run on your Mac, so closing the app or losing signal never stops them.
+  When a phone or another browser comes back, a card above the composer lists the updates it missed, in
+  order with their times, plus pictures and any question waiting for you.
+- **Recovery after a restart**: each Claude run keeps a checkpoint (its session, every step and whether it
+  finished). If Tabbie restarts mid-run, the chat resumes that same session, once, and the worker is told
+  which actions started but never reported back so it checks them before redoing anything. A run that
+  can't resume exactly (Codex) isn't resent blindly: the card shows what finished, what is uncertain and
+  what is safe to retry, with **Send again**.
 - **Little things**: a "New" dot when a reply arrives while you're scrolled up; a notification
   named after the chat when a reply lands in a background tab; swipe to dismiss sheets and cards on
   a phone; **?** opens the keyboard shortcuts; the update banner watches a restart through and can

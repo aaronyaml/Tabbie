@@ -1,0 +1,48 @@
+/* "While you were away" / interrupted-run card above the composer (run-replay.js, TB-HO-5) */
+.hx-replay {
+  position: absolute; left: 0; right: 0; bottom: 10px; z-index: 3;
+  max-width: var(--msg-max, 760px); margin: 0 auto; padding: 0 20px; box-sizing: border-box;
+  pointer-events: none;
+}
+.hx-replay-inner {
+  pointer-events: auto;
+  background: var(--hx-raised, var(--surface, #fff));
+  border: 1px solid var(--hx-hair, var(--border, #E6E5E1));
+  border-radius: 14px; padding: 12px 14px 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .12);
+  color: var(--hx-text, var(--text, #141413));
+  font-size: 13.5px; line-height: 1.45;
+  animation: hx-replay-in .28s cubic-bezier(.32, .72, .16, 1);
+}
+@keyframes hx-replay-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.hx-replay-head { display: flex; align-items: center; gap: 8px; }
+.hx-replay-head > svg { flex: none; color: var(--hx-text-2, var(--muted)); }
+.hx-replay-count { color: var(--hx-text-2, var(--muted)); font-size: 12.5px; }
+.hx-replay-x { margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border: 0; border-radius: 14px; background: transparent; color: inherit; cursor: pointer; }
+.hx-replay-x:hover { background: var(--hx-bg-2, rgba(0, 0, 0, .05)); }
+.hx-replay-sub { margin: 4px 0 8px; color: var(--hx-text-2, var(--muted)); font-size: 12.5px; overflow-wrap: anywhere; }
+.hx-replay-list { list-style: none; margin: 0; padding: 0; max-height: min(34vh, 260px); overflow-y: auto;
+  overscroll-behavior: contain; border-top: 1px solid var(--hx-hair, var(--border, #E6E5E1)); }
+.hx-replay-list > li { display: grid; grid-template-columns: 14px auto 1fr; gap: 8px; align-items: baseline;
+  padding: 5px 0; border-bottom: 1px solid var(--hx-hair, var(--border, #E6E5E1)); }
+.hx-replay-list > li:last-child { border-bottom: 0; }
+.hx-replay-list time { font-variant-numeric: tabular-nums; color: var(--hx-text-2, var(--muted)); font-size: 12px; white-space: nowrap; }
+.hx-replay-t { min-width: 0; overflow-wrap: anywhere; }
+.hx-replay-ic { color: var(--hx-text-2, var(--muted)); display: inline-flex; transform: translateY(2px); }
+.hx-replay-list > li[data-kind="tool_failed"] .hx-replay-t,
+.hx-replay-list > li[data-kind="interrupted"] .hx-replay-t { color: var(--hx-red, #C4161C); }
+.hx-replay-list.is-recovery { list-style: disc; padding: 6px 0 0 18px; border-top: 0; }
+.hx-replay-list.is-recovery > li { display: list-item; border: 0; padding: 2px 0; }
+.hx-replay-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.hx-replay-btn { height: 30px; padding: 0 14px; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  border: 1px solid var(--hx-hair, var(--border, #E6E5E1)); background: var(--hx-raised, var(--surface, #fff)); color: inherit; }
+.hx-replay-btn.is-primary { background: var(--hx-text, #141413); color: var(--hx-raised, #fff); border-color: transparent; }
+.hx-replay-btn:focus-visible, .hx-replay-x:focus-visible { outline: 2px solid var(--accent, #3B82F6); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .hx-replay { padding: 0 10px; bottom: 8px; }
+  .hx-replay-btn { height: 38px; padding: 0 16px; font-size: 14px; }
+  .hx-replay-x { width: 36px; height: 36px; }
+  .hx-replay-list { max-height: 38vh; }
+}
+@media (prefers-reduced-motion: reduce) { .hx-replay-inner { animation: none; } }

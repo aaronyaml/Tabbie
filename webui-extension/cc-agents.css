@@ -139,6 +139,8 @@
 .hx-agents-bar > .hx-agents-head { flex: 1 1 auto; min-width: 0; justify-content: flex-start; text-align: left; }
 .hx-agents-head > span:not(.hx-agents-caret) { min-width: 0; overflow-wrap: anywhere; }
 .hx-agents-head > svg { flex: none; }
+.hx-agents-bar > .hx-agents-pause { flex: none; margin-left: auto; }
+.hx-agents-bar > .hx-agents-pause + .hx-agents-stop { margin-left: 0; }
 .hx-agents-bar > .hx-agents-stop { flex: none; margin-left: auto; }
 .hx-agents-bar:has(.hx-agents-confirm) { flex-wrap: wrap; }
 .hx-agents-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 14px;
