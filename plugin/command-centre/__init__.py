@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import executor_choice, limits_gate, prep, projects, providers, questions, review, worker_profile
+from . import executor_choice, limits_gate, prep, projects, providers, questions, review, runctl, worker_profile
 from .agents import AgentRun, attach_docs, strip_attach
 from .attachments import Manifest, find_candidates, kind_of
 from .common import REQUESTS_DIR, STATE_DIR, load_config, log_decision, read_json, write_json
@@ -841,6 +841,9 @@ def _route_turn(session_id: str, user_message, history=None):
         return _route_motion(session_id, user_message, text)
     if not text or text.startswith("/") or text.startswith(TAG):
         return None
+    resumed = _route_resume(session_id, text)
+    if resumed:
+        return resumed
     # "approve memory proposal p-…": decided here from the user's own words, never by a worker (memory_chat.py)
     try:
         from . import memory_chat
@@ -1056,6 +1059,7 @@ def _ask_user(r: Request, source: str, data: dict, clean: str, res: dict, run: A
     st["awaiting_question"] = r.id
     save_session_state(r["session_id"], st)
     log_decision(event="question_asked", request=r.id, source=source, n=len(data["questions"]))
+    runctl.log_event(r.id, "question", "Waiting for your answer to its question")
     who = "Codex" if source == "astra" else "Claude"
     display = ((clean + "\n\n") if clean else "") + questions.block(data, request_id=r.id, source=source, round=rnd)
     out = {"request_id": r.id, "ok": True, "awaiting_answer": True,
@@ -1073,6 +1077,48 @@ def _agent_events(run: AgentRun, kind: str):
             if (run.apply_claude(ev) if kind == "claude" else run.apply_codex(ev)):
                 run.save()
     return on_event
+
+
+def _claude_events(run: AgentRun, r: Request, cwd: str):
+    """Agent rows, plus the run's durable checkpoint and ordered updates (runctl: Ask, Pause, recovery)."""
+    rows, cp = _agent_events(run, "claude"), runctl.observer(r.id, provider="claude", cwd=cwd)
+
+    def on_event(ev):
+        rows(ev)
+        cp(ev)
+    return on_event
+
+
+_RESUME_RX = re.compile(r"^resume the interrupted run \((\d{8}-\d{6}-[0-9a-f]{6})\)\.?$", re.I)
+
+
+def _route_resume(session_id: str, text: str):
+    """"Resume the interrupted run (<id>)" (sent by the chat after a restart cut a run off): continue that
+    request's own Claude session from its checkpoint. Claimed once: a second copy of the message (two tabs,
+    a resend after a lost ack) never starts a second run."""
+    m = _RESUME_RX.match(text.strip())
+    if not m:
+        return None
+    r = Request(m.group(1))
+    if not r.exists or r["session_id"] != session_id:
+        return None
+    with runctl.request_lock(r.id):  # file lock: the gateway and the WebUI both run this plugin
+        r = Request(r.id)
+        rec = r.data.get("recovery") or {}
+        if r["status"] != "failed" or not rec.get("resumable") or rec.get("resumed_at"):
+            state = "already resumed" if rec.get("resumed_at") else f"not resumable (status {r['status']})"
+            log_decision(event="resume_refused", request=r.id, why=state)
+            return (f"{TAG} Route: Tabbie. The interrupted run {r.id} is {state}, so nothing was started again "
+                    "(no work or model call repeated). Tell the user that in one short line. Do not call any tools.")
+        rec["resumed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        r["recovery"] = rec
+        r["recovery_resume"] = {"session_id": rec["session_id"], "model": rec.get("model"),
+                                "prompt": runctl.recovery_prompt(rec)}
+        r["status"] = "resuming"
+        r.save()
+    runctl.log_event(r.id, "resuming", "Resuming from the checkpoint after a restart")
+    log_decision(event="resume_claimed", request=r.id, uncertain=len(rec.get("uncertain") or []))
+    return _directive_execute(r)
 
 
 def _route_motion(session_id: str, user_message, text: str):
@@ -1348,7 +1394,13 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     resume = None
     rkey = _resume_key(r) + (f":{endpoint}" if endpoint else "")  # a provider's sessions stay its own
     sessions = read_json(_CLAUDE_SESSIONS, {}) or {}
-    if answer:  # the worker asked; continue exactly that Claude session with the answers
+    recovering = r.data.get("recovery_resume")
+    if recovering:  # cut off by a restart: the same session continues from its checkpoint (runctl)
+        resume = recovering.get("session_id")
+        prompt = recovering.get("prompt") or runctl.recovery_prompt(r.data.get("recovery") or {})
+        r.write_text("recovery_prompt.md", prompt)
+        r["recovery_resume"] = None
+    elif answer:  # the worker asked; continue exactly that Claude session with the answers
         resume = (r.data.get("executor") or {}).get("session_id")
         prompt = questions.answer_prompt(q, answer)
         r.write_text(f"answer-{len(r.data.get('question_log') or [])}.md", prompt)
@@ -1391,8 +1443,9 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     add_dirs = ([str(manifest.dir)] if manifest.items else []) + list(r.data.get("extra_dirs") or [])
     run = AgentRun.load(r.id, r["session_id"])
     run.attach_roots = [cwd, *add_dirs, str(r.dir)]  # where an ATTACH: <image> line may point
-    run.start_main(who + (" · answered" if answer else ""), "claude",
-                   description="resumed with your answers" if answer else "main worker")
+    run.start_main(who + (" · answered" if answer else " · resumed" if recovering else ""), "claude",
+                   description="resumed with your answers" if answer else
+                   "resumed after a restart" if recovering else "main worker")
     run.save(force=True)
     profile = worker_profile.profile_for(ecfg, r.data.get("raw_message") or r["original_prompt"] or "")
     ecfg["_dynamic_hints"] = (cfg.get("dynamic_agents", {}) or {}).get("hints") or []
@@ -1407,13 +1460,13 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
                      prompt_written=round((r.dir / "claude_prompt.md").stat().st_mtime - t_begin, 1)
                      if (r.dir / "claude_prompt.md").exists() else None)
     res = run_claude(prompt, cwd=cwd, add_dirs=add_dirs, cfg=cfg, resume_session=resume, on_progress=feed,
-                     session_key=r["session_id"], on_event=_agent_events(run, "claude"),
+                     session_key=r["session_id"], on_event=_claude_events(run, r, cwd),
                      model=claude_model, effort=claude_effort, inbox=r.dir, profile=profile, delegate=delegate,
                      timings=timings, endpoint=endpoint)
     if not res.get("ok") and resume and not answer and "session" in str(res.get("error", "")).lower():
         sent = res.get("live_messages") or []
         res = run_claude(prompt, cwd=cwd, add_dirs=add_dirs, cfg=cfg, resume_session=None, on_progress=feed,
-                         session_key=r["session_id"], on_event=_agent_events(run, "claude"),
+                         session_key=r["session_id"], on_event=_claude_events(run, r, cwd),
                          model=claude_model, effort=claude_effort, inbox=r.dir, profile=profile, delegate=delegate,
                          timings=timings, endpoint=endpoint)
         res["live_messages"] = sent + (res.get("live_messages") or [])
@@ -1425,7 +1478,7 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
         with run.lock:
             run.main()["step"] = "Finishing background work"
         more = run_claude(_UNFINISHED_NUDGE, cwd=cwd, add_dirs=add_dirs, cfg=cfg, resume_session=res["session_id"],
-                          on_progress=feed, session_key=r["session_id"], on_event=_agent_events(run, "claude"),
+                          on_progress=feed, session_key=r["session_id"], on_event=_claude_events(run, r, cwd),
                           model=claude_model, effort=claude_effort, inbox=r.dir, profile=profile, delegate=delegate,
                           timings=timings, endpoint=endpoint)
         if more.get("ok") and (more.get("result") or "").strip():
@@ -1440,6 +1493,9 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     r["result"] = res
     r["status"] = "done" if res.get("ok") else ("stopped" if res.get("stopped_by_user") else "failed")
     r.save()
+    runctl.clear_pause(r.id)
+    runctl.log_event(r.id, r["status"], {"done": "Finished", "stopped": "Stopped by you"}.get(r["status"])
+                     or f"Failed: {res.get('error') or ''}")
     clean, asked = questions.extract(res.get("result") or "") if res.get("ok") else ("", None)
     _record_changes(r, cwd, snap)
     if snap and ecfg.get("auto_review", True) and res.get("ok") and not asked and not res.get("stopped_by_user"):
@@ -1764,6 +1820,9 @@ def _tool_claude_execute(params, **kwargs):
         return json.dumps({"ok": False, "error": "unknown request_id"})
     if r["status"] == "answered":
         return json.dumps(_execute(r))
+    if r["status"] == "resuming":  # continue the interrupted Claude session (its model, not the chat's pick)
+        rec = r.data.get("recovery_resume") or {}
+        return json.dumps(_execute(r, force={"provider": "anthropic", "model": rec.get("model") or executor_choice.DEFAULT["model"]}))
     if r["route"] == ASTRA and r["status"] != "approved":
         return json.dumps({"ok": False, "error": f"request {r.id} is on the planning route and not "
                            f"approved (status={r['status']}). Execution refused."})

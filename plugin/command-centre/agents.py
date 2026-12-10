@@ -970,6 +970,7 @@ def session_view(session_id: str) -> dict:
         elif any(a.get("kind") in ("delegate", "background") or a.get("status") == "stopped" for a in row["agents_list"]):
             row.update(merged_summary(row["agents_list"]))
         row["waiting"] = any(a.get("status") == "waiting" for a in row["agents_list"])
+        row["paused"] = row["status"] in ("executing", "planning") and (REQUESTS_DIR / rid / "paused.json").exists()
         if row["status"] in ("awaiting_answer", "awaiting_answers") and isinstance(req.get("question"), dict):
             # the open question itself, so a view whose transcript never got the card can still ask it
             row["question"] = {**req["question"], "request_id": rid}
