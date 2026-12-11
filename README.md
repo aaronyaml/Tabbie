@@ -142,6 +142,16 @@ Both are on by default, for Claude Code and Codex workers alike:
   models, and the planner tags writing steps in its brief. A model you picked for the chat always wins, and
   it never moves to a bigger model. The reply's model label shows what ran.
 
+**Routing rules** (`routing:` in `config/router.yaml`, your own in `config/router.local.yaml`): each request gets a
+task class (chat, note, doc, routine, frontend, coding, hard, long, ambiguous) and runs on, in this order, a
+model named at the start of the message (`@sonnet …`, `@sol:high …`, `@gpt-astra …`, `@model=<id> …`, that
+message only), the model you picked for the chat, your rule for that class (e.g. `frontend: {model:
+claude-opus-5-5}`, `hard: {model: gpt-6-astra, effort: high}`), then the profile: `balanced` (default),
+`claude-first`, `claude-only` or `openai-only`. The single-provider profiles never hand work to the other
+side (no takeover, busy fallback, hand-off or review): at a limit the run pauses. A rule for a login you don't
+have is skipped. Effort is the lightest that fits (high only when you ask or a rule says so), and the route
+line shows the model, effort and why: `Route: Claude Opus 5.5 (medium) — scoped implementation · front-end work`.
+
 Say otherwise in a request ("don't commit", "one commit", "skip tests") and that request follows
 you. To turn any of them off for good, use its switch under the model picker's **Agents & behaviour**
 (`step_commits:` / `uat:` / `writing_model:` in `config/agents.yaml`).

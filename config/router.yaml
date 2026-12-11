@@ -60,6 +60,26 @@ dynamic_agents:
   hints: []
 
 # ---------------------------------------------------------------------------
+# Routing policy (TB-HO-3, plugin/command-centre/routing_policy.py): which model and effort runs each request.
+# Order: a per-message override ("@sonnet ...", "@sol:high ...", "@gpt-astra ...", "@model=<id> ...") >
+# the chat's own pick in the composer (always kept) > a rule for the task class > the profile.
+#   profile: balanced      the chat's default model; writing-only requests drop to Sonnet / Haiku (or GPT Terra / Luna)
+#            claude-first  Claude unless a rule says otherwise; GPT only as the Takeover fallback
+#            claude-only   Claude only: limits pause the run, no takeover, busy fallback, hand-offs or GPT review
+#            openai-only   GPT only, the same way
+#   rules: task class -> {model, effort}. Classes: chat note doc routine frontend coding hard long ambiguous.
+#          A rule naming a model your login doesn't have is skipped (logged, shown in the route reason).
+#   Effort is the lightest that fits: low for chores and quick questions, medium otherwise, high only when you
+#   ask ("think hard") or a rule sets it. Nothing escalates to a bigger model or another billing source silently.
+# Per-Mac rules go in config/router.local.yaml, e.g.
+#   routing: {rules: {frontend: {model: claude-opus-5-5}, routine: {model: gpt-6.2-sol, effort: low},
+#                     hard: {model: gpt-6-astra, effort: high}}}
+# ---------------------------------------------------------------------------
+routing:
+  profile: balanced
+  rules: {}
+
+# ---------------------------------------------------------------------------
 # Router heuristics. Score >= plan_threshold goes to the planner.
 # When unsure the router defaults to Claude.
 # ---------------------------------------------------------------------------
