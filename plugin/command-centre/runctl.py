@@ -257,6 +257,8 @@ def live_pid(rid: str):
 
 
 def _signal_group(pid: int, sig) -> bool:
+    if sig is None:  # Windows has no SIGSTOP/SIGCONT: pausing isn't possible there, so report it didn't happen
+        return False
     try:
         os.killpg(pid, sig)  # workers run in their own session: the whole tree (tools, sub-processes)
         return True
@@ -274,7 +276,7 @@ def is_paused(rid: str) -> bool:
 
 def pause_now(rid: str, *, pid: int | None = None, by: str = "you") -> bool:
     pid = pid or live_pid(rid)
-    if not pid or not _signal_group(pid, signal.SIGSTOP):
+    if not pid or not _signal_group(pid, getattr(signal, "SIGSTOP", None)):
         return False
     common.write_json(_dir(rid) / PAUSED, {"at": time.time(), "pid": pid, "by": by})
     (_dir(rid) / PAUSE_REQUEST).unlink(missing_ok=True)
@@ -307,7 +309,7 @@ def resume(rid: str) -> bool:
         return had_request
     pid = info.get("pid") if isinstance(info.get("pid"), int) else live_pid(rid)
     if pid:
-        _signal_group(pid, signal.SIGCONT)
+        _signal_group(pid, getattr(signal, "SIGCONT", None))
     (d / PAUSED).unlink(missing_ok=True)
     log_event(rid, "resumed", "Resumed")
     return True
@@ -324,7 +326,7 @@ def continue_if_paused(rid: str) -> None:
     info = common.read_json(_dir(rid) / PAUSED, None)
     pid = (info or {}).get("pid") or live_pid(rid)
     if info and pid:
-        _signal_group(pid, signal.SIGCONT)
+        _signal_group(pid, getattr(signal, "SIGCONT", None))
     clear_pause(rid)
 
 

@@ -8,6 +8,7 @@ import importlib, importlib.util, json, os, subprocess, sys, textwrap, time
 from pathlib import Path
 
 import pytest
+import signal
 
 from cc_helpers import cc, request, st, wire
 
@@ -186,6 +187,7 @@ def test_steer_still_reaches_the_named_run_with_an_ack(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------ Pause / Resume / Cancel
+@pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="pausing freezes the worker with SIGSTOP, which Windows lacks")
 def test_pause_waits_for_a_safe_point_then_freezes_and_resume_continues_the_same_process(tmp_path, monkeypatch):
     sc = _sidecar()
     reqs = _wire_sidecar(sc, tmp_path, monkeypatch)
@@ -218,6 +220,7 @@ def test_pause_waits_for_a_safe_point_then_freezes_and_resume_continues_the_same
         p.kill()
 
 
+@pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="pausing freezes the worker with SIGSTOP, which Windows lacks")
 def test_cancel_stops_even_a_paused_worker(tmp_path, monkeypatch):
     sc = _sidecar()
     reqs = _wire_sidecar(sc, tmp_path, monkeypatch)

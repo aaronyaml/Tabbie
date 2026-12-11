@@ -17,6 +17,7 @@ bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the benchmark runs on a Mac: stub CLIs and checks are shell scripts")
 def test_selftest_every_check_fails_before_work_and_passes_with_the_reference_solution(capsys):
     assert bench.main(["selftest"]) == 0
 
@@ -47,6 +48,7 @@ def _stub(d: Path, name: str, body: str):
     p.chmod(p.stat().st_mode | stat.S_IEXEC)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the benchmark runs on a Mac: stub CLIs and checks are shell scripts")
 def test_live_on_stub_clis_parses_tokens_and_scores(tmp_path, monkeypatch):
     bin_ = tmp_path / "bin"; bin_.mkdir()
     calls = tmp_path / "calls.log"

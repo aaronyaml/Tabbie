@@ -82,7 +82,7 @@ def test_posts_are_never_repeated(tmp_path):
 
 
 def test_loads_first_and_projects_reloads_when_the_helper_is_back():
-    manifest = json.loads((EXT / "extensions.json").read_text())
+    manifest = json.loads((EXT / "extensions.json").read_text(encoding="utf-8"))
     assert "helper-wait.js?v=1" in manifest["extensions"][0]["scripts"]
-    js = (EXT / "projects.js").read_text()
+    js = (EXT / "projects.js").read_text(encoding="utf-8")
     assert "hx:helper-back" in js and "hxHelper.message" in js
