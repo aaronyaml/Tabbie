@@ -1,20 +1,21 @@
 """TB-HO-9: setup says "All done" only once Tabbie's secure address really works: trusted certificate, the
 right name, Tabbie answering behind it. A throwaway local CA and HTTPS server stand in for Caddy."""
 from __future__ import annotations
+import datetime
 import http.server
 import importlib.util
 import re
-import shutil
 import ssl
-import subprocess
-import sys
 import threading
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl to make a test CA")
+x509 = pytest.importorskip("cryptography.x509", reason="needs cryptography to make a test CA")
+from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID  # noqa: E402
 
 
 def _server_mod():
@@ -25,16 +26,36 @@ def _server_mod():
 
 
 def _ca(d: Path, name: str) -> tuple[Path, Path, Path]:
-    run = lambda *a: subprocess.run(a, cwd=d, check=True, capture_output=True)
-    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", f"/CN={name} CA",
-        "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
-        "-addext", "subjectKeyIdentifier=hash", "-keyout", f"{name}-ca.key", "-out", f"{name}-ca.crt")
-    run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", f"{name}.key",
-        "-out", f"{name}.csr")
-    (d / "ext").write_text("subjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\n"
-                           "authorityKeyIdentifier=keyid\nextendedKeyUsage=serverAuth\n")
-    run("openssl", "x509", "-req", "-in", f"{name}.csr", "-CA", f"{name}-ca.crt", "-CAkey", f"{name}-ca.key",
-        "-CAcreateserial", "-days", "2", "-extfile", "ext", "-out", f"{name}.crt")
+    """A throwaway CA and a localhost certificate it signed, built in Python (the openssl command differs from
+    Mac to Mac: LibreSSL, OpenSSL 3, 4, and its config, which made CI reject certificates that passed here)."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    start, end = now - datetime.timedelta(hours=1), now + datetime.timedelta(days=2)
+    ca_key, key = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
+    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"{name} CA")])
+    ca_ski = x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key())
+    ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
+          .serial_number(x509.random_serial_number()).not_valid_before(start).not_valid_after(end)
+          .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+          .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False, key_encipherment=False,
+                                       data_encipherment=False, key_agreement=False, key_cert_sign=True,
+                                       crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+          .add_extension(ca_ski, critical=False)
+          .sign(ca_key, hashes.SHA256()))
+    leaf = (x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])).issuer_name(ca_name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(start).not_valid_after(end)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ca_ski), critical=False)
+            .sign(ca_key, hashes.SHA256()))
+    pem = serialization.Encoding.PEM
+    (d / f"{name}-ca.crt").write_bytes(ca.public_bytes(pem))
+    (d / f"{name}.crt").write_bytes(leaf.public_bytes(pem))
+    (d / f"{name}.key").write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8,
+                                                      serialization.NoEncryption()))
     return d / f"{name}-ca.crt", d / f"{name}.crt", d / f"{name}.key"
 
 
