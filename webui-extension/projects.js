@@ -55,12 +55,18 @@
   async function call(path, body) {
     const opts = { credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' } };
     if (body !== undefined) { opts.method = 'POST'; opts.body = JSON.stringify(body); }
-    const r = await fetch(`${API}${path}`, opts);
+    let r;
+    try { r = await fetch(`${API}${path}`, opts); }
+    catch (e) { if (window.hxHelper) throw Object.assign(new Error(window.hxHelper.message), { down: true }); throw e; }
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) { if (window.hxHelperConsent) window.hxHelperConsent.open(); }
     if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Tabbie needs your OK to reach its helper. Press Allow on the card at the bottom right (or Settings → Extensions).'), { auth: true });
     if (r.status === 409) throw Object.assign(new Error(j.error || 'Changed elsewhere; reloaded.'), { conflict: true });
-    if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+    if (!r.ok) {
+      const H = window.hxHelper;
+      if (H && H.isDown(r.status)) throw Object.assign(new Error(H.message), { down: true });
+      throw new Error(j.error || `Request failed (${r.status})`);
+    }
     return j;
   }
   const get = (path, q) => call(`${path}${q ? '?' + new URLSearchParams(q) : ''}`);
@@ -259,6 +265,11 @@
     render();
     loadTab();
   }
+  // the helper came back after a start/restart/sleep: reload what failed instead of leaving the error up
+  window.addEventListener('hx:helper-back', () => {
+    if (!S.err) return;
+    if (S.view === 'project' && S.pid) loadProject(S.pid, true); else if (S.view === 'list') loadList();
+  });
   async function loadTab(force) {
     const tab = S.tab, pid = S.pid;
     if (!pid || (S.cache[tab] && !force)) return render();

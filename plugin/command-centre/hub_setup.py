@@ -61,8 +61,23 @@ def options() -> dict:
         linked = any(isinstance(e, dict) and e.get("source") == "claude_code_linked" for e in pool.get("anthropic") or [])
     except (OSError, ValueError):
         pass
-    return {"current": {"provider": str(cfg.get("provider") or ""), "model": str(cfg.get("default") or "")},
-            "claude_linked": linked, "models": out}
+    prov, cur = str(cfg.get("provider") or ""), str(cfg.get("default") or "")
+    cur = _follow_latest(prov, cur)
+    return {"current": {"provider": prov, "model": cur}, "claude_linked": linked, "models": out}
+
+
+def _follow_latest(provider: str, model: str) -> str:
+    """The hub runs its family's newest model, like every worker (TB-HO-9): a hub saved as GPT-6.1 Sol
+    before 6.2 was known kept 6.1 while Settings offered 6.2, so tabs showed one, then the other.
+    An older id in the same family is moved on once (config backed up first); anything else is left."""
+    new = _latest().upgrade(model) if model else model
+    if not new or new == model or provider not in MODELS or not model_ok(provider, new):
+        return model
+    try:
+        _save(provider, new)
+        return new
+    except Exception:
+        return model
 
 
 def _hermes(*args: str, timeout: int = 20) -> tuple[int, str]:
@@ -80,6 +95,12 @@ def use(provider: str, model: str | None = None) -> dict:
     if model and not model_ok(provider, model):
         raise ValueError("unknown model for that login")
     model = model or _latest().upgrade(MODELS[provider]) or MODELS[provider]
+    _save(provider, model)
+    _new_chats_follow(provider)
+    return {"ok": True, "provider": provider, "model": model}
+
+
+def _save(provider: str, model: str) -> None:
     code, cfg = _hermes("config", "path")
     if code == 0 and cfg and Path(cfg).exists():
         bk = ROOT / "backups" / f"hub-signin-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -89,8 +110,6 @@ def use(provider: str, model: str | None = None) -> dict:
         code, out = _hermes("config", "set", key, val)
         if code:
             raise RuntimeError(f"couldn't save the hub model ({out[-160:]})")
-    _new_chats_follow(provider)
-    return {"ok": True, "provider": provider, "model": model}
 
 
 def _new_chats_follow(provider: str) -> None:

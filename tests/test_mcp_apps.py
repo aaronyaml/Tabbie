@@ -169,6 +169,33 @@ def test_probe_lists_tools_over_sse(env, monkeypatch):
     assert not r["ok"] and "connect it again" in r["error"]
 
 
+def test_probe_blip_is_retried_and_not_cached_for_minutes(env, monkeypatch):
+    """TB-HO-9: a dropped connection (wake, network) once showed "can't reach" for 5 minutes while chats
+    could use the app. One quiet retry, and a failure is only remembered briefly."""
+    apps.set_token("github", "ghp_x")
+    monkeypatch.setattr(apps.time, "sleep", lambda s: None)
+    state = {"down": 1}
+
+    def rpc(url, method, params, headers, rid):
+        if state["down"] > 0:
+            state["down"] -= 1
+            raise apps.AppError("couldn't reach tools.example")
+        if method == "initialize":
+            return 200, {"jsonrpc": "2.0", "id": rid, "result": {}}, {}
+        if method == "tools/list":
+            return 200, {"jsonrpc": "2.0", "id": rid, "result": {"tools": [{"name": "t"}]}}, {}
+        return 202, {}, {}
+    monkeypatch.setattr(apps, "_rpc", rpc)
+    assert apps.probe("github", force=True)["ok"]  # first try dropped, the retry got through
+
+    state["down"] = 2  # down for both tries: reported, but only remembered briefly
+    r = apps.probe("github", force=True)
+    assert not r["ok"] and "couldn't reach" in r["error"] and "transient" not in r
+    assert not apps.probe("github")["ok"]  # within the short window: the cached failure
+    apps._probe_cache["github"]["at"] -= apps.PROBE_FAIL_TTL + 1
+    assert apps.probe("github")["ok"]  # back: no 5-minute stale "can't reach"
+
+
 def test_prompt_note_lists_apps_and_tags(env):
     apps_on = [{"id": "notion", "name": "Notion"}, {"id": "gaffswipe", "name": "Gaffswipe"}]
     out = apps.prompt_note("@Notion find my roadmap page", apps_on)

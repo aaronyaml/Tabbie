@@ -76,6 +76,40 @@ def tailscale() -> list:
 
 
 # ── state ────────────────────────────────────────────────────────────────────────────────────────
+def https_check(url: str, ca: Path = CADDY_CA, timeout: float = 5.0) -> dict:
+    """Does Tabbie's secure address really work, the way a browser on this Mac sees it? Resolves the name,
+    checks the certificate against Caddy's local CA (and the name on it), and expects the WebUI's login
+    page. Setup said "All done" while this failed (TB-HO-9); a trusted CA alone doesn't prove it."""
+    import ssl
+    import urllib.error
+    import urllib.request
+    if not url.startswith("https://"):
+        return {"ok": False, "error": "no secure address yet"}
+    try:
+        ctx = ssl.create_default_context(cafile=str(ca)) if ca.exists() else ssl.create_default_context()
+    except (OSError, ssl.SSLError):
+        ctx = ssl.create_default_context()
+    host = urlsplit(url).hostname or url
+    req = urllib.request.Request(url.rstrip("/") + "/login", headers={"User-Agent": "tabbie-setup"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            code = r.status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    except urllib.error.URLError as e:
+        why = e.reason
+        if isinstance(why, ssl.SSLCertVerificationError) or isinstance(why, ssl.SSLError):
+            return {"ok": False, "error": f"{host}'s certificate isn't trusted yet"}
+        if isinstance(why, OSError) and getattr(why, "errno", None) in (8, -2, -3, -5):  # name not found
+            return {"ok": False, "error": f"this Mac can't find {host} yet"}
+        return {"ok": False, "error": f"{host} doesn't answer yet"}
+    except (OSError, ValueError):
+        return {"ok": False, "error": f"{host} doesn't answer yet"}
+    if code >= 500:
+        return {"ok": False, "error": f"the secure address answers, but Tabbie behind it doesn't (HTTP {code})"}
+    return {"ok": True, "error": ""}
+
+
 def _name():
     try:
         m = re.search(r'^\s*name:\s*"(.*)",\s*$', (ROOT / "webui-extension" / "local.js").read_text(), re.M)
@@ -99,7 +133,8 @@ def state() -> dict:
         "services": lambda: all(_running(t.name[: -len(".plist.template")])
                                 for t in (ROOT / "services").glob("*.plist.template")),
         "ports": lambda: ports.pick(save=False),
-        "trusted": lambda: CADDY_CA.exists() and sh(["security", "verify-cert", "-c", str(CADDY_CA)])[0] == 0,
+        "trusted": lambda: CADDY_CA.exists() and sh(["security", "verify-cert", "-q", "-p", "ssl", "-c", str(CADDY_CA)])[0] == 0,  # trusted for SSL is how caddy trust adds it; the default (basic) policy says not trusted
+        "https": lambda: https_check(ports.url()),
         "git": lambda: sh(["xcode-select", "-p"])[0] == 0 and have("git"),
         # Linked isn't enough: Hermes loads a user plugin only once it's enabled.
         "plugins": lambda: have("hermes") and all(f"- {p}" in sh(["hermes", "config", "get", "plugins.enabled"])[1]
@@ -112,8 +147,9 @@ def state() -> dict:
                                           for p in (ports.saved()["tailscale"], 8787))
     with ThreadPoolExecutor(max_workers=len(checks)) as ex:
         futs = {k: ex.submit(fn) for k, fn in checks.items()}
-        got = {k: f.result() if k == "ports" else bool(f.result()) for k, f in futs.items()}
+        got = {k: f.result() if k in ("ports", "https") else bool(f.result()) for k, f in futs.items()}
     pr = got.pop("ports")
+    https = got.pop("https")
     ts_url = ""
     if got.get("ts_on"):
         try:
@@ -133,6 +169,8 @@ def state() -> dict:
         "password": bool(re.search(r"^HERMES_WEBUI_PASSWORD=.+", env, re.M)),
         "services": got["services"],
         "cert": {"caddy": have("caddy"), "exists": CADDY_CA.exists(), "trusted": got["trusted"]},
+        # the address really works in a browser here: trusted certificate, right name, Tabbie answering
+        "https": https,
         "tailscale": {"installed": bool(ts), "connected": got.get("ts_on", False), "served": got.get("ts_served", False),
                       "url": ts_url},
         "open_url": ports.url(),

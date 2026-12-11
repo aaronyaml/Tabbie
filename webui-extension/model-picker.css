@@ -225,3 +225,6 @@
 .is-sheet .hx-mp-tog-name { font-size: 15px; }
 .is-sheet .hx-mp-tog-sub { font-size: 12.5px; }
 .is-sheet .hx-mp-group { text-align: left; }
+
+/* before the helper says which model (TB-HO-9): no model named yet */
+.hx-mp-chip.is-waiting .hx-mp-chip-label { opacity: .55; }

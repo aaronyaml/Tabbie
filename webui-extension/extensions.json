@@ -5,7 +5,8 @@
       "name": "Extension overflow loader (past upstream's 32-file limit)",
       "scripts": [
         "overflow-loader.js?v=2",
-        "hx-dom.js?v=1"
+        "hx-dom.js?v=1",
+        "helper-wait.js?v=1"
       ],
       "stylesheets": []
     },
@@ -185,7 +186,7 @@
       "id": "cc-agents",
       "name": "Agents & questions",
       "scripts": [
-        "cc-agents.js?v=28"
+        "cc-agents.js?v=29"
       ],
       "stylesheets": [
         "cc-agents.css?v=16"
@@ -304,7 +305,7 @@
       "id": "projects",
       "name": "Projects (multi-folder, memory, Dreamer)",
       "scripts": [
-        "projects.js?v=21"
+        "projects.js?v=22"
       ],
       "stylesheets": [
         "projects.css?v=18"
@@ -332,7 +333,7 @@
       "id": "settings-tidy",
       "name": "Honest Settings (Accounts, hub model, updates)",
       "scripts": [
-        "settings-tidy.js?v=8"
+        "settings-tidy.js?v=9"
       ],
       "stylesheets": [
         "settings-tidy.css?v=4"
@@ -352,10 +353,10 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=30"
+        "model-picker.js?v=31"
       ],
       "stylesheets": [
-        "model-picker.css?v=16"
+        "model-picker.css?v=17"
       ]
     },
     {
@@ -514,10 +515,10 @@
       "id": "mcp-apps",
       "name": "Apps: MCP servers connected to Tabbie, for every chat and model",
       "scripts": [
-        "mcp-apps.js?v=17"
+        "mcp-apps.js?v=18"
       ],
       "stylesheets": [
-        "mcp-apps.css?v=10"
+        "mcp-apps.css?v=11"
       ]
     },
     {
