@@ -186,10 +186,10 @@
       "id": "cc-agents",
       "name": "Agents & questions",
       "scripts": [
-        "cc-agents.js?v=29"
+        "cc-agents.js?v=30"
       ],
       "stylesheets": [
-        "cc-agents.css?v=16"
+        "cc-agents.css?v=17"
       ],
       "sidecar": {
         "type": "loopback",
@@ -381,10 +381,12 @@
       "id": "message-queue",
       "name": "Message queue & send now",
       "scripts": [
-        "message-queue.js?v=7"
+        "message-queue.js?v=8",
+        "run-replay.js?v=1"
       ],
       "stylesheets": [
-        "message-queue.css?v=4"
+        "message-queue.css?v=5",
+        "run-replay.css?v=1"
       ]
     },
     {

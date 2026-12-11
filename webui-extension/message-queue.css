@@ -139,3 +139,16 @@
 .hxq-sent-label { flex-shrink: 0; font-weight: 600; }
 .hxq-sent-label::after { content: ":"; }
 .hxq-sent-body { white-space: pre-wrap; word-break: break-word; }
+
+/* Ask answered by Tabbie (TB-HO-5): a small card on the left, like a reply, not a sent message */
+.hxq-sent.is-ask {
+  flex-direction: column; align-items: stretch; gap: 4px; justify-content: flex-start;
+  margin: 2px auto 12px 0; max-width: min(620px, 92%);
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--hx-hair, var(--border, #E6E5E1));
+  background: var(--hx-raised, var(--surface, #fff));
+  color: var(--hx-text, var(--text));
+}
+.hxq-sent.is-ask .hxq-sent-label { font-size: 12px; color: var(--hx-text-2, var(--muted)); }
+.hxq-sent.is-ask .hxq-sent-label::after { content: ""; }
+.hxq-sent.is-pause, .hxq-sent.is-resume, .hxq-sent.is-cancel { font-style: normal; }
