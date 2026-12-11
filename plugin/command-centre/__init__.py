@@ -1841,7 +1841,7 @@ def _planner_cfg(r: Request, cfg: dict) -> tuple[dict, str, str | None]:
         return cfg, "", None
     other = limits_gate.other(agent)
     log_decision(event="planner_limit", request=r.id, agent=agent, pct=g.pct)
-    if agents().has(other) and providers.linked(other):
+    if _handover_on() and agents().has(other) and providers.linked(other):  # opt-in: spends the other quota
         planner = dict(cfg.get("planner", {}) or {})
         if other == "claude":
             planner.update(provider="claude-cli", model=planner.get("claude_model") or None, label="Claude")

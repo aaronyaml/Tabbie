@@ -130,6 +130,7 @@ def _blocked(agent_block):
 
 
 def test_selected_executor_at_limit_switches_to_its_equivalent(early, monkeypatch):
+    cc.agents().save(takeover=True)  # takeover is opt-in (TB-HO-8)
     monkeypatch.setattr(gate, "check", _blocked({"claude"}))
     monkeypatch.setenv("TABBIE_LINKED", "claude,codex")
     ran = []
@@ -153,6 +154,7 @@ def test_other_not_linked_gives_one_line(early, monkeypatch):
 
 
 def test_codex_pick_at_limit_switches_to_claude_equivalent(early, monkeypatch):
+    cc.agents().save(takeover=True)  # takeover is opt-in (TB-HO-8)
     cc.executor_choice.set_choice("s7", "openai", "gpt-6.1-sol", "low")
     monkeypatch.setattr(gate, "check", _blocked({"codex"}))
     monkeypatch.setenv("TABBIE_LINKED", "claude,codex")
@@ -165,6 +167,7 @@ def test_codex_pick_at_limit_switches_to_claude_equivalent(early, monkeypatch):
 
 
 def test_planner_falls_back_to_other_cli(early, monkeypatch):
+    cc.agents().save(takeover=True)  # takeover is opt-in (TB-HO-8)
     monkeypatch.setattr(gate, "check", _blocked({"codex"}))
     monkeypatch.setenv("TABBIE_LINKED", "claude,codex")
     used = []
@@ -179,3 +182,23 @@ def test_planner_falls_back_to_other_cli(early, monkeypatch):
     r2 = request("plan it", route="astra")
     out = json.loads(cc._tool_astra_plan({"request_id": r2.id}))
     assert out["ok"] is False and "Planning was not started" in out["error"]
+
+
+def test_codex_pick_at_limit_never_uses_claude_without_takeover(early, monkeypatch):
+    """TB-HO-8: GPT picked, GPT out of quota, takeover not switched on: zero Claude calls."""
+    cc.executor_choice.set_choice("s8", "openai", "gpt-6.1-sol", "low")
+    monkeypatch.setattr(gate, "check", _blocked({"codex"}))
+    monkeypatch.setenv("TABBIE_LINKED", "claude,codex")
+    monkeypatch.setattr(cc, "run_claude", lambda *a, **k: pytest.fail("Claude must not run without opt-in"))
+    monkeypatch.setattr(cc, "run_astra_executor", lambda *a, **k: pytest.fail("Codex is at its limit"))
+    out = cc._execute(request("fix it", sid="s8", project=early / "proj"))
+    assert not out.get("ok") and out.get("usage_limit")
+
+
+def test_planner_stays_on_codex_without_takeover(early, monkeypatch):
+    monkeypatch.setattr(gate, "check", _blocked({"codex"}))
+    monkeypatch.setenv("TABBIE_LINKED", "claude,codex")
+    monkeypatch.setattr(cc, "run_planner", lambda *a, **k: pytest.fail("no planner may run"))
+    r = request("plan it", route="astra")
+    out = json.loads(cc._tool_astra_plan({"request_id": r.id}))
+    assert "Planning was not started" in json.dumps(out)

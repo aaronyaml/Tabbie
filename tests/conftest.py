@@ -70,3 +70,13 @@ def _isolated_model_latest(tmp_path, monkeypatch):
 def _isolated_new_chat_model(tmp_path, monkeypatch):
     """The new-chat model (executor_choice.set_default / last composer pick) is per test, never ~/hermes/state."""
     monkeypatch.setenv("TABBIE_NEW_CHAT_FILE", str(tmp_path / "new-chat-choice.json"))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_hub_login(monkeypatch):
+    """No real Hermes config.yaml: the setup login (executor_choice.hub_login) is unset unless a test sets it."""
+    import sys
+    for name in ("command_centre.executor_choice", "cc.executor_choice"):
+        m = sys.modules.get(name)
+        if m is not None:
+            monkeypatch.setattr(m, "hub_login", lambda: None)

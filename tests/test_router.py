@@ -253,7 +253,9 @@ def test_takeover_off_stops_the_handover(tmp_path, monkeypatch):
     from hmem import agents as agents_mod
     monkeypatch.setattr(cc, "agents", lambda: agents_mod)
     monkeypatch.setattr(agents_mod, "path", lambda: tmp_path / "agents.yaml")
-    assert agents_mod.takeover_enabled() and cc._handover_on()  # no file: on by default
+    assert not agents_mod.takeover_enabled() and not cc._handover_on()  # no file: off (opt-in, TB-HO-8)
+    agents_mod.save(["claude", "codex"], takeover=True)
+    assert cc._handover_on()
     agents_mod.save(["claude", "codex"], takeover=False)
     assert "takeover: false" in (tmp_path / "agents.yaml").read_text(encoding="utf-8")
     assert not agents_mod.takeover_enabled() and not cc._handover_on()

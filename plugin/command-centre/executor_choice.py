@@ -130,12 +130,29 @@ def set_default(provider: str, model: str, effort: str | None = None) -> dict:
     return new_chat_choice()
 
 
+HUB_PROVIDER = {"openai-codex": "openai", "anthropic": "anthropic"}
+
+
+def hub_login() -> str | None:
+    """The subscription picked in setup ("Finish setting up Tabbie": hub_setup.use writes Hermes'
+    model.provider), as an executor provider: openai / anthropic, or None if unset or unreadable."""
+    try:
+        from .common import _load_yaml, hermes_home
+        cfg = _load_yaml(hermes_home() / "config.yaml").get("model") or {}
+    except Exception:
+        return None
+    return HUB_PROVIDER.get(str(cfg.get("provider") or ""))
+
+
 def default_choice() -> dict:
+    """Saved pick, else the subscription chosen in setup, else the first enabled one. Without the setup
+    step a user who picked ChatGPT got Claude (first in CATALOG) on their first prompt (TB-HO-8)."""
     saved = saved_default()
     if saved:
         return saved
     on = providers_on()
-    p = on[0] if on else DEFAULT["provider"]
+    hub = hub_login()
+    p = hub if hub in on else (on[0] if on else DEFAULT["provider"])
     if p == DEFAULT["provider"]:
         return {**DEFAULT, "model": model_latest.upgrade(DEFAULT["model"])}
     ms = _models(p)

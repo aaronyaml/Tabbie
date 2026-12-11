@@ -182,8 +182,9 @@ chat or `router.yaml` entry naming an older version moves up automatically.
 The same happens mid-task, with no question asked: if Claude hits its limit while working, Codex carries
 on from where it stopped; if a Codex job hits its limit, its Claude equivalent picks up the same task (the
 work already done stays in the folder). If both are out, the reply says so with both reset times.
-On by default; the **Takeover** pill in the model picker's Agents row turns it off (`takeover:` in
-`config/agents.yaml`), and then a limit just stops the job and says when it resets.
+Off by default, since it spends the other subscription's quota: the **Takeover** pill in the model picker's Agents row turns it on (`takeover:` in
+`config/agents.yaml`). While it's off a limit just stops the job and says when it resets.
+New chats start on the subscription picked in setup (ChatGPT or Claude) until you pick another model.
 If Claude can't sign in (logged out, expired token), or every Claude slot is busy with other chats
 (`busy_fallback`), the job also goes to its GPT equivalent instead of failing or queueing.
 A planner at its limit falls back to the other planner. Hand-offs to Codex stop at 90%, so they

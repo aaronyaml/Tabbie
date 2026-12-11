@@ -89,7 +89,24 @@ def use(provider: str, model: str | None = None) -> dict:
         code, out = _hermes("config", "set", key, val)
         if code:
             raise RuntimeError(f"couldn't save the hub model ({out[-160:]})")
+    _new_chats_follow(provider)
     return {"ok": True, "provider": provider, "model": model}
+
+
+def _new_chats_follow(provider: str) -> None:
+    """Picking a login in setup also decides what new chats run on, unless the saved new-chat default
+    already uses that same subscription (TB-HO-8: ChatGPT picked, first prompt went to Claude)."""
+    try:
+        from . import executor_choice as ec
+        want = ec.HUB_PROVIDER[provider]
+        saved = ec.saved_default()
+        if want not in ec.providers_on() or (saved and saved["provider"] == want):
+            return
+        ms = ec._models(want)
+        mid = _latest().upgrade(MODELS[provider]) or MODELS[provider]
+        ec.set_default(want, mid if any(m["id"] == mid for m in ms) else ms[0]["id"])
+    except Exception:
+        pass  # the hub login is saved either way; default_choice() also follows it
 
 
 def claude_login() -> dict:
