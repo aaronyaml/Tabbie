@@ -193,9 +193,8 @@ def _subscription_models(provider: str) -> list[dict]:
     for row in CATALOG[provider]["models"]:
         fam = row["family"]
         target = model_latest.resolve(row["id"])
-        now = model_latest.display_name(target)
         latest.append({**row, "name": model_latest.display_name(row["id"]), "resolves": target,
-                       "desc": f"Now {now} · {row['desc']}", "latest": True})
+                       "desc": row["desc"], "latest": True})
         for mid in vers.get(fam) or [target]:
             pinned.append({"id": mid, "name": model_latest.display_name(mid), "family": fam, "tier": row["tier"],
                            "desc": "This version only" + (" (newest)" if mid == target else ""), "pinned": True})

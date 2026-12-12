@@ -52,8 +52,8 @@ def test_codex_newest_listed_per_family(tmp_path, monkeypatch):
 def test_latest_rows_follow_the_newest_and_versions_stay_pinned(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch, anthropic={"fable": {"id": "claude-fable-5-2", "name": "Fable 5.2"}})
     rows = {m["id"]: m for m in ec._models("anthropic")}
-    assert rows["claude-fable-latest"]["name"] == "Fable latest" and rows["claude-fable-latest"]["resolves"] == "claude-fable-5-2"
-    assert "Now Fable 5.2" in rows["claude-fable-latest"]["desc"]
+    assert rows["claude-fable-latest"]["name"] == "Fable Latest" and rows["claude-fable-latest"]["resolves"] == "claude-fable-5-2"
+    assert "Now" not in rows["claude-fable-latest"]["desc"] and "5.2" not in rows["claude-fable-latest"]["desc"]
     assert rows["claude-fable-5-2"]["pinned"] and list(rows)[:4] == [
         "claude-opus-latest", "claude-fable-latest", "claude-sonnet-latest", "claude-haiku-latest"]
     assert ec.claude_args("claude-fable-latest", None) == ["--model", "claude-fable-5-2"]
@@ -71,7 +71,7 @@ def test_alias_names_and_resolution(tmp_path, monkeypatch):
     assert ml.resolve("gpt-sol-latest") == "gpt-6.3-sol" and ml.resolve("gpt-6.2-sol") == "gpt-6.2-sol"
     assert ml.resolve("claude-opus-latest") == "claude-opus-5-5"  # CLIs not asked yet: the built-in newest
     assert ml.versions("openai")["sol"] == ["gpt-6.3-sol", "gpt-6.2-sol"]
-    assert ml.display_name("gpt-sol-latest") == "GPT Sol latest" and ml.display_name("claude-opus-latest") == "Opus latest"
+    assert ml.display_name("gpt-sol-latest") == "GPT Sol Latest" and ml.display_name("claude-opus-latest") == "Opus Latest"
 
 
 def test_a_new_release_moves_latest_but_not_a_pin(tmp_path, monkeypatch):

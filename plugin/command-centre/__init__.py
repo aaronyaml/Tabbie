@@ -1970,7 +1970,7 @@ def _planner_cfg(r: Request, cfg: dict) -> tuple[dict, str, str | None]:
         if other == "claude":
             planner.update(provider="claude-cli", model=planner.get("claude_model") or None, label="Claude")
         else:
-            planner.update(provider="codex-cli", model=planner.get("codex_model") or "gpt-astra-latest", label="GPT Astra latest")
+            planner.update(provider="codex-cli", model=planner.get("codex_model") or "gpt-astra-latest", label="GPT Astra Latest")
         if not limits_gate.check(other, planner.get("model"), purpose="work").blocked:
             return {**cfg, "planner": planner}, f"Note: planned with {planner['label']} because {g.message}.", None
     return cfg, "", f"{g.message}. Planning was not started."

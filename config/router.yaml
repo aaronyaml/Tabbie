@@ -11,7 +11,7 @@
 planner:
   provider: codex-cli
   model: astra-latest           # <family>-latest = always the newest (Codex's own model list); a full id pins a version
-  label: "GPT Astra latest"
+  label: "GPT Astra Latest"
   reasoning_effort: high        # codex model_reasoning_effort
   timeout_seconds: 900
   finalize: auto                # auto = the proposal already carries the brief; approving it unchanged skips the

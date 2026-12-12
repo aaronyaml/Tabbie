@@ -45,15 +45,15 @@
     providers: {
       // "latest" rows only: the helper's answer adds the concrete versions (from the CLIs' own model lists)
       anthropic: { name: 'Anthropic', worker: 'Claude Code', models: [
-        { id: 'claude-opus-latest', name: 'Opus latest', desc: 'Most capable', latest: true },
-        { id: 'claude-fable-latest', name: 'Fable latest', desc: 'Deepest reasoning, slower', latest: true },
-        { id: 'claude-sonnet-latest', name: 'Sonnet latest', desc: 'Fast and capable', latest: true },
-        { id: 'claude-haiku-latest', name: 'Haiku latest', desc: 'Quickest', latest: true }] },
+        { id: 'claude-opus-latest', name: 'Opus Latest', desc: 'Most capable', latest: true },
+        { id: 'claude-fable-latest', name: 'Fable Latest', desc: 'Deepest reasoning, slower', latest: true },
+        { id: 'claude-sonnet-latest', name: 'Sonnet Latest', desc: 'Fast and capable', latest: true },
+        { id: 'claude-haiku-latest', name: 'Haiku Latest', desc: 'Quickest', latest: true }] },
       openai: { name: 'OpenAI', worker: 'Codex', models: [
-        { id: 'gpt-astra-latest', name: 'GPT Astra latest', desc: 'Frontier intelligence', latest: true },
-        { id: 'gpt-sol-latest', name: 'GPT Sol latest', desc: 'Everyday workhorse', latest: true },
-        { id: 'gpt-terra-latest', name: 'GPT Terra latest', desc: 'Balanced', latest: true },
-        { id: 'gpt-luna-latest', name: 'GPT Luna latest', desc: 'Quickest', latest: true }] },
+        { id: 'gpt-astra-latest', name: 'GPT Astra Latest', desc: 'Frontier intelligence', latest: true },
+        { id: 'gpt-sol-latest', name: 'GPT Sol Latest', desc: 'Everyday workhorse', latest: true },
+        { id: 'gpt-terra-latest', name: 'GPT Terra Latest', desc: 'Balanced', latest: true },
+        { id: 'gpt-luna-latest', name: 'GPT Luna Latest', desc: 'Quickest', latest: true }] },
     },
     efforts: ['low', 'medium', 'high'],
   };
@@ -464,7 +464,7 @@
     const f = familiesOf(pv).find((x) => x.id === family);
     if (!f) return subHead('Versions');
     return subHead(f.name) + `<div class="hx-mp-list">${f.versions.map((m) => modelRow(m, '')).join('')}</div>`
-      + `<p class="hx-mp-cap">Stays on this version. ${esc(f.name)} latest moves to each new one.</p>`;
+      + `<p class="hx-mp-cap">Stays on this version. ${esc(f.name)} Latest moves to each new one.</p>`;
   }
 
   // ── step 3: providers ───────────────────────────────────────────────────

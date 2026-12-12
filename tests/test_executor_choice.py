@@ -25,7 +25,7 @@ def _tmp_state():
 def test_default_is_most_capable_opus():
     _tmp_state()
     ch = ec.get_choice("fresh")
-    assert (ch["provider"], ch["model"], ch["effort"], ch["pick_name"]) == ("anthropic", "claude-opus-latest", None, "Opus latest")
+    assert (ch["provider"], ch["model"], ch["effort"], ch["pick_name"]) == ("anthropic", "claude-opus-latest", None, "Opus Latest")
     assert (ch["runs"], ch["name"]) == ("claude-opus-5-5", "Opus 5.5")  # the newest Opus the CLI knows
     assert ch["default"] is True
 
@@ -61,7 +61,7 @@ def test_catalog_filters_openai_by_login():
     assert [m["id"] for m in cat["providers"]["openai"]["models"]] == [
         "gpt-astra-latest", "gpt-sol-latest", "gpt-6-astra", "gpt-6.1-sol"]
     names = [m["name"] for m in cat["providers"]["anthropic"]["models"]]
-    assert names[0] == "Opus latest" and "Opus 5.5" in names  # always-newest row first, then pinnable versions
+    assert names[0] == "Opus Latest" and "Opus 5.5" in names  # always-newest row first, then pinnable versions
     assert cat["efforts"] == ["low", "medium", "high"]
 
 

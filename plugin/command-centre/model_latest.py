@@ -122,7 +122,7 @@ def resolve(model_id: str | None) -> str | None:
 def display_name(model_id: str) -> str:
     a = alias(model_id)
     if a:
-        return f"{a[1].capitalize()} latest" if a[0] == "anthropic" else f"GPT {a[1].capitalize()} latest"
+        return f"{a[1].capitalize()} Latest" if a[0] == "anthropic" else f"GPT {a[1].capitalize()} Latest"
     p = parse(model_id)
     if not p:
         return model_id
