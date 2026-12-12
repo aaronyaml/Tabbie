@@ -115,8 +115,7 @@ def _route_line(r: Request) -> str:
 # --------------------------------------------------------------------------- routing policy (TB-HO-3)
 
 def _routed_label(rt: dict) -> str:
-    info = executor_choice.model_info(rt["provider"], rt["model"]) or {"name": rt["model"]}
-    return routing_policy.label(rt, info["name"])
+    return routing_policy.label(rt, executor_choice.run_name(rt["provider"], rt["model"]))
 
 
 def _route_for(r: Request, choice: dict | None = None) -> dict | None:
@@ -137,10 +136,10 @@ def _route_for(r: Request, choice: dict | None = None) -> dict | None:
         log_decision(event="routing_error", request=r.id, error=repr(exc)[:200])
         return None
     d = route.as_dict()
-    d["model"] = executor_choice.model_latest.upgrade(d["model"]) or d["model"]
+    d["runs"] = executor_choice.run_model(d["model"])  # a "latest" pick: the concrete model it runs today
     r["routing"] = d
     r.save()
-    log_decision(event="routing", request=r.id, provider=d["provider"], model=d["model"], effort=d["effort"],
+    log_decision(event="routing", request=r.id, provider=d["provider"], model=d["runs"] or d["model"], effort=d["effort"],
                  task_class=d["task_class"], source=d["source"], reason=d["reason"], cross_provider=d["cross_provider"],
                  skipped=d["skipped"] or None)
     return d
@@ -154,7 +153,8 @@ def _apply_route(r: Request, choice: dict) -> dict:
     if rt["source"] == "pin":
         return {**choice, "effort": choice["effort"] or rt["effort"]}
     info = executor_choice.model_info(rt["provider"], rt["model"]) or {"name": rt["model"], "desc": ""}
-    out = {**choice, "provider": rt["provider"], "model": rt["model"], "effort": rt["effort"], "name": info["name"],
+    out = {**choice, "provider": rt["provider"], "model": rt["model"], "effort": rt["effort"],
+           "name": executor_choice.run_name(rt["provider"], rt["model"]),
            "desc": info.get("desc", ""), "agent": executor_choice.worker_of(rt["provider"]),
            "worker": executor_choice.WORKER_NAME.get(executor_choice.worker_of(rt["provider"]) or "", "")}
     if rt.get("writing"):
@@ -587,11 +587,12 @@ def _writing_choice(r: Request, choice: dict) -> dict:
     want = "fast" if kind == "note" else "mid"
     prov = choice["provider"]
     usable = _codex_models_safe() if prov == "openai" else None
-    pick = routing_policy.downshift(prov, choice["model"], want, executor_choice.CATALOG, usable)
+    pick = routing_policy.downshift(prov, choice["model"], want, {prov: {"models": executor_choice._models(prov)}}, usable)
     if not pick:
         return choice
     log_decision(event="writing_model", request=r.id, kind=kind, frm=choice["model"], to=pick["id"])
-    return {**choice, "model": pick["id"], "name": pick["name"], "desc": pick.get("desc", ""), "writing": kind}
+    return {**choice, "model": pick["id"], "name": executor_choice.run_name(prov, pick["id"]), "desc": pick.get("desc", ""),
+            "writing": kind}
 
 
 def _codex_models_safe() -> list[str]:
@@ -1399,8 +1400,8 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     q = r.data.get("question") or {}
     choice = executor_choice.get_choice(r["session_id"])
     if force:
-        info = executor_choice.model_info(force["provider"], force["model"]) or {"name": force["model"]}
-        choice = {**choice, "provider": force["provider"], "model": force["model"], "name": info["name"],
+        choice = {**choice, "provider": force["provider"], "model": force["model"],
+                  "name": executor_choice.run_name(force["provider"], force["model"]),
                   "worker": executor_choice.WORKER_NAME.get(executor_choice.worker_of(force["provider"]) or "", ""),
                   "effort": force.get("effort") or choice["effort"]}
     if not force and not answer:
@@ -1415,9 +1416,9 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
               and not (answer and q.get("source") == "astra"))
     if studio and (not on_claude or endpoint):
         d = executor_choice.DEFAULT
-        info = executor_choice.model_info(d["provider"], d["model"]) or {"name": d["model"]}
         log_decision(event="motion_on_claude", request=r.id, picked=choice["model"])
-        choice = {**choice, **d, "name": info["name"], "worker": executor_choice.WORKER_NAME["claude"]}
+        choice = {**choice, **d, "name": executor_choice.run_name(d["provider"], d["model"]),
+                  "worker": executor_choice.WORKER_NAME["claude"]}
         endpoint, on_claude = None, True
     picked = None if on_claude else choice
     if answer and q.get("source") == "astra":
@@ -1854,12 +1855,12 @@ def _tool_takeover(params, **kwargs):
         log_decision(event="limit_switch_accepted", request=r.id, to=to, model=offer.get("model"))
         if to == "codex":
             ch = executor_choice.get_choice(r["session_id"])
-            info = executor_choice.model_info("openai", offer.get("model") or "gpt-6-astra") or {"name": offer.get("model")}
-            pick = {"provider": "openai", "model": offer.get("model") or "gpt-6-astra", "name": info["name"],
+            want = offer.get("model") or "gpt-astra-latest"
+            pick = {"provider": "openai", "model": want, "name": executor_choice.run_name("openai", want),
                     "effort": ch.get("effort")}
             return json.dumps(_astra_takeover(r, reason="Claude was near its limit; you chose GPT", choice=pick,
                                               offer=False))
-        return json.dumps(_execute(r, force={"provider": "anthropic", "model": offer.get("model") or "claude-opus-5-5"}))
+        return json.dumps(_execute(r, force={"provider": "anthropic", "model": offer.get("model") or "claude-opus-latest"}))
     if params.get("accept") and not agents().has("codex"):
         save_session_state(r["session_id"], st)
         return json.dumps({"ok": False, "error": "Codex isn't enabled on this computer (Settings → Agents)."})
@@ -1969,7 +1970,7 @@ def _planner_cfg(r: Request, cfg: dict) -> tuple[dict, str, str | None]:
         if other == "claude":
             planner.update(provider="claude-cli", model=planner.get("claude_model") or None, label="Claude")
         else:
-            planner.update(provider="codex-cli", model=planner.get("codex_model") or "gpt-6-astra", label="GPT-6 Astra")
+            planner.update(provider="codex-cli", model=planner.get("codex_model") or "gpt-astra-latest", label="GPT Astra latest")
         if not limits_gate.check(other, planner.get("model"), purpose="work").blocked:
             return {**cfg, "planner": planner}, f"Note: planned with {planner['label']} because {g.message}.", None
     return cfg, "", f"{g.message}. Planning was not started."

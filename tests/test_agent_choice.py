@@ -75,7 +75,7 @@ def test_turning_an_agent_off_moves_the_stored_pick():
     ec.set_choice("s", "openai", "gpt-6.1-sol")
     agents.save(["claude"])
     ch = ec.get_choice("s")
-    assert ch["provider"] == "anthropic" and ch["model"] == "claude-opus-5-5"
+    assert ch["provider"] == "anthropic" and ch["model"] == "claude-opus-latest"  # Sol's peer, its newest
     assert list(ec.public_catalog([])["providers"]) == ["anthropic"]
     agents.save(["claude", "codex"])
     assert ec.get_choice("s")["model"] == "gpt-6.1-sol"  # the pick comes back when Codex is on again

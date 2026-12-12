@@ -26,7 +26,7 @@ def plan(**k):
 
 def test_scout_for_real_work_in_a_project():
     p = plan()
-    assert p == {"digest": False, "scout": True, "reopen": False, "model": "claude-sonnet-5-5"}
+    assert p == {"digest": False, "scout": True, "reopen": False, "model": "claude-sonnet-latest"}
 
 
 def test_quick_or_projectless_requests_skip_the_scout():
@@ -41,7 +41,7 @@ def test_cheap_pick_needs_no_prep():
 
 
 def test_openai_pick_uses_terra():
-    assert plan(worker="codex", provider="openai", model="gpt-6.1-sol")["model"] == "gpt-6.1-terra"
+    assert plan(worker="codex", provider="openai", model="gpt-6.1-sol")["model"] == "gpt-terra-latest"
 
 
 def test_small_session_reopens_big_one_gets_a_digest():
@@ -53,7 +53,7 @@ def test_small_session_reopens_big_one_gets_a_digest():
 
 def test_long_chat_without_a_session_gets_a_digest():
     assert plan(conversation_chars=20000, project=False) == {"digest": True, "scout": False, "reopen": False,
-                                                              "model": "claude-sonnet-5-5"}
+                                                              "model": "claude-sonnet-latest"}
 
 
 def test_shared_team_chat_history_is_digested_and_split():
@@ -103,7 +103,7 @@ def test_worker_gets_scout_notes_and_a_big_session_restarts_from_a_digest(monkey
                           raw_message=LONG_ASK, project=str(proj), project_source="t")
     cc._execute(r)
     assert "PROJECT SCOUT NOTES" in calls[0][0] and "booking.py:10-40" in calls[0][0]
-    assert all(m == "claude-sonnet-5-5" for m, *_ in asked)
+    assert all(m == "claude-sonnet-latest" for m, *_ in asked)
     # the session grew big: the follow-up starts fresh from a digest instead of reopening it
     s = json.loads((d / "cs.json").read_text()); key = next(iter(s)); s[key]["ctx"] = 80000
     (d / "cs.json").write_text(json.dumps(s))

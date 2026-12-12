@@ -37,13 +37,12 @@ def model_ok(provider: str, model: str) -> bool:
 def options() -> dict:
     """GET /hub: the hub's current login + model, whether Claude Code's login is linked to the hub yet,
     and the newest model per family for each login. Names only, never a token."""
-    from .executor_choice import CATALOG
     ml = _latest()
     fams = ml.families()
     out: dict = {}
     for provider, (key, names) in FAMILY.items():
         got = fams.get(key) or {}
-        builtin = {ml.parse(m["id"])[1]: m["id"] for m in CATALOG[key]["models"] if ml.parse(m["id"])}
+        builtin = ml.BUILTIN.get(key) or {}
         rows = []
         for n in names:
             mid = (got.get(n) or {}).get("id") or ml.upgrade(builtin.get(n))

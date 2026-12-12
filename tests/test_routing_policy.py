@@ -78,9 +78,9 @@ def test_pin_is_never_changed_by_rules_or_profiles():
 
 def test_per_run_override_wins_for_that_message_only():
     r = _resolve("@sonnet:low tidy the imports in app.py", _choice(default=False), policy=LEO)
-    assert (r.model, r.effort, r.source) == ("claude-sonnet-5-5", "low", "override")
+    assert (r.model, r.effort, r.source) == ("claude-sonnet-latest", "low", "override")  # a family = its newest
     r = _resolve("@gpt-astra explain this stack trace")
-    assert (r.provider, r.model) == ("openai", "gpt-6-astra")
+    assert (r.provider, r.model) == ("openai", "gpt-astra-latest")
     ov, rest = rp.parse_override("@model=gpt-6-luna:high hi there")
     assert ov == {"model": "gpt-6-luna", "effort": "high"} and rest == "hi there"
     assert rp.parse_override("@astra plan it")[0] is None  # @astra stays the planner override
@@ -88,8 +88,8 @@ def test_per_run_override_wins_for_that_message_only():
 
 
 def test_writing_drops_to_the_lighter_model_never_up():
-    assert _resolve("summarise this PDF", writing="note").model == "claude-haiku-5-5"
-    assert _resolve("write a README for this repo", writing="doc").model == "claude-sonnet-5-5"
+    assert _resolve("summarise this PDF", writing="note").model == "claude-haiku-latest"
+    assert _resolve("write a README for this repo", writing="doc").model == "claude-sonnet-latest"
     on_haiku = _choice("anthropic", "claude-haiku-5-5")
     assert _resolve("write a README for this repo", on_haiku, writing="doc").model == "claude-haiku-5-5"
 
@@ -125,12 +125,12 @@ def test_override_to_an_unavailable_model_falls_back_to_the_chat_model():
 
 def test_claude_first_moves_a_gpt_default_to_its_claude_equivalent():
     r = _resolve("add a test for parse_date in utils.py", _choice("openai", "gpt-6.1-sol"), {"profile": "claude-first"})
-    assert (r.provider, r.model, r.source) == ("anthropic", "claude-opus-5-5", "profile") and r.cross_provider
+    assert (r.provider, r.model, r.source) == ("anthropic", "claude-opus-latest", "profile") and r.cross_provider
 
 
 def test_single_provider_profiles():
     r = _resolve("add a test for parse_date in utils.py", policy={"profile": "openai-only"})
-    assert (r.provider, r.model, r.cross_provider) == ("openai", "gpt-6.1-sol", False)
+    assert (r.provider, r.model, r.cross_provider) == ("openai", "gpt-sol-latest", False)
     c = _resolve("bump the version", policy={**LEO, "profile": "claude-only"})
     assert c.provider == "anthropic" and not c.cross_provider and "claude-only profile" in c.skipped[0]
     o = _resolve("@opus hi", policy={"profile": "openai-only"})
@@ -207,7 +207,7 @@ def test_override_token_is_stripped_from_the_prompt(path):
     r = st.Request(rid)
     assert r["original_prompt"] == "what is in config.yaml?" and r["routing"]["source"] == "override"
     cc._execute(r)
-    assert calls["claude"][-1]["model"] == "claude-haiku-5-5"
+    assert calls["claude"][-1]["model"] == "claude-haiku-latest"
 
 
 def test_gate_pin_preserved_end_to_end(path):
@@ -281,3 +281,30 @@ def test_gate_no_work_before_approval_on_the_planning_route(path, monkeypatch):
     d2 = cc._route_turn("e11", "what would it cost?")  # a question is not approval: back to the planner
     assert "cc_astra_plan" in d2 and "execution waits for the user's approval" in d2
     assert st.Request(r.id)["status"] == "planning" and not ran and not calls["claude"]
+
+
+# ---- "latest" aliases and pinned versions --------------------------------------------------------------------
+
+def test_version_prefix_pins_that_exact_model():
+    ov, rest = rp.parse_override("@sol-6.1:high fix it")
+    assert ov == {"effort": "high", "model": "gpt-6.1-sol"} and rest == "fix it"
+    assert rp.parse_override("@opus-5.5 hi")[0] == {"effort": None, "model": "claude-opus-5-5"}
+    assert rp.parse_override("@gpt-astra-6.3 go")[0]["model"] == "gpt-6.3-astra"
+    assert rp.parse_override("@sol-latest go")[0] == {"effort": None, "family": "sol"}
+    assert rp.parse_override("@model=sol-latest go")[0]["model"] == "gpt-sol-latest"
+    r = _resolve("@sol-6.1 fix the typo", usable={"openai": ["gpt-6.2-sol", "gpt-6.1-sol"]})
+    assert (r.provider, r.model, r.source) == ("openai", "gpt-6.1-sol", "override")
+
+
+def test_pinned_version_the_login_lacks_is_refused_but_latest_is_not():
+    usable = {"openai": ["gpt-6.2-sol"]}
+    r = _resolve("@sol-6.0 fix the typo", usable=usable)
+    assert r.source != "override" and "doesn't offer gpt-6.0-sol" in r.skipped[0]
+    assert _resolve("@sol fix the typo", usable=usable).model == "gpt-sol-latest"
+
+
+def test_rule_accepts_short_latest_alias_and_full_ids():
+    pol = {"rules": {"coding": {"model": "sol-latest"}, "frontend": {"model": "claude-opus-5-5"}}}
+    assert _resolve("fix the bug in parser.py", policy=pol).model == "gpt-sol-latest"
+    assert _resolve("restyle the navbar component", policy=pol).model == "claude-opus-5-5"
+    assert rp.provider_of("gpt-sol-latest") == "openai" and rp.family_of("claude-opus-latest") == "opus"

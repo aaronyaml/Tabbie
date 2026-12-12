@@ -25,7 +25,7 @@ from . import executor_choice
 
 DEFAULTS = {
     "enabled": True,
-    "models": {"claude": "claude-sonnet-5-5", "codex": "gpt-6.1-terra"},
+    "models": {"claude": "claude-sonnet-latest", "codex": "gpt-terra-latest"},
     "digest_min_chars": 8000,     # a conversation longer than this gets a digest instead of raw turns
     "reopen_digest_ctx": 30000,   # a worker session bigger than this (tokens) starts fresh with a digest instead
     "scout": True,
@@ -114,7 +114,8 @@ def _run_claude(prompt: str, model: str, cwd: str, add_dirs: list[str], tools: b
     with _SETUP:  # both passes start together: write the shared settings files once, not at the same time
         files = worker_profile.ensure({})
         mcp = worker_profile.mcp_config(worker_profile.WORKER_DIR / "mcp-empty.json")
-    cmd = ["claude", "-p", "--output-format", "json", "--model", model, "--permission-mode", "default",
+    cmd = ["claude", "-p", "--output-format", "json", "--model", executor_choice.run_model(model) or model,
+           "--permission-mode", "default",
            "--setting-sources", "project,local", "--settings", files["settings"], "--strict-mcp-config",
            "--mcp-config", mcp, "--exclude-dynamic-system-prompt-sections"]
     cmd += ["--allowedTools", "Read", "Grep", "Glob"] if tools else []
@@ -184,8 +185,8 @@ def run(cfg: dict, what: dict, *, worker: str, message: str, conversation: str, 
     if not jobs:
         return {"notes": "", "digest": False, "scout": False, "seconds": 0.0}
     if on_progress:
-        names = executor_choice.model_info("anthropic" if worker == "claude" else "openai", what["model"]) or {}
-        on_progress(f"Reading ahead with {names.get('name') or what['model']}"
+        name = executor_choice.run_name("anthropic" if worker == "claude" else "openai", what["model"])
+        on_progress(f"Reading ahead with {name}"
                     + (" (the chat so far and the project)" if len(jobs) == 2 else
                        " (the chat so far)" if jobs[0][0] == "digest" else " (the project)"))
     started = time.time()

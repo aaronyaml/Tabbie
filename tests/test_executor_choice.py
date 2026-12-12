@@ -25,7 +25,8 @@ def _tmp_state():
 def test_default_is_most_capable_opus():
     _tmp_state()
     ch = ec.get_choice("fresh")
-    assert (ch["provider"], ch["model"], ch["effort"], ch["name"]) == ("anthropic", "claude-opus-5-5", None, "Opus 5.5")
+    assert (ch["provider"], ch["model"], ch["effort"], ch["pick_name"]) == ("anthropic", "claude-opus-latest", None, "Opus latest")
+    assert (ch["runs"], ch["name"]) == ("claude-opus-5-5", "Opus 5.5")  # the newest Opus the CLI knows
     assert ch["default"] is True
 
 
@@ -52,13 +53,15 @@ def test_rejects_unknown_and_heals_bad_state():
         except ValueError:
             pass
     st.save_session_state("s", {"executor_choice": {"provider": "openai", "model": "gone"}})
-    assert ec.get_choice("s")["model"] == "claude-opus-5-5"
+    assert ec.get_choice("s")["model"] == "claude-opus-latest"
 
 
 def test_catalog_filters_openai_by_login():
     cat = ec.public_catalog(["gpt-6-astra", "gpt-6.1-sol"])
-    assert [m["id"] for m in cat["providers"]["openai"]["models"]] == ["gpt-6-astra", "gpt-6.1-sol"]
-    assert [m["name"] for m in cat["providers"]["anthropic"]["models"]][0] == "Opus 5.5"
+    assert [m["id"] for m in cat["providers"]["openai"]["models"]] == [
+        "gpt-astra-latest", "gpt-sol-latest", "gpt-6-astra", "gpt-6.1-sol"]
+    names = [m["name"] for m in cat["providers"]["anthropic"]["models"]]
+    assert names[0] == "Opus latest" and "Opus 5.5" in names  # always-newest row first, then pinnable versions
     assert cat["efforts"] == ["low", "medium", "high"]
 
 
@@ -107,7 +110,7 @@ def test_execute_dispatches_by_choice():
                                  raw_message=text, project=str(proj), project_source="t")
 
     out = cc._execute(req("one"))  # default: Claude Code with Opus 5.5
-    assert out["ok"] and claude_calls[-1]["model"] == "claude-opus-5-5" and claude_calls[-1]["effort"] == "medium"
+    assert out["ok"] and claude_calls[-1]["model"] == "claude-opus-latest" and claude_calls[-1]["effort"] == "medium"
     assert out["route"].startswith("Route: Claude Opus 5.5 (medium) —")  # effort and reason shown (TB-HO-3)
 
     ec.set_choice("s9", "openai", "gpt-6.1-sol", "low")
@@ -152,10 +155,10 @@ def test_new_chat_choice_follows_enabled_agents(monkeypatch):
     _tmp_state()
     d = ec.new_chat_choice()
     assert (d["provider"], d["model"], d["name"], d["worker"], d["default"]) == (
-        "anthropic", "claude-opus-5-5", "Opus 5.5", "Claude Code", True)
+        "anthropic", "claude-opus-latest", "Opus 5.5", "Claude Code", True)
     monkeypatch.setattr(ec, "providers_on", lambda: ["openai"])  # Claude agent switched off
     d = ec.new_chat_choice()
-    assert (d["provider"], d["model"], d["name"], d["worker"]) == ("openai", "gpt-6-astra", "GPT-6 Astra", "Codex")
+    assert (d["provider"], d["model"], d["name"], d["worker"]) == ("openai", "gpt-astra-latest", "GPT-6 Astra", "Codex")
     assert {k: v for k, v in d.items() if k != "default_saved"} == {**ec.get_choice("never-saved"), "default": True}
 
 
@@ -204,7 +207,7 @@ def test_auto_effort_is_mostly_medium_and_rarely_high():
 
 def test_new_chat_model_follows_last_pick_and_settings():
     _tmp_state()
-    assert ec.new_chat_choice()["model"] == "claude-opus-5-5" and ec.new_chat_choice()["default_saved"] is False
+    assert ec.new_chat_choice()["model"] == "claude-opus-latest" and ec.new_chat_choice()["default_saved"] is False
     ec.set_choice("a", "openai", "gpt-6.1-sol", "low")  # a composer pick: new chats start on it
     n = ec.new_chat_choice()
     assert (n["provider"], n["model"], n["effort"], n["default_saved"]) == ("openai", "gpt-6.1-sol", "low", True)
@@ -223,6 +226,6 @@ def test_saved_new_chat_model_ignored_when_unrunnable(tmp_path, monkeypatch):
     f = tmp_path / "nc.json"
     monkeypatch.setenv("TABBIE_NEW_CHAT_FILE", str(f))
     f.write_text(json.dumps({"provider": "anthropic", "model": "claude-nope-1-0"}))
-    assert ec.new_chat_choice()["model"] == "claude-opus-5-5"
+    assert ec.new_chat_choice()["model"] == "claude-opus-latest"
     f.write_text("not json")
     assert ec.saved_default() is None

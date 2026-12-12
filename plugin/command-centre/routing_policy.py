@@ -4,9 +4,11 @@ Pure and deterministic (no model calls, no I/O beyond what the caller passes in)
 shown on the route line, used for the run, and replayed by the benchmark (bench/tb_ho_3).
 
 Order, first match wins:
-  1. per-run override   a leading "@sonnet", "@sol:high", "@model=<id>" on the message (this message only)
+  1. per-run override   a leading "@sonnet", "@sol:high", "@sol-6.2", "@model=<id>" on the message (this message only)
+                        a family alone runs its newest model; "-<version>" pins that exact one
   2. chat pin           the model picked in the composer for this chat (never changed by a rule or profile)
-  3. task-class rule    config/routing.yaml rules: {frontend: {model: claude-opus-5-5}, routine: {...}}
+  3. task-class rule    config/router.yaml rules: {frontend: {model: opus-latest}, routine: {model: gpt-6.2-sol}}
+                        "<family>-latest" follows the newest model; a full id pins that version
   4. profile            balanced (default) | claude-first | claude-only | openai-only
 Then the lightest permitted mode: writing-only requests drop to the mid / fast model (never up), effort is low
 for chores and questions, medium otherwise, high only when the user asks for it or a rule says so.
@@ -25,6 +27,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
+from .model_latest import canonical
+
 PROFILES = ("balanced", "claude-first", "claude-only", "openai-only")
 CLASSES = ("chat", "note", "doc", "routine", "frontend", "coding", "hard", "long", "ambiguous")
 EFFORTS = ("low", "medium", "high")
@@ -33,14 +37,14 @@ SINGLE = {"claude-only": "anthropic", "openai-only": "openai"}
 PREFERRED = {"claude-first": "anthropic", **SINGLE}
 NAME = {"anthropic": "Claude", "openai": "ChatGPT"}
 
-# Per-run override: "@<family>[:<effort>]" or "@model=<id>[:<effort>]" as the first word.
-# "@astra" stays the planner override (router.py), so GPT-6 Astra is "@gpt-astra" here.
+# Per-run override: "@<family>[-<version>][:<effort>]" or "@model=<id>[:<effort>]" as the first word.
+# "@astra" stays the planner override (router.py), so GPT Astra is "@gpt-astra" here.
 FAMILY_ALIAS = {"opus": "opus", "fable": "fable", "sonnet": "sonnet", "haiku": "haiku",
                 "sol": "sol", "terra": "terra", "luna": "luna", "gpt-astra": "astra"}
-_OVERRIDE_RX = re.compile(r"^\s*@(?:(model)=([\w.\-]+)|(" + "|".join(map(re.escape, FAMILY_ALIAS)) + r"))"
-                          r"(?::(low|medium|high))?(?=\s|$)\s*", re.I)
-_CLAUDE_ID = re.compile(r"^claude-([a-z]+)-\d+-\d+(?:-\d{8})?$")
-_GPT_ID = re.compile(r"^gpt-\d+(?:\.\d+)?-([a-z]+)$")
+_OVERRIDE_RX = re.compile(r"^\s*@(?:(model)=([\w.\-]+)|(" + "|".join(map(re.escape, FAMILY_ALIAS)) + r")"
+                          r"(?:-(\d+(?:\.\d+)?|latest))?)(?::(low|medium|high))?(?=\s|$)\s*", re.I)
+_CLAUDE_ID = re.compile(r"^claude-([a-z]+)-(?:\d+-\d+(?:-\d{8})?|latest)$")
+_GPT_ID = re.compile(r"^gpt-(?:\d+(?:\.\d+)?-([a-z]+)|([a-z]+)-latest)$")
 ANTHROPIC_FAMILIES = ("opus", "fable", "sonnet", "haiku")
 OPENAI_FAMILIES = ("astra", "sol", "terra", "luna")
 
@@ -72,7 +76,15 @@ def provider_of(model_id: str | None) -> str | None:
 
 def family_of(model_id: str | None) -> str | None:
     m = _CLAUDE_ID.match(str(model_id or "")) or _GPT_ID.match(str(model_id or ""))
-    return m.group(1) if m else None
+    return next((g for g in m.groups() if g), None) if m else None
+
+
+def version_id(family: str, version: str) -> str:
+    """"sol", "6.2" -> gpt-6.2-sol; "opus", "5.5" -> claude-opus-5-5."""
+    if family in ANTHROPIC_FAMILIES:
+        major, _, minor = version.partition(".")
+        return f"claude-{family}-{major}-{minor or 0}"
+    return f"gpt-{version}-{family}"
 
 
 def parse_override(text: str) -> tuple[dict | None, str]:
@@ -80,11 +92,15 @@ def parse_override(text: str) -> tuple[dict | None, str]:
     m = _OVERRIDE_RX.match(text or "")
     if not m:
         return None, text
-    ov = {"effort": (m.group(4) or "").lower() or None}
+    ov = {"effort": (m.group(5) or "").lower() or None}
     if m.group(1):
-        ov["model"] = m.group(2)
+        ov["model"] = canonical(m.group(2)) or m.group(2)
     else:
-        ov["family"] = FAMILY_ALIAS[m.group(3).lower()]
+        fam, ver = FAMILY_ALIAS[m.group(3).lower()], (m.group(4) or "").lower()
+        if ver and ver != "latest":
+            ov["model"] = version_id(fam, ver)
+        else:
+            ov["family"] = fam
     return ov, text[m.end():]
 
 
@@ -159,7 +175,8 @@ def _model_ok(model: str, enabled: list[str], usable: dict[str, list[str]] | Non
     if prov not in enabled:
         return False, f"{NAME[prov]} isn't signed in or is switched off"
     allowed = (usable or {}).get(prov)
-    if allowed and model not in allowed and family_of(model) not in {family_of(a) for a in allowed}:
+    pinned = not model.endswith("-latest")
+    if allowed and model not in allowed and (pinned or family_of(model) not in {family_of(a) for a in allowed}):
         return False, f"your {NAME[prov]} login doesn't offer {model}"
     return True, ""
 
@@ -183,13 +200,14 @@ def downshift(provider: str, model: str, want: str, catalog: dict, usable: list[
     if TIER_RANK.get(_tier(provider, model, catalog), 2) <= TIER_RANK[want]:
         return None
     return next((m for m in (catalog.get(provider) or {}).get("models", [])
-                 if m.get("tier") == want and (not usable or m["id"] in usable)), None)
+                 if m.get("tier") == want and (not usable or (m.get("resolves") or m["id"]) in usable)), None)
 
 
 def peer(provider: str, model: str, catalog: dict, peers: dict) -> str | None:
     """Same-tier model on the other subscription (executor_choice.PEER by id, then by tier)."""
     other = "openai" if provider == "anthropic" else "anthropic"
-    want = peers.get(model)
+    fam = family_of(model)
+    want = peers.get(model) or (peers.get(canonical(f"{fam}-latest") or "") if fam else None)
     if want and provider_of(want) == other:
         return want
     tier = _tier(provider, model, catalog)
@@ -245,7 +263,7 @@ def resolve(text: str, choice: dict, *, policy: dict | None, enabled: list[str],
     # 3. task-class rule
     rule = (policy.get("rules") or {}).get(cls)
     if isinstance(rule, dict) and (rule.get("model") or rule.get("effort")):
-        want = str(rule.get("model") or model)
+        want = canonical(str(rule.get("model") or model)) or model
         e = str(rule.get("effort") or "").lower() or effort_auto
         ok, bad = _model_ok(want, enabled, usable)
         if ok and not cross and provider_of(want) != SINGLE[profile]:

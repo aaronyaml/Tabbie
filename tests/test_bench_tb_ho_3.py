@@ -30,7 +30,7 @@ def test_routing_replay_has_no_gate_failures(tmp_path):
     assert by[("openai-only", "simple-code")]["provider"] == "openai"
     assert by[("claude-only", "routine")]["provider"] == "anthropic"           # Leo's GPT rule refused there
     assert by[("tabbie-rules", "routine")]["model"] == "gpt-6.1-sol"
-    assert by[("tabbie-balanced", "notes")]["model"] == "claude-haiku-5-5"     # lightest permitted
+    assert by[("tabbie-balanced", "notes")]["model"] == "claude-haiku-latest"  # lightest permitted (newest Haiku)
     assert by[("tabbie-rules", "unavailable-model")]["skipped"]                # entitlement respected
     assert all(r["route"]["reason"] for r in rows)
 

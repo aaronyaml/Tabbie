@@ -26,29 +26,31 @@ KEY = "executor_choice"
 EFFORTS = ("low", "medium", "high")  # both CLIs accept these; None = the CLI's own default
 
 CATALOG: dict[str, dict] = {
+    # One row per family that always runs its newest model ("Opus latest": the CLI's own list says which), then
+    # every version the CLIs know, each pinned to exactly that version (_models). Ids: model_latest aliases.
     "anthropic": {
         "name": "Anthropic",
         "worker": "Claude Code",
         "models": [
-            {"id": "claude-opus-5-5", "name": "Opus 5.5", "desc": "Most capable", "tier": "top"},
-            {"id": "claude-fable-5-2", "name": "Fable 5.2", "desc": "Deepest reasoning, slower", "tier": "top"},
-            {"id": "claude-sonnet-5-5", "name": "Sonnet 5.5", "desc": "Fast and capable", "tier": "mid"},
-            {"id": "claude-haiku-5-5", "name": "Haiku 5.5", "desc": "Quickest", "tier": "fast"},
+            {"id": "claude-opus-latest", "family": "opus", "desc": "Most capable", "tier": "top"},
+            {"id": "claude-fable-latest", "family": "fable", "desc": "Deepest reasoning, slower", "tier": "top"},
+            {"id": "claude-sonnet-latest", "family": "sonnet", "desc": "Fast and capable", "tier": "mid"},
+            {"id": "claude-haiku-latest", "family": "haiku", "desc": "Quickest", "tier": "fast"},
         ],
     },
     "openai": {
         "name": "OpenAI",
         "worker": "Codex",
         "models": [
-            {"id": "gpt-6-astra", "name": "GPT-6 Astra", "desc": "Frontier intelligence", "tier": "top"},
-            {"id": "gpt-6.1-sol", "name": "GPT-6.1 Sol", "desc": "Everyday workhorse", "tier": "top"},
-            {"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "desc": "Balanced", "tier": "mid"},
-            {"id": "gpt-6-luna", "name": "GPT-6 Luna", "desc": "Quickest", "tier": "fast"},
+            {"id": "gpt-astra-latest", "family": "astra", "desc": "Frontier intelligence", "tier": "top"},
+            {"id": "gpt-sol-latest", "family": "sol", "desc": "Everyday workhorse", "tier": "top"},
+            {"id": "gpt-terra-latest", "family": "terra", "desc": "Balanced", "tier": "mid"},
+            {"id": "gpt-luna-latest", "family": "luna", "desc": "Quickest", "tier": "fast"},
         ],
     },
 }
 
-DEFAULT = {"provider": "anthropic", "model": "claude-opus-5-5", "effort": None}
+DEFAULT = {"provider": "anthropic", "model": "claude-opus-latest", "effort": None}
 AGENT_OF = {"anthropic": "claude", "openai": "codex"}
 
 
@@ -115,18 +117,32 @@ def saved_default() -> dict | None:
     p, m, e = raw.get("provider"), raw.get("model"), raw.get("effort") or None
     if not (isinstance(p, str) and isinstance(m, str)):
         return None
-    m = model_latest.upgrade(m) or m
+    m = _stored_model(raw)
     if not valid(p, m, e) or p not in providers_on():
         return None
     return {"provider": p, "model": m, "effort": e}
 
 
+def _stored_model(raw: dict) -> str:
+    """A saved pick's model. Picks saved before versions could be pinned (no "v") always ran their family's
+    newest, so they become that family's "latest" alias; newer ones keep exactly what was picked."""
+    m = model_latest.canonical(str(raw.get("model") or "")) or ""
+    if raw.get("v") != STORE_VERSION and model_latest.parse(m):
+        fam = model_latest.family_of(m)
+        if fam and fam[0] in CATALOG and any(r["family"] == fam[1] for r in CATALOG[fam[0]]["models"]):
+            return model_latest.alias_for(*fam)
+    return m
+
+
+STORE_VERSION = 2  # 2: a concrete model id is a pinned version (before: it followed its family's newest)
+
+
 def set_default(provider: str, model: str, effort: str | None = None) -> dict:
     effort = (effort or "").strip().lower() or None
-    model = model_latest.upgrade(model) or model
+    model = model_latest.canonical(model) or model
     if not valid(provider, model, effort) or provider not in providers_on():
         raise ValueError("unknown provider/model/effort")
-    write_json(_new_chat_file(), {"provider": provider, "model": model, "effort": effort})
+    write_json(_new_chat_file(), {"provider": provider, "model": model, "effort": effort, "v": STORE_VERSION})
     return new_chat_choice()
 
 
@@ -154,24 +170,54 @@ def default_choice() -> dict:
     hub = hub_login()
     p = hub if hub in on else (on[0] if on else DEFAULT["provider"])
     if p == DEFAULT["provider"]:
-        return {**DEFAULT, "model": model_latest.upgrade(DEFAULT["model"])}
+        return dict(DEFAULT)
     ms = _models(p)
     return {"provider": p, "model": ms[0]["id"] if ms else DEFAULT["model"], "effort": None}
 
 
 def _models(provider: str) -> list[dict]:
     if provider in CATALOG:
-        # each family's newest model (model_latest): Fable 5.1 becomes Fable 5.2 the day 5.2 ships
-        model_latest.refresh_soon()
-        out = []
-        for m in CATALOG[provider]["models"]:
-            nid = model_latest.upgrade(m["id"])
-            out.append(m if nid == m["id"] else {**m, "id": nid, "name": model_latest.display_name(nid)})
-        return out
+        return _subscription_models(provider)
     mp = _mp()
     label = mp.BILLING_LABEL.get((mp.get(provider) or {}).get("billing"), "")
     return [{**m, "desc": m.get("desc") or " · ".join(x for x in (TIER_DESC.get(m.get("tier"), ""), label) if x)}
             for m in mp.models(provider)]
+
+
+def _subscription_models(provider: str) -> list[dict]:
+    """"Opus latest" style rows (each resolves to its family's newest, from the CLI), then each known version,
+    newest first, pinned ("Opus 5.5")."""
+    model_latest.refresh_soon()
+    vers = model_latest.versions(provider)
+    latest, pinned = [], []
+    for row in CATALOG[provider]["models"]:
+        fam = row["family"]
+        target = model_latest.resolve(row["id"])
+        now = model_latest.display_name(target)
+        latest.append({**row, "name": model_latest.display_name(row["id"]), "resolves": target,
+                       "desc": f"Now {now} · {row['desc']}", "latest": True})
+        for mid in vers.get(fam) or [target]:
+            pinned.append({"id": mid, "name": model_latest.display_name(mid), "family": fam, "tier": row["tier"],
+                           "desc": "This version only" + (" (newest)" if mid == target else ""), "pinned": True})
+    return latest + pinned
+
+
+def run_model(model: str | None) -> str | None:
+    """The concrete model a run uses: a "latest" alias resolved, anything else unchanged."""
+    return model_latest.resolve(model_latest.canonical(model))
+
+
+def run_name(provider: str, model: str | None) -> str:
+    """"Opus 5.5" for the route line, also when the pick is "Opus latest"."""
+    rid = run_model(model)
+    if rid and model_latest.parse(rid):
+        return model_latest.display_name(rid)
+    return (model_info(provider, model or "") or {}).get("name") or str(model or "")
+
+
+def model_offered(m: dict, available: list[str] | None) -> bool:
+    """A picker row this Codex login can run (a latest row by the model it resolves to)."""
+    return not available or (m.get("resolves") or m["id"]) in available
 
 
 def provider_name(provider: str) -> str:
@@ -181,7 +227,7 @@ def provider_name(provider: str) -> str:
 
 
 def model_info(provider: str, model: str) -> dict | None:
-    model = model_latest.upgrade(model) or model
+    model = model_latest.canonical(model) or model
     for m in _models(provider) if (provider in CATALOG or _mp().get(provider)) else []:
         if m["id"] == model:
             return m
@@ -216,7 +262,7 @@ def get_choice(session_id: str) -> dict:
     raw = session_state(session_id).get(KEY) or {}
     p, m, e = raw.get("provider"), raw.get("model"), raw.get("effort") or None
     if isinstance(m, str):
-        m = model_latest.upgrade(m)  # a chat set to an older model runs its family's newest
+        m = _stored_model(raw)  # a chat picked before pinning existed follows its family's newest
     ok = isinstance(p, str) and isinstance(m, str) and valid(p, m, e)
     on = providers_on()
     if ok and p not in on and len(on) > 0 and not is_endpoint(p):
@@ -225,7 +271,9 @@ def get_choice(session_id: str) -> dict:
         d = default_choice()
         p, m, e = d["provider"], d["model"], d["effort"]
     info = model_info(p, m) or {"name": m, "desc": ""}
-    return {"provider": p, "model": m, "effort": e, "name": info["name"], "desc": info.get("desc", ""),
+    # name: what runs ("Opus 5.5", for route lines and notes); pick_name: the row picked ("Opus latest")
+    return {"provider": p, "model": m, "effort": e, "name": run_name(p, m), "pick_name": info["name"],
+            "desc": info.get("desc", ""), "runs": run_model(m),
             "worker": _worker_label(p), "agent": worker_of(p), "endpoint": is_endpoint(p), "default": not raw}
 
 
@@ -233,18 +281,19 @@ def new_chat_choice() -> dict:
     """What a chat that does not exist yet will run: the default, in get_choice's shape."""
     d = default_choice()
     info = model_info(d["provider"], d["model"]) or {"name": d["model"], "desc": ""}
-    return {**d, "name": info["name"], "desc": info.get("desc", ""), "worker": _worker_label(d["provider"]),
+    return {**d, "name": run_name(d["provider"], d["model"]), "pick_name": info["name"], "desc": info.get("desc", ""),
+            "worker": _worker_label(d["provider"]), "runs": run_model(d["model"]),
             "agent": worker_of(d["provider"]), "endpoint": is_endpoint(d["provider"]), "default": True,
             "default_saved": saved_default() is not None}
 
 
 def set_choice(session_id: str, provider: str, model: str, effort: str | None = None) -> dict:
     effort = (effort or "").strip().lower() or None
-    model = model_latest.upgrade(model) or model
+    model = model_latest.canonical(model) or model
     if not valid(provider, model, effort) or provider not in providers_on():
         raise ValueError("unknown provider/model/effort")
     st = session_state(session_id)
-    st[KEY] = {"provider": provider, "model": model, "effort": effort}
+    st[KEY] = {"provider": provider, "model": model, "effort": effort, "v": STORE_VERSION}
     save_session_state(session_id, st)
     try:  # the composer's last pick is what the next new chat starts on (Settings → Preferences shows it)
         write_json(_new_chat_file(), st[KEY])
@@ -260,7 +309,7 @@ def public_catalog(available_openai: list[str] | None = None) -> dict:
     for pid in providers_on():
         models = _models(pid)
         if pid == "openai" and available_openai:
-            models = [m for m in models if m["id"] in available_openai]
+            models = [m for m in models if model_offered(m, available_openai)]
         entry = {"name": provider_name(pid), "worker": _worker_label(pid), "agent": worker_of(pid), "models": models}
         entry["effort"] = takes_effort(pid)
         if is_endpoint(pid):
@@ -292,7 +341,7 @@ def auto_effort(text: str | None) -> str:
 
 
 def claude_args(model: str | None, effort: str | None) -> list[str]:
-    model = model_latest.upgrade(model)
+    model = run_model(model)
     out = ["--model", model] if model else []
     return out + (["--effort", effort] if effort else [])
 
@@ -302,12 +351,12 @@ def codex_effort_args(effort: str | None) -> list[str]:
 
 
 # Same-tier model on the other provider, for hand-offs and limit switches. Override per model in
-# router.yaml: dynamic_agents.models: {claude-opus-5-5: gpt-6-astra, ...}.
+# router.yaml: dynamic_agents.models: {claude-opus-latest: gpt-astra-latest, claude-opus-5-5: gpt-6.2-sol, ...}.
 PEER = {
-    "claude-opus-5-5": "gpt-6.1-sol", "claude-fable-5-2": "gpt-6-astra",
-    "claude-sonnet-5-5": "gpt-6.1-terra", "claude-haiku-5-5": "gpt-6-luna",
-    "gpt-6.1-sol": "claude-opus-5-5", "gpt-6-astra": "claude-fable-5-2",
-    "gpt-6.1-terra": "claude-sonnet-5-5", "gpt-6-luna": "claude-haiku-5-5",
+    "claude-opus-latest": "gpt-sol-latest", "claude-fable-latest": "gpt-astra-latest",
+    "claude-sonnet-latest": "gpt-terra-latest", "claude-haiku-latest": "gpt-luna-latest",
+    "gpt-sol-latest": "claude-opus-latest", "gpt-astra-latest": "claude-fable-latest",
+    "gpt-terra-latest": "claude-sonnet-latest", "gpt-luna-latest": "claude-haiku-latest",
 }
 
 
@@ -317,14 +366,14 @@ PEER_FAMILY.update({v: k for k, v in list(PEER_FAMILY.items())})
 
 
 def _peer_by_family(model: str | None) -> str | None:
-    p = model_latest.parse(model or "")
+    """The other side's "latest" row for the paired family (a hand-off follows the newest model there)."""
+    p = model_latest.family_of(model)
     if not p or p[1] not in PEER_FAMILY:
         return None
     other = "openai" if p[0] == "anthropic" else "anthropic"
     fam = PEER_FAMILY[p[1]]
     for m in _models(other):
-        q = model_latest.parse(m["id"])
-        if q and q[1] == fam:
+        if m.get("family") == fam:
             return m["id"]
     return None
 
@@ -349,17 +398,21 @@ def peer_model(provider: str, model: str | None, overrides: dict | None = None,
                 continue
             ms = _models(pid)
             if pid == "openai" and available_openai:
-                ms = [m for m in ms if m["id"] in available_openai] or ms
+                ms = [m for m in ms if model_offered(m, available_openai)] or ms
             if ms:
                 pick = next((m for m in ms if m.get("tier") == tier), ms[0])
-                return {"provider": pid, "model": pick["id"], "name": pick.get("name") or pick["id"]}
+                return {"provider": pid, "model": pick["id"], "name": run_name(pid, pick["id"]) if pid in CATALOG
+                        else pick.get("name") or pick["id"]}
         if provider not in CATALOG:  # nothing else is on: the subscriptions' defaults
             other = "anthropic"
+    model = model_latest.canonical(model) or model
     want = (overrides or {}).get(model or "") or PEER.get(model or "") or _peer_by_family(model)
-    want = model_latest.upgrade(want)
-    ids = [m["id"] for m in _models(other)]
+    want = model_latest.canonical(want) or want
+    rows = _models(other)
+    ids = [m["id"] for m in rows]
     if other == "openai" and available_openai:
-        ids = [i for i in ids if i in available_openai] or ids
-    if want not in ids:
-        want = ids[0]
-    return {"provider": other, "model": want, "name": model_info(other, want)["name"] if model_info(other, want) else want}
+        ids = [m["id"] for m in rows if model_offered(m, available_openai)] or ids
+    if want not in ids:  # e.g. this login lacks the newest Sol: the newest Sol it has, else the first it can run
+        fam = model_latest.family_of(want)
+        want = next((i for i in ids if fam and model_latest.family_of(i) == fam), ids[0])
+    return {"provider": other, "model": want, "name": run_name(other, want)}

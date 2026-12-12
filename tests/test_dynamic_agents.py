@@ -73,13 +73,16 @@ def test_rule_variants_name_the_other_provider():
 
 
 def test_peer_model_same_tier():
-    assert ec.peer_model("anthropic", "claude-opus-5-5")["model"] == "gpt-6.1-sol"
-    assert ec.peer_model("openai", "gpt-6.1-sol")["model"] == "claude-opus-5-5"
-    assert ec.peer_model("anthropic", "claude-fable-5-1")["model"] == "gpt-6-astra"
-    assert ec.peer_model("openai", "gpt-6-astra")["model"] == "claude-fable-5-2"
+    # by family, to the other side's newest model ("latest"), whether the pick is a latest row or a pinned version
+    assert ec.peer_model("anthropic", "claude-opus-5-5")["model"] == "gpt-sol-latest"
+    assert ec.peer_model("anthropic", "claude-opus-latest")["model"] == "gpt-sol-latest"
+    assert ec.peer_model("openai", "gpt-6.1-sol")["model"] == "claude-opus-latest"
+    assert ec.peer_model("anthropic", "claude-fable-5-1")["model"] == "gpt-astra-latest"
+    assert ec.peer_model("openai", "gpt-6-astra")["model"] == "claude-fable-latest"
     for a, b in ec.PEER.items():
         assert ec.PEER[b] == a  # every pair goes both ways
-    assert ec.peer_model("anthropic", "claude-haiku-5-5", available_openai=["gpt-6-astra"])["model"] == "gpt-6-astra"
+    # Luna isn't offered by this login: the first row it can run (Astra latest resolves to gpt-6-astra here)
+    assert ec.peer_model("anthropic", "claude-haiku-5-5", available_openai=["gpt-6-astra"])["model"] == "gpt-astra-latest"
     assert ec.peer_model("anthropic", "claude-opus-5-5", {"claude-opus-5-5": "gpt-6.1-terra"})["model"] == "gpt-6.1-terra"
 
 

@@ -198,7 +198,7 @@ class Delegator:
         parent_provider = "anthropic" if caller == "claude" else "openai"
         parent_model = _env("TABBIE_PARENT_MODEL") or executor_choice.DEFAULT["model"]
         if parent_provider == "openai" and not parent_model.startswith("gpt"):
-            parent_model = "gpt-6-astra"
+            parent_model = "gpt-astra-latest"
         try:
             available = providers.codex_models()
         except Exception:

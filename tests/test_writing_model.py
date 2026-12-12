@@ -55,10 +55,11 @@ def _choice(provider="anthropic", model="claude-opus-5-5", default=True):
 
 def test_writing_request_runs_on_the_cheaper_model(monkeypatch):
     monkeypatch.setattr(cc, "_codex_models_safe", lambda: ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"])
-    assert cc._writing_choice(Req(DOCS[0]), _choice())["model"] == "claude-sonnet-5-5"
-    assert cc._writing_choice(Req(NOTES[0]), _choice())["model"] == "claude-haiku-5-5"
-    assert cc._writing_choice(Req(DOCS[1]), _choice("openai", "gpt-6.1-sol"))["model"] == "gpt-6.1-terra"
-    assert cc._writing_choice(Req(NOTES[1]), _choice("openai", "gpt-6-astra"))["model"] == "gpt-6-luna"
+    assert cc._writing_choice(Req(DOCS[0]), _choice())["model"] == "claude-sonnet-latest"
+    assert cc._writing_choice(Req(NOTES[0]), _choice())["model"] == "claude-haiku-latest"
+    assert cc._writing_choice(Req(DOCS[1]), _choice("openai", "gpt-6.1-sol"))["model"] == "gpt-terra-latest"
+    w = cc._writing_choice(Req(NOTES[1]), _choice("openai", "gpt-6-astra"))
+    assert (w["model"], w["name"]) == ("gpt-luna-latest", "GPT-6 Luna")  # the route line names the real model
 
 
 def test_writing_model_leaves_other_cases_alone(monkeypatch):

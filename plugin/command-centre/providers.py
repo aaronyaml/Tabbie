@@ -501,13 +501,13 @@ def planner_config(cfg: dict) -> dict:
     if pcfg.get("provider", "codex-cli") == "codex-cli" and "codex" not in on:
         pcfg.update(provider="claude-cli", model=pcfg.get("claude_model") or None)
     elif pcfg.get("provider") == "claude-cli" and "claude" not in on:
-        pcfg.update(provider="codex-cli", model=pcfg.get("codex_model") or "gpt-6-astra")
-    # router.yaml names a model once; each run uses that family's newest (model_latest)
+        pcfg.update(provider="codex-cli", model=pcfg.get("codex_model") or "gpt-astra-latest")
+    # router.yaml: "astra-latest" (any family) runs that family's newest model; a full id pins that version
     from . import model_latest
     if pcfg.get("model"):
-        new = model_latest.upgrade(str(pcfg["model"]))
+        new = model_latest.resolve(model_latest.canonical(str(pcfg["model"])))
         if new != pcfg["model"]:
-            pcfg.update(model=new, label=model_latest.display_name(new))
+            pcfg.update(model=new, label=model_latest.display_name(new) if model_latest.parse(new) else new)
     return pcfg
 
 
@@ -1132,9 +1132,8 @@ def build_codex_exec_cmd(*, model: str, effort: str | None, out_file: Path, cwd:
                          extra: list[str] | None = None) -> list[str]:
     """`codex exec` argv for an executor run (new thread or `exec resume`). sandbox read-only for a
     read-mode delegate; ephemeral (no saved session) for delegates; extra: e.g. codex_mcp_overrides()."""
-    from .executor_choice import codex_effort_args
-    from . import model_latest
-    model = model_latest.upgrade(model) or model
+    from .executor_choice import codex_effort_args, run_model
+    model = run_model(model) or model
     common = ["--skip-git-repo-check", "--json", "-m", model, "-o", str(out_file),
               *codex_effort_args(effort), "-c", "sandbox_workspace_write.network_access=true",
               *(["--ephemeral"] if ephemeral else []), *(extra or [])]

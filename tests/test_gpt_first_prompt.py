@@ -37,7 +37,7 @@ def test_claude_picked_in_setup_and_no_setup_stay_claude(monkeypatch):
     _fresh(monkeypatch, "anthropic")
     assert ec.get_choice("x")["provider"] == "anthropic"
     _fresh(monkeypatch, None)
-    assert ec.get_choice("y")["model"] == "claude-opus-5-5"
+    assert ec.get_choice("y")["model"] == "claude-opus-latest"
 
 
 def test_explicit_claude_pick_and_resumed_chats_keep_their_model(monkeypatch):

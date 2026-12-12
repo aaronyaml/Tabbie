@@ -140,7 +140,7 @@ def test_selected_executor_at_limit_switches_to_its_equivalent(early, monkeypatc
     r = request("fix it", project=early / "proj")
     out = cc._execute(r)
     # no question: Opus 5.5's equivalent (GPT-6.1 Sol) runs it, and the route line says why
-    assert out["ok"] and ran[-1]["model"] == "gpt-6.1-sol" and "action" not in out
+    assert out["ok"] and ran[-1]["model"] == "gpt-sol-latest" and "action" not in out  # newest Sol (built-in: 6.1)
     assert ran[-1]["effort"] == "medium"  # Auto's pick carries over
     assert "Codex GPT-6.1 Sol" in out["route"] and "at its limit" in out["route"]
     assert not st.session_state("s1").get("takeover_offer") and not st.session_state("s1").get("takeover")
@@ -162,7 +162,7 @@ def test_codex_pick_at_limit_switches_to_claude_equivalent(early, monkeypatch):
     seen = []
     monkeypatch.setattr(cc, "run_claude", lambda prompt, **k: seen.append(k) or {"ok": True, "result": "Done.", "billing": "s"})
     out = cc._execute(request("fix it", sid="s7", project=early / "proj"))
-    assert out["ok"] and seen[-1]["model"] == "claude-opus-5-5" and "Claude Opus 5.5" in out["route"]
+    assert out["ok"] and seen[-1]["model"] == "claude-opus-latest" and "Claude Opus 5.5" in out["route"]
     assert seen[-1]["effort"] == "low"  # the picked effort carries over to Claude
 
 

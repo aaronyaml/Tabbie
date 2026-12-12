@@ -58,7 +58,7 @@ def _isolated_worker_slots(tmp_path, monkeypatch):
 def _isolated_model_latest(tmp_path, monkeypatch):
     """No real ~/.codex model list or state/model-latest.json: tests see the built-in catalog."""
     import sys
-    for name in ("command_centre.model_latest", "cc.model_latest"):
+    for name in ("command_centre.model_latest", "cc.model_latest", "cc_delegate_pkg.model_latest"):
         m = sys.modules.get(name)
         if m is not None:
             monkeypatch.setattr(m, "CACHE", tmp_path / "model-latest.json")
