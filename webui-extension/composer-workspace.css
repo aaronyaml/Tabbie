@@ -52,11 +52,14 @@
   .composer-footer button#btnAttach.icon-btn {
     width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; max-height: 36px !important;
     flex: 0 0 36px !important; padding: 0 !important; border-radius: 50% !important; align-self: center;
+    /* no fill behind it: the plus is drawn in the chips' grey, at their text weight */
+    background: transparent !important; border: 0 !important; box-shadow: none !important; opacity: 1 !important; color: var(--hx-text-2) !important;
   }
+  .composer-footer button#btnAttach.icon-btn:active { background: var(--hover-bg) !important; }
   .composer-footer button#btnAttach.icon-btn::before {
     content: "" !important; display: block !important; position: absolute; left: 50%; top: 50%; width: 16px !important; height: 16px !important;
     transform: translate(-50%, -50%) !important; -webkit-mask: none !important; mask: none !important; border-radius: 0 !important;
-    background: linear-gradient(currentColor, currentColor) center / 15px 1.6px no-repeat, linear-gradient(currentColor, currentColor) center / 1.6px 15px no-repeat !important;
+    background: linear-gradient(currentColor, currentColor) center / 14px 1.6px no-repeat, linear-gradient(currentColor, currentColor) center / 1.6px 14px no-repeat !important;
   }
   .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn,
   .composer-footer button#hxModelChip.hx-mp-chip {
@@ -65,9 +68,9 @@
   /* General is typeset exactly like the model chip: full opacity (upstream dims .icon-btn to .75), same letter
      spacing and line height, same 15px Hugeicons folder, same grey chevron */
   .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn { opacity: 1 !important; letter-spacing: -.005em !important; gap: 6px !important; }
-  /* + -> General reads like General -> Opus Latest: the circle's edge is visible, the chips' padding is not,
-     so General takes one chip-padding (8px) more on its left to match the 24px between General and Opus Latest */
-  .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn { margin-left: 8px !important; }
+  /* + -> General reads like General -> Opus Latest (24px, glyph to glyph): the + has no fill now, so the gap is
+     measured from the plus itself, which sits 11px inside its 36px tap circle; General pulls 3px in to match */
+  .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn { margin-left: -3px !important; }
   #composerMobileConfigBtn .hx-ws-label { font: inherit !important; letter-spacing: inherit !important; color: inherit !important; }
   #composerMobileConfigBtn .hx-ws-label::before { content: none !important; display: none !important; }
   #composerMobileConfigBtn .hx-wsc-ic { display: inline-flex; flex: none; color: inherit; }

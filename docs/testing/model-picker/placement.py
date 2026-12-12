@@ -109,12 +109,18 @@ def run(tag, w, h, mobile):
               f"{tag}: phone: model chip right after the workspace pill: {ids}")
         lk = js("""(() => { const a=document.getElementById('btnAttach'), r=a.getBoundingClientRect(), p=getComputedStyle(a,'::before');
           const bg=(id)=>getComputedStyle(document.getElementById(id)).backgroundColor;
+          const ac=getComputedStyle(a), mc=getComputedStyle(document.getElementById('hxModelChip'));
+          const bars=(p.backgroundSize||'').match(/[\d.]+px/g)||[];
           return {w:r.width, h:r.height, plus: p.display!=='none' && p.content!=='none' && parseFloat(p.width)>0,
-            pill: bg('composerMobileConfigBtn'), chip: bg('hxModelChip')}; })()""")
+            pill: bg('composerMobileConfigBtn'), chip: bg('hxModelChip'), attach: bg('btnAttach'), border: ac.borderTopWidth, shadow: ac.boxShadow,
+            color: ac.color, chipColor: mc.color, opacity: ac.opacity, chipOpacity: mc.opacity, bars: bars.map(parseFloat)}; })()""")
         check(abs(lk["w"] - lk["h"]) < 0.5, f"{tag}: phone: + button is a circle ({lk['w']}x{lk['h']})", lk)
         check(lk["plus"], f"{tag}: phone: + button shows its plus", lk)
         clear = lambda c: c in ("transparent", "rgba(0, 0, 0, 0)")
         check(clear(lk["pill"]) and clear(lk["chip"]), f"{tag}: phone: workspace and model have no pill behind them", lk)
+        check(clear(lk["attach"]) and lk["border"] == "0px" and lk["shadow"] == "none", f"{tag}: phone: + has no background behind it", lk)
+        check(lk["color"] == lk["chipColor"] and lk["opacity"] == lk["chipOpacity"], f"{tag}: phone: + is the same colour as Opus Latest", lk)
+        check(lk["bars"][1:2] == [1.6] and lk["bars"][2:3] == [1.6], f"{tag}: phone: plus strokes are text weight (1.6px, the stem of the 14px/500 text)", lk)
         # General and Opus Latest: identical type, colour, size, icon and chevron
         same = js("""(() => { const g=document.getElementById('composerMobileConfigBtn'), m=document.getElementById('hxModelChip');
           const P=['color','fontSize','fontWeight','fontFamily','letterSpacing','lineHeight','opacity','backgroundColor','height','paddingLeft','paddingRight','columnGap'];
@@ -129,11 +135,12 @@ def run(tag, w, h, mobile):
         for part in ("button", "label", "icon", "chevron", "chevronSvg"):
             check(same[part] == {}, f"{tag}: phone: General's {part} matches Opus Latest's exactly", same[part])
         check(same["oldIcon"] == "none", f"{tag}: phone: General shows one folder icon, not apple-skin's mask as well", same)
-        # the + -> General gap reads the same as General -> Opus Latest (edge of the circle to the folder icon,
-        # vs the end of General's chevron to the model icon)
+        # the + -> General gap reads the same as General -> Opus Latest (the plus glyph to the folder icon,
+        # vs the end of General's chevron to the model icon; the + has no fill, so its 36px circle isn't seen)
         sp = js("""(() => { const R=(s)=>document.querySelector(s).getBoundingClientRect();
           const plus=R('#btnAttach'), fold=R('#composerMobileConfigBtn .hx-wsc-ic svg'), chev=R('#composerMobileConfigBtn .hx-wsc-chev svg'), brain=R('#hxModelChip .hx-mp-chip-ic svg');
-          return {plusToGeneral: Math.round((fold.left-plus.right)*10)/10, generalToModel: Math.round((brain.left-chev.right)*10)/10}; })()""")
+          const glyph=parseFloat(getComputedStyle(document.getElementById('btnAttach'),'::before').backgroundSize);
+          return {plusToGeneral: Math.round((fold.left-(plus.left+plus.width/2+glyph/2))*10)/10, generalToModel: Math.round((brain.left-chev.right)*10)/10}; })()""")
         check(abs(sp["plusToGeneral"] - sp["generalToModel"]) < 1, f"{tag}: phone: + -> General gap ({sp['plusToGeneral']}px) matches General -> Opus Latest ({sp['generalToModel']}px)", sp)
     box = js("(() => { const r=document.querySelector('.composer-footer').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
     capture_screenshot(os.path.join(SHOTS, f"mp-row-{tag}.png"))
