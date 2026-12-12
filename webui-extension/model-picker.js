@@ -41,20 +41,21 @@
   const EFFORT_LABEL = { '': 'Auto', low: 'Low', medium: 'Medium', high: 'High' };
   const FALLBACK = {
     providers: {
+      // "latest" rows only: the helper's answer adds the concrete versions (from the CLIs' own model lists)
       anthropic: { name: 'Anthropic', worker: 'Claude Code', models: [
-        { id: 'claude-opus-5-5', name: 'Opus 5.5', desc: 'Most capable' },
-        { id: 'claude-fable-5-2', name: 'Fable 5.2', desc: 'Deepest reasoning, slower' },
-        { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', desc: 'Fast and capable' },
-        { id: 'claude-haiku-5-5', name: 'Haiku 5.5', desc: 'Quickest' }] },
+        { id: 'claude-opus-latest', name: 'Opus latest', desc: 'Most capable', latest: true },
+        { id: 'claude-fable-latest', name: 'Fable latest', desc: 'Deepest reasoning, slower', latest: true },
+        { id: 'claude-sonnet-latest', name: 'Sonnet latest', desc: 'Fast and capable', latest: true },
+        { id: 'claude-haiku-latest', name: 'Haiku latest', desc: 'Quickest', latest: true }] },
       openai: { name: 'OpenAI', worker: 'Codex', models: [
-        { id: 'gpt-6-astra', name: 'GPT-6 Astra', desc: 'Frontier intelligence' },
-        { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', desc: 'Everyday workhorse' },
-        { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', desc: 'Balanced' },
-        { id: 'gpt-6-luna', name: 'GPT-6 Luna', desc: 'Quickest' }] },
+        { id: 'gpt-astra-latest', name: 'GPT Astra latest', desc: 'Frontier intelligence', latest: true },
+        { id: 'gpt-sol-latest', name: 'GPT Sol latest', desc: 'Everyday workhorse', latest: true },
+        { id: 'gpt-terra-latest', name: 'GPT Terra latest', desc: 'Balanced', latest: true },
+        { id: 'gpt-luna-latest', name: 'GPT Luna latest', desc: 'Quickest', latest: true }] },
     },
     efforts: ['low', 'medium', 'high'],
   };
-  const DEFAULT = { provider: 'anthropic', model: 'claude-opus-5-5', effort: null };
+  const DEFAULT = { provider: 'anthropic', model: 'claude-opus-latest', effort: null };
 
   const icon = (n, s) => (typeof window.hxIcon === 'function' ? window.hxIcon(n, s) : '');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -399,12 +400,18 @@
 
   function paneTwo() {
     const pv = catalog.providers[browsing] || { models: [] };
-    const many = (pv.models || []).length > 8;
+    const many = !!pv.endpoint && (pv.models || []).length > 8;
     const q = many ? query.trim().toLowerCase() : '';
+    // subscriptions: "Opus latest" rows (always the newest), then each version pinned on its own
+    const grouped = (pv.models || []).some((m) => m.latest) && (pv.models || []).some((m) => m.pinned);
+    let lastGroup = '';
     const rows = pv.models.map((m) => {
       const on = choice.provider === browsing && choice.model === m.id;
       const hide = q && !(m.name + ' ' + m.id).toLowerCase().includes(q);
-      return `<button type="button" class="hx-mp-row hx-mp-model${on ? ' is-on' : ''}" data-model="${esc(m.id)}" aria-pressed="${on}"${hide ? ' hidden' : ''} data-q="${esc((m.name + ' ' + m.id).toLowerCase())}">`
+      const group = !grouped ? '' : m.pinned ? 'Specific versions' : 'Always the newest';
+      const head = group && group !== lastGroup ? `<p class="hx-mp-group">${group}</p>` : '';
+      lastGroup = group || lastGroup;
+      return head + `<button type="button" class="hx-mp-row hx-mp-model${on ? ' is-on' : ''}" data-model="${esc(m.id)}" aria-pressed="${on}"${hide ? ' hidden' : ''} data-q="${esc((m.name + ' ' + m.id).toLowerCase())}">`
         + `<span class="hx-mp-text"><span class="hx-mp-name">${esc(m.name)}</span><span class="hx-mp-desc">${esc(m.desc)}</span></span>`
         + `<span class="hx-mp-check">${on ? icon('Tick02Icon', 18) : ''}</span></button>`;
     }).join('');
