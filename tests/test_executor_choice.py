@@ -182,12 +182,16 @@ def test_sidecar_executor_without_id_returns_new_chat_default(monkeypatch):
     sc = _sidecar()
     monkeypatch.setattr(sc.providers, "codex_models", lambda: ["gpt-6.1-sol"])
     monkeypatch.setattr(sc.executor_choice, "providers_on", lambda: ["openai"])
+    # Pin what "latest" means so the result doesn't depend on this machine's Codex model cache.
+    ml = sc.executor_choice.model_latest
+    monkeypatch.setattr(ml, "versions", lambda provider: {"sol": ["gpt-6.1-sol"]})
+    monkeypatch.setattr(ml, "resolve", lambda m: {"gpt-sol-latest": "gpt-6.1-sol"}.get(m, m))
     for path in ("/executor", "/executor?id="):
         code, body = _get(sc, path, monkeypatch)
         assert code == 200 and body["session_id"] is None
         assert (body["choice"]["provider"], body["choice"]["default"]) == ("openai", True)
         assert list(body["catalog"]["providers"]) == ["openai"]
-        assert [m["id"] for m in body["catalog"]["providers"]["openai"]["models"]] == ["gpt-6.1-sol"]
+        assert [m["id"] for m in body["catalog"]["providers"]["openai"]["models"]] == ["gpt-sol-latest", "gpt-6.1-sol"]
     code, _ = _get(sc, "/executor?id=bad%20id!", monkeypatch)
     assert code == 400
 
