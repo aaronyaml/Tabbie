@@ -3,7 +3,7 @@
 Upstream's composer-control ordering (hermes-webui/static/boot.js _applyComposerControlOrder) moves every
 left-group control up beside Attach, which used to leave the model chip stranded past the divider with a wide
 gap. This loads the real upstream composer markup (index.html, scripts stripped) with every Tabbie stylesheet,
-runs the picker and the workspace chip, replays that reordering, then checks the chip comes straight after
+runs the picker, apple-skin's phone pill and the workspace chip, replays that reordering, then checks the chip comes straight after
 the workspace chip, no divider sits in the row, and the gaps match. Desktop and iPhone width.
 Run:  docs/testing/headless-chrome && python3 docs/testing/model-picker/placement.py [shots_dir]
 """
@@ -36,7 +36,7 @@ def page() -> bytes:
     mock = (HERE / "index.html").read_text()
     mock = mock[mock.index("<script>"):mock.index("</script>") + 9]  # the same helper mock flow.py uses
     html = html.replace("</head>", css + mock + "</head>")
-    html = html.replace("</body>", '<script src="/ext/hugeicons.js"></script><script src="/ext/composer-workspace.js"></script>'
+    html = html.replace("</body>", '<script src="/ext/hugeicons.js"></script><script src="/ext/apple-skin.js"></script><script src="/ext/composer-workspace.js"></script>'
                         '<script src="/ext/model-picker.js"></script></body>')
     return html.encode()
 
@@ -87,7 +87,7 @@ def run(tag, w, h, mobile):
     cdp("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=3 if mobile else 2, mobile=mobile)
     cdp("Page.reload"); time.sleep(2)
     cdp("Page.bringToFront")
-    js("document.getElementById('composerWorkspaceLabel').textContent='General'; document.getElementById('composerWorkspaceChip').disabled=false")
+    js("document.getElementById('composerWorkspaceLabel').textContent='General'; const ml=document.getElementById('composerMobileWorkspaceLabel'); if (ml) ml.textContent='General'; document.getElementById('composerWorkspaceChip').disabled=false")
     for _ in range(30):
         if js("!!document.getElementById('hxModelChip')"): break
         time.sleep(0.2)
@@ -115,6 +115,20 @@ def run(tag, w, h, mobile):
         check(lk["plus"], f"{tag}: phone: + button shows its plus", lk)
         clear = lambda c: c in ("transparent", "rgba(0, 0, 0, 0)")
         check(clear(lk["pill"]) and clear(lk["chip"]), f"{tag}: phone: workspace and model have no pill behind them", lk)
+        # General and Opus Latest: identical type, colour, size, icon and chevron
+        same = js("""(() => { const g=document.getElementById('composerMobileConfigBtn'), m=document.getElementById('hxModelChip');
+          const P=['color','fontSize','fontWeight','fontFamily','letterSpacing','lineHeight','opacity','backgroundColor','height','paddingLeft','paddingRight','columnGap'];
+          const st=(el)=>{ if(!el) return null; const c=getComputedStyle(el), r=el.getBoundingClientRect(), o={h: Math.round(r.height*10)/10, mid: Math.round((r.top+r.height/2)*10)/10};
+            P.forEach(k=>o[k]=c[k]); return o; };
+          const pairs={button:[g,m], label:[g.querySelector('.hx-ws-label'), m.querySelector('.hx-mp-chip-label')],
+            icon:[g.querySelector('.hx-wsc-ic svg'), m.querySelector('.hx-mp-chip-ic svg')], chevron:[g.querySelector('.hx-wsc-chev'), m.querySelector('.hx-mp-chip-chev')],
+            chevronSvg:[g.querySelector('.hx-wsc-chev svg'), m.querySelector('.hx-mp-chip-chev svg')]};
+          const out={}; for (const [k,[a,b]] of Object.entries(pairs)) { const A=st(a), B=st(b);
+            out[k] = !A||!B ? {missing: [!!A, !!B]} : Object.fromEntries(Object.keys(A).filter(p=>p!=='paddingLeft'&&p!=='paddingRight'||k==='button').filter(p=>A[p]!==B[p]).map(p=>[p,[A[p],B[p]]])); }
+          out.text=(g.querySelector('.hx-ws-label')||{}).textContent; out.oldIcon=getComputedStyle(g.querySelector('.hx-ws-label'),'::before').display; return out; })()""")
+        for part in ("button", "label", "icon", "chevron", "chevronSvg"):
+            check(same[part] == {}, f"{tag}: phone: General's {part} matches Opus Latest's exactly", same[part])
+        check(same["oldIcon"] == "none", f"{tag}: phone: General shows one folder icon, not apple-skin's mask as well", same)
     box = js("(() => { const r=document.querySelector('.composer-footer').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
     capture_screenshot(os.path.join(SHOTS, f"mp-row-{tag}.png"))
     print("FOOTER", tag, json.dumps(box))

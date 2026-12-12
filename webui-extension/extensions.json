@@ -363,10 +363,10 @@
       "id": "composer-workspace",
       "name": "Workspace chip and menu (matches the model picker)",
       "scripts": [
-        "composer-workspace.js?v=3"
+        "composer-workspace.js?v=4"
       ],
       "stylesheets": [
-        "composer-workspace.css?v=4"
+        "composer-workspace.css?v=5"
       ]
     },
     {

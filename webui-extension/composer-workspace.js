@@ -51,6 +51,15 @@
     const fi = files && files.querySelector('.composer-workspace-icon');
     if (fi && !fi.dataset.hxw) { fi.dataset.hxw = '1'; fi.innerHTML = icon('File01Icon', 16); }
     const pill = document.getElementById('composerMobileConfigBtn');
+    // phone pill icon: the same 15px Hugeicons svg the model chip uses (not apple-skin's 14px mask)
+    const lbl = pill && pill.querySelector('.hx-ws-label');
+    if (lbl && !pill.querySelector('.hx-wsc-ic')) {
+      const ic = document.createElement('span');
+      ic.className = 'hx-wsc-ic';
+      ic.setAttribute('aria-hidden', 'true');
+      ic.innerHTML = icon('Folder01Icon', 15);
+      pill.insertBefore(ic, lbl);
+    }
     if (pill && pill.querySelector('.hx-ws-label') && !pill.querySelector('.hx-wsc-chev')) {
       const c = document.createElement('span');
       c.className = 'hx-wsc-chev';
