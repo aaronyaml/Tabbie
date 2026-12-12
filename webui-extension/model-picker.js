@@ -4,6 +4,8 @@
  *   step 3: Providers: add an API key (Anthropic, OpenAI, DeepSeek, Kimi, GLM...), a local Ollama or a
  *           custom endpoint. Keys go straight to the computer's keychain; the page never keeps or shows one.
  *   GET/POST api/extensions/cc-agents/sidecar/providers  (list | {action: key|check|enable|disable|remove|add})
+ *   step 2 for a subscription: the "<family> latest" rows (always the newest), then More ->
+ *   step 5: the model families (Opus, Fable... / Astra, Sol...) -> step 6: that family's versions to pin.
  *   step 4: Agents & behaviour (Claude Code / Codex on-off, Hand-offs, Takeover, Small commits, Test before done),
  *           reached from one compact row under the models so step 1 stays about picking a model.
  * Phone: bottom sheet. Desktop: popover above (or below) the chip. Each pane scrolls on its own inside a
@@ -75,6 +77,8 @@
   const NO_CONSENT = 'Allow “Agents & questions” in Settings › Extensions to switch models.';
   let handoffs = { dynamic: true, available: null, known: false };  // GET /agents (known: answered once)
   let step = 1;
+  let sub = 2;             // which of steps 2/3/4 holds the second slot (only one is laid out at a time)
+  let family = '';         // step 6: the family whose versions are listed
   let browsing = 'anthropic';
   let query = '';          // step 2 model search (long lists, e.g. OpenRouter)
   let provs = null;        // step 3: GET /providers
@@ -300,7 +304,8 @@
       + '<div class="hx-mp-grab" aria-hidden="true"></div>'
       + '<div class="hx-mp-frame"><div class="hx-mp-track"><section class="hx-mp-pane" data-step="1"></section>'
       + '<section class="hx-mp-pane" data-step="2"></section><section class="hx-mp-pane" data-step="3"></section>'
-      + '<section class="hx-mp-pane" data-step="4"></section></div></div></div>';
+      + '<section class="hx-mp-pane" data-step="4"></section><section class="hx-mp-pane" data-step="5"></section>'
+      + '<section class="hx-mp-pane" data-step="6"></section></div></div></div>';
     document.body.appendChild(root);
     panel = root.querySelector('.hx-mp-panel');
     frame = root.querySelector('.hx-mp-frame');
@@ -402,19 +407,14 @@
     const pv = catalog.providers[browsing] || { models: [] };
     const many = !!pv.endpoint && (pv.models || []).length > 8;
     const q = many ? query.trim().toLowerCase() : '';
-    // subscriptions: "Opus latest" rows (always the newest), then each version pinned on its own
-    const grouped = (pv.models || []).some((m) => m.latest) && (pv.models || []).some((m) => m.pinned);
-    let lastGroup = '';
-    const rows = pv.models.map((m) => {
-      const on = choice.provider === browsing && choice.model === m.id;
-      const hide = q && !(m.name + ' ' + m.id).toLowerCase().includes(q);
-      const group = !grouped ? '' : m.pinned ? 'Specific versions' : 'Always the newest';
-      const head = group && group !== lastGroup ? `<p class="hx-mp-group">${group}</p>` : '';
-      lastGroup = group || lastGroup;
-      return head + `<button type="button" class="hx-mp-row hx-mp-model${on ? ' is-on' : ''}" data-model="${esc(m.id)}" aria-pressed="${on}"${hide ? ' hidden' : ''} data-q="${esc((m.name + ' ' + m.id).toLowerCase())}">`
-        + `<span class="hx-mp-text"><span class="hx-mp-name">${esc(m.name)}</span><span class="hx-mp-desc">${esc(m.desc)}</span></span>`
-        + `<span class="hx-mp-check">${on ? icon('Tick02Icon', 18) : ''}</span></button>`;
-    }).join('');
+    // subscriptions: "Opus latest" rows (always the newest), then More: families -> each version pinned
+    const grouped = isGrouped(pv);
+    const shown = grouped ? pv.models.filter((m) => !m.pinned) : pv.models;
+    const pinnedOn = grouped && choice.provider === browsing && pv.models.find((m) => m.pinned && m.id === choice.model);
+    const rows = shown.map((m) => modelRow(m, q)).join('')
+      + (grouped ? `<button type="button" class="hx-mp-row hx-mp-more${pinnedOn ? ' is-current' : ''}" data-more>`
+        + `<span class="hx-mp-text"><span class="hx-mp-name">More</span><span class="hx-mp-desc">${esc(pinnedOn ? 'Using ' + pinnedOn.name : 'Pick a specific version')}</span></span>`
+        + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>` : '');
     const levels = ['', ...(catalog.efforts || [])];
     const eff = choice.effort || '';
     const seg = levels.map((l) => `<button type="button" class="hx-mp-seg${eff === l ? ' is-on' : ''}" data-effort="${l}" aria-pressed="${eff === l}">${EFFORT_LABEL[l] || l}</button>`).join('');
@@ -425,6 +425,48 @@
       + (pv.effort === false ? '' : `<div class="hx-mp-effort"><span class="hx-mp-effort-label">Effort</span><div class="hx-mp-segs" role="group" aria-label="Effort">${seg}</div></div>`)
       + (notice ? noteHtml() : '');
   }
+  const isGrouped = (pv) => (pv.models || []).some((m) => m.latest) && (pv.models || []).some((m) => m.pinned);
+  function modelRow(m, q) {
+    const on = choice.provider === browsing && choice.model === m.id;
+    const hide = q && !(m.name + ' ' + m.id).toLowerCase().includes(q);
+    return `<button type="button" class="hx-mp-row hx-mp-model${on ? ' is-on' : ''}" data-model="${esc(m.id)}" aria-pressed="${on}"${hide ? ' hidden' : ''} data-q="${esc((m.name + ' ' + m.id).toLowerCase())}">`
+      + `<span class="hx-mp-text"><span class="hx-mp-name">${esc(m.name)}</span><span class="hx-mp-desc">${esc(m.desc)}</span></span>`
+      + `<span class="hx-mp-check">${on ? icon('Tick02Icon', 18) : ''}</span></button>`;
+  }
+  // families in the order of their "latest" rows; name = that row's name without " latest" (Opus, GPT Astra)
+  function familiesOf(pv) {
+    const fams = [];
+    (pv.models || []).forEach((m) => {
+      if (!m.family || fams.some((f) => f.id === m.family)) return;
+      const lat = pv.models.find((x) => x.latest && x.family === m.family);
+      const name = (lat ? lat.name : m.name).replace(/\s+latest$/i, '');
+      fams.push({ id: m.family, name, versions: pv.models.filter((x) => x.pinned && x.family === m.family) });
+    });
+    return fams.filter((f) => f.versions.length);
+  }
+  // step 5: the families (Opus, Fable... / Astra, Sol...)
+  function paneFive() {
+    const pv = catalog.providers[browsing] || { models: [] };
+    const rows = familiesOf(pv).map((f) => {
+      const using = choice.provider === browsing && f.versions.find((v) => v.id === choice.model);
+      const n = f.versions.length;
+      const desc = using ? 'Using ' + using.name : n > 1 ? `${n} versions · newest ${f.versions[0].name}` : f.versions[0].name;
+      return `<button type="button" class="hx-mp-row hx-mp-family${using ? ' is-current' : ''}" data-family="${esc(f.id)}">`
+        + `<span class="hx-mp-text"><span class="hx-mp-name">${esc(f.name)}</span><span class="hx-mp-desc">${esc(desc)}</span></span>`
+        + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>`;
+    }).join('');
+    return subHead(`More ${pv.name || ''} models`) + `<div class="hx-mp-list">${rows}</div>`
+      + '<p class="hx-mp-cap">Pick a family, then the exact version to stay on.</p>';
+  }
+  // step 6: one family's versions, each pinned (newest first)
+  function paneSix() {
+    const pv = catalog.providers[browsing] || { models: [] };
+    const f = familiesOf(pv).find((x) => x.id === family);
+    if (!f) return subHead('Versions');
+    return subHead(f.name) + `<div class="hx-mp-list">${f.versions.map((m) => modelRow(m, '')).join('')}</div>`
+      + `<p class="hx-mp-cap">Stays on this version. ${esc(f.name)} latest moves to each new one.</p>`;
+  }
+
   // ── step 3: providers ───────────────────────────────────────────────────
   async function loadProviders() {
     try {
@@ -521,19 +563,21 @@
   }
 
   function paint() {
-    const [a, b, c, d] = track.querySelectorAll('.hx-mp-pane');
+    const [a, b, c, d, e5, e6] = track.querySelectorAll('.hx-mp-pane');
     // keep what's typed in step 3 across repaints (a key being pasted, the custom form)
     const kept = {};
     c.querySelectorAll('input').forEach((i) => { if (i.value) kept[(i.dataset.key || '') + '|' + (i.dataset.c || '')] = i.value; });
     const focused = c.contains(document.activeElement) && document.activeElement.tagName === 'INPUT'
       ? (document.activeElement.dataset.key || '') + '|' + (document.activeElement.dataset.c || '') : null;
     const worker = (c.querySelector('[data-cworker].is-on') || {}).dataset;
-    const panes = [a, b, c, d];
+    const panes = [a, b, c, d, e5, e6];
     const scrolls = panes.map((p) => [p.scrollTop, (p.querySelector('.hx-mp-list.is-long') || {}).scrollTop || 0]);
     a.innerHTML = paneOne();
     b.innerHTML = paneTwo();
     c.innerHTML = step === 3 ? paneThree() : '';
     morph(d, paneFour());
+    e5.innerHTML = step >= 5 ? paneFive() : '';
+    e6.innerHTML = step === 6 ? paneSix() : '';
     c.querySelectorAll('input').forEach((i) => {
       const k = (i.dataset.key || '') + '|' + (i.dataset.c || '');
       if (kept[k]) i.value = kept[k];
@@ -547,8 +591,10 @@
       const l = p.querySelector('.hx-mp-list.is-long');
       if (l) l.scrollTop = scrolls[i][1];
     });
-    a.inert = step !== 1; b.inert = step !== 2; c.inert = step !== 3; d.inert = step !== 4;
-    track.style.transform = step > 1 ? `translateX(-${(step - 1) * 25}%)` : '';
+    panes.forEach((p, i) => { p.inert = step !== i + 1; });
+    // four slots: step 1 | one of steps 2, 3, 4 | step 5 | step 6
+    [b, c, d].forEach((p, i) => { p.classList.toggle('is-off', sub !== i + 2); });
+    track.style.transform = depth(step) ? `translateX(-${depth(step) * 25}%)` : '';
   }
   // Agents & behaviour: update the switches in place (aria-checked / is-on / disabled) instead of redrawing
   // them, so a click plays the same thumb animation as Settings › Liquid glass. Anything else that changed
@@ -629,12 +675,18 @@
     if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)'; document.body.appendChild(probe); }
     return probe.offsetHeight || 0;
   }
-  // where Back / Escape / ArrowLeft lands on step 1: the row that opened this page
-  const backSel = () => (step === 3 ? '[data-manage]' : step === 4 ? '[data-agentsnav]' : `[data-provider="${browsing}"]`);
+  const depth = (n) => (n === 1 ? 0 : n <= 4 ? 1 : n - 3);
+  const parentOf = (n) => (n === 6 ? 5 : n === 5 ? 2 : 1);
+  // where Back / Escape / ArrowLeft lands: the row that opened this page
+  const backSel = () => (step === 6 ? `[data-family="${family}"]` : step === 5 ? '[data-more]'
+    : step === 3 ? '[data-manage]' : step === 4 ? '[data-agentsnav]' : `[data-provider="${browsing}"]`);
+  const back = () => go(parentOf(step), backSel());
 
   function go(n, focusSel) {
     if (n !== step && track) { const p = track.querySelectorAll('.hx-mp-pane')[n - 1]; if (p) p.scrollTop = 0; }
     step = n;
+    if (n >= 2 && n <= 4) sub = n;
+    else if (n >= 5) sub = 2;
     paint();
     const pane = track.querySelectorAll('.hx-mp-pane')[n - 1];
     const f = pane.querySelector(focusSel || '.hx-mp-row.is-on, .hx-mp-row.is-current, .hx-mp-row');
@@ -682,7 +734,9 @@
     if (t.hasAttribute('data-takeover')) { toggleFlag('takeover'); return; }
     if (t.dataset.flag) { toggleFlag(t.dataset.flag); return; }
     if (t.dataset.provider) { if (browsing !== t.dataset.provider) query = ''; browsing = t.dataset.provider; go(2); return; }
-    if (t.hasAttribute('data-back')) { go(1, backSel()); return; }
+    if (t.hasAttribute('data-back')) { back(); return; }
+    if (t.hasAttribute('data-more')) { go(5, '.hx-mp-family.is-current, .hx-mp-family'); return; }
+    if (t.dataset.family) { family = t.dataset.family; go(6); return; }
     if (t.hasAttribute('data-agentsnav')) { go(4, '.hx-mp-tog'); return; }
     if (t.hasAttribute('data-manage')) { loadProviders(); go(3, '[data-prov]'); return; }
     if (t.dataset.prov) {
@@ -746,7 +800,7 @@
     fit();
   }
   function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); step > 1 ? go(1, backSel()) : close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); step > 1 ? back() : close(); return; }
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.key) {
       e.preventDefault();
       const b = track.querySelector(`[data-savekey="${CSS.escape(e.target.dataset.key)}"]`);
@@ -754,7 +808,7 @@
       return;
     }
     if (e.target.tagName === 'INPUT') return;  // typing a key or a search: arrows move the caret
-    if (e.key === 'ArrowLeft' && step > 1 && !e.target.closest('.hx-mp-segs')) { go(1, backSel()); return; }
+    if (e.key === 'ArrowLeft' && step > 1 && !e.target.closest('.hx-mp-segs')) { back(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const rows = [...track.querySelectorAll('.hx-mp-pane')[step - 1].querySelectorAll('.hx-mp-row:not([hidden]), .hx-mp-tog:not([disabled])')];
       const i = rows.indexOf(document.activeElement);

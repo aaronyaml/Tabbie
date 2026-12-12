@@ -61,6 +61,7 @@
   overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
 }
 .hx-mp-pane[inert] { opacity: 0; }
+.hx-mp-pane.is-off { display: none; }
 .is-sheet .hx-mp-pane { padding: 4px 12px 12px; }
 
 /* ── header ───────────────────────────────────────────────────────────── */
@@ -109,6 +110,9 @@
 .hx-mp-go { color: var(--hx-text-2); display: inline-flex; opacity: .8; }
 .hx-mp-check { width: 20px; display: inline-flex; justify-content: center; color: var(--hx-ink); }
 .hx-mp-model.is-on .hx-mp-name { font-weight: 600; }
+/* More / a family holding this chat's pinned version */
+.hx-mp-more.is-current .hx-mp-name, .hx-mp-family.is-current .hx-mp-name { font-weight: 600; }
+.hx-mp-more.is-current .hx-mp-desc, .hx-mp-family.is-current .hx-mp-desc { color: var(--hx-ink); }
 .hx-mp-check svg[data-hi] { stroke-width: 2 !important; }
 
 /* ── effort (quiet, optional) ─────────────────────────────────────────── */

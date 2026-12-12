@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Standalone page for the composer model picker (webui-extension/model-picker.js) with the helper's
+     answers mocked from catalog.json (written by flow.py from today's plugin code). Served by flow.py. -->
+<html class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/ext/apple-skin.css"><link rel="stylesheet" href="/ext/hugeicons.css">
+<link rel="stylesheet" href="/ext/glass.css"><link rel="stylesheet" href="/ext/model-picker.css">
+<style>body{margin:0;background:#141519;color:#eee;font:14px -apple-system,system-ui,sans-serif;height:100vh}
+.bar{position:fixed;left:16px;right:16px;bottom:24px;display:flex;gap:8px;padding:10px;border-radius:18px;background:#1C1D23}</style>
+<script>
+window.__posts = [];
+const CAT = fetch('/catalog.json').then((r) => r.json());
+const realFetch = window.fetch.bind(window);
+window.fetch = async (url, opt) => {
+  const u = String(url);
+  const ok = (j) => new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (u.includes('sidecar/executor')) {
+    const j = await CAT;
+    if (opt && opt.method === 'POST') { const b = JSON.parse(opt.body); window.__posts.push(b); return ok({ choice: { provider: b.provider, model: b.model, effort: b.effort || null }, catalog: j.catalog }); }
+    return ok(j);
+  }
+  if (u.includes('sidecar/agents')) return ok({ dynamic: true, dynamic_available: true, takeover: true, step_commits: true, uat: true });
+  if (u.includes('sidecar/providers')) return ok({ providers: [] });
+  return realFetch(url, opt);
+};
+</script></head>
+<body><div class="bar"><div class="composer-model-wrap"></div></div>
+<script src="/ext/hugeicons.js"></script><script src="/ext/model-picker.js"></script></body></html>
