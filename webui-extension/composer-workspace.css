@@ -46,6 +46,26 @@
 }
 @media (min-width: 641px) { #composerMobileConfigBtn .hx-wsc-chev { display: none; } }
 
+/* phone: "+" is a true 36px circle with the plus showing; the workspace pill and model chip are plain
+   (no pill behind them), same look as each other */
+@media (max-width: 640px) {
+  .composer-footer button#btnAttach.icon-btn {
+    width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; max-height: 36px !important;
+    flex: 0 0 36px !important; padding: 0 !important; border-radius: 50% !important; align-self: center;
+  }
+  .composer-footer button#btnAttach.icon-btn::before {
+    content: "" !important; display: block !important; position: absolute; left: 50%; top: 50%; width: 16px !important; height: 16px !important;
+    transform: translate(-50%, -50%) !important; -webkit-mask: none !important; mask: none !important; border-radius: 0 !important;
+    background: linear-gradient(currentColor, currentColor) center / 15px 1.6px no-repeat, linear-gradient(currentColor, currentColor) center / 1.6px 15px no-repeat !important;
+  }
+  .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn,
+  .composer-footer button#hxModelChip.hx-mp-chip {
+    background: transparent !important; padding: 0 8px !important; color: var(--hx-text-2) !important; font: 500 14px/1 var(--font-ui) !important;
+  }
+  .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn:active,
+  .composer-footer button#hxModelChip.hx-mp-chip:active { background: var(--hover-bg) !important; }
+}
+
 /* ── dropdown shell: the shared popover (dropdowns.css .hx-pop, placed by dropdowns.js) ── */
 #composerWsDropdown.hx-wsc {
   padding: 0 6px 6px !important; overflow: hidden !important; color: var(--hx-text); font-family: var(--font-ui);

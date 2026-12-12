@@ -107,6 +107,14 @@ def run(tag, w, h, mobile):
     else:
         check("composerMobileConfigBtn" in ids and ids.index("hxModelChip") == ids.index("composerMobileConfigBtn") + 1,
               f"{tag}: phone: model chip right after the workspace pill: {ids}")
+        lk = js("""(() => { const a=document.getElementById('btnAttach'), r=a.getBoundingClientRect(), p=getComputedStyle(a,'::before');
+          const bg=(id)=>getComputedStyle(document.getElementById(id)).backgroundColor;
+          return {w:r.width, h:r.height, plus: p.display!=='none' && p.content!=='none' && parseFloat(p.width)>0,
+            pill: bg('composerMobileConfigBtn'), chip: bg('hxModelChip')}; })()""")
+        check(abs(lk["w"] - lk["h"]) < 0.5, f"{tag}: phone: + button is a circle ({lk['w']}x{lk['h']})", lk)
+        check(lk["plus"], f"{tag}: phone: + button shows its plus", lk)
+        clear = lambda c: c in ("transparent", "rgba(0, 0, 0, 0)")
+        check(clear(lk["pill"]) and clear(lk["chip"]), f"{tag}: phone: workspace and model have no pill behind them", lk)
     box = js("(() => { const r=document.querySelector('.composer-footer').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
     capture_screenshot(os.path.join(SHOTS, f"mp-row-{tag}.png"))
     print("FOOTER", tag, json.dumps(box))
