@@ -398,3 +398,48 @@ def test_draft_skips_last_turns_reply_when_a_new_turn_began(tmp_path, monkeypatc
     assert sc.draft_payload("s1")["text"] == "old reply "  # another chat's request doesn't count
     (reqs / new / "request.json").write_text(json.dumps({"session_id": "s1", "status": "planning"}))
     assert sc.draft_payload("s1")["text"] == ""
+
+
+def test_finished_request_shows_nothing_working(tmp_path, monkeypatch):
+    """TB-HO-9: a hand-off's own sub-agent (written by another process) was left "running", so the worker
+    details showed Working beside the finished result. Once the request is done, nothing in it runs."""
+    monkeypatch.setattr(agents, "REQUESTS_DIR", tmp_path / "req")
+    monkeypatch.setattr(agents, "AGENTS_INDEX_DIR", tmp_path / "idx")
+    rid = "20261210-150000-abc123"
+    (tmp_path / "req" / rid).mkdir(parents=True)
+    req = tmp_path / "req" / rid / "request.json"
+    req.write_text(json.dumps({"id": rid, "status": "executing"}), encoding="utf-8")
+    run = agents.AgentRun(rid, "sess-7")
+    run.start_main("Claude Code", "claude", now=1.0)
+    run.save(force=True)
+    d = agents.AgentRun(rid, "sess-7")
+    d.file_name, d.index = "agents-1500-cd34.json", False
+    row = d.start_main("Codex · review", "astra", now=2.0)
+    row.update(id="delegate-1500-cd34", parent="claude-1", kind="delegate", to="codex")
+    d._main = row["id"]
+    d.apply_codex({"type": "item.started", "item": {"type": "collab_tool_call", "tool": "spawn_agent",
+                                                    "receiver_thread_ids": ["th-x"], "prompt": "check"}}, now=3.0)
+    d.save(force=True)
+    live = agents.session_view("sess-7")["requests"][0]
+    assert any(a["status"] == "running" for a in live["agents_list"])  # still executing: running is true
+    run.finish_main(True, now=9.0)
+    run.save(force=True)
+    req.write_text(json.dumps({"id": rid, "status": "done"}), encoding="utf-8")
+    view = agents.session_view("sess-7")["requests"][0]
+    assert [a["status"] for a in view["agents_list"]] == ["done", "done", "done"]
+    assert view["running"] == 0
+    req.write_text(json.dumps({"id": rid, "status": "cancelled"}), encoding="utf-8")
+    view = agents.session_view("sess-7")["requests"][0]
+    assert [a["status"] for a in view["agents_list"]][1:] == ["stopped", "stopped"]
+
+
+def test_finish_main_closes_nested_and_background_rows():
+    run = agents.AgentRun("r", "s")
+    m = run.start_main("Claude Code", "claude", now=0.0)
+    run.agents.extend([
+        {**m, "id": "sub-1", "parent": m["id"], "status": "running", "started": 1.0, "ended": None},
+        {**m, "id": "sub-1a", "parent": "sub-1", "status": "running", "started": 2.0, "ended": None},
+        {**m, "id": "bg-1", "parent": m["id"], "kind": "background", "status": "running", "started": 3.0, "ended": None},
+    ])
+    run.finish_main(True, now=10.0)
+    assert [a["status"] for a in run.agents] == ["done", "done", "done", "done"]

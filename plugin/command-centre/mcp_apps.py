@@ -588,6 +588,7 @@ class _file_lock:
 # --------------------------------------------------------------------------- live check: connect + list tools
 
 PROBE_TTL = 300
+PROBE_FAIL_TTL = 15   # a failed check is re-tried soon: a blip (wake, network) mustn't read as "can't reach" for minutes
 _probe_cache: dict[str, dict] = {}
 
 
@@ -630,18 +631,28 @@ def probe(app_id: str, force: bool = False) -> dict:
     """Connect to a connected app the way a worker will and list its tools: {ok, tools:[{name, description}]}
     or {ok: False, error}. Cached a few minutes; force re-checks (just connected, or Check again)."""
     hit = _probe_cache.get(app_id)
-    if hit and not force and time.time() - hit["at"] < PROBE_TTL:
+    if hit and not force and time.time() - hit["at"] < (PROBE_TTL if hit.get("ok") else PROBE_FAIL_TTL):
         return hit
+    out = _probe_once(app_id)
+    if not out.get("ok") and out.get("transient"):
+        time.sleep(1.0)   # one quiet second try: a dropped connection usually answers straight after
+        out = _probe_once(app_id)
+    out.pop("transient", None)
+    if out.get("cache", True):
+        _probe_cache[app_id] = out
+    out.pop("cache", None)
+    return out
+
+
+def _probe_once(app_id: str) -> dict:
     a = (_load().get("apps") or {}).get(app_id) or {}
     if not (a.get("connected") and a.get("url")):
-        return {"ok": False, "error": "not connected", "at": time.time()}
+        return {"ok": False, "error": "not connected", "at": time.time(), "cache": False}
     headers: dict = {}
     if a.get("auth") != "none":
         tok = access_token(app_id)
         if not tok:
-            out = {"ok": False, "error": "signed out: connect it again", "at": time.time()}
-            _probe_cache[app_id] = out
-            return out
+            return {"ok": False, "error": "signed out: connect it again", "at": time.time()}
         headers["Authorization"] = "Bearer " + tok
     try:
         code, js, hdrs = _rpc(a["url"], "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -665,8 +676,8 @@ def probe(app_id: str, force: bool = False) -> dict:
                 break
         out = {"ok": True, "tools": tools, "at": time.time()}
     except AppError as exc:
-        out = {"ok": False, "error": str(exc), "at": time.time()}
-    _probe_cache[app_id] = out
+        out = {"ok": False, "error": str(exc), "at": time.time(),
+               "transient": str(exc).startswith("couldn't reach")}
     return out
 
 

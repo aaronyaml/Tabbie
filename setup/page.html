@@ -169,12 +169,18 @@ const STEPS = [
   { id: 'files', title: 'Local files', done: () => S.files },
   { id: 'password', title: 'Password', done: () => S.password },
   { id: 'services', title: 'Start Tabbie', done: () => S.services },
-  { id: 'cert', title: 'Secure address', done: () => S.cert.caddy && S.cert.trusted },
+  { id: 'cert', title: 'Secure address', done: () => S.cert.caddy && S.cert.trusted && httpsOk() },
   { id: 'motion', title: 'Motion studio', done: () => (S.motion && S.motion.ready) || skipped.motion, optional: true },
   { id: 'secrets', title: 'Secrets', done: () => (S.onepassword && S.onepassword.connected) || skipped.secrets, optional: true },
   { id: 'phone', title: 'Your phone', done: () => S.tailscale.served || skipped.phone, optional: true },
-  { id: 'check', title: 'All done', done: () => !!skipped.checked },
+  { id: 'check', title: 'Final check', done: () => httpsOk() && checkPassed() },
 ];
+// "All done" only once the secure address really works here (trusted certificate, Tabbie answering
+// behind it). It used to say so while https://… still failed (TB-HO-9).
+const httpsOk = () => !!(S && S.https && S.https.ok);
+const httpsWhy = () => (S && S.https && S.https.error) || 'it doesn’t answer yet';
+const badLines = () => ((busy.check && busy.check.lines) || []).filter((l) => /✗/.test(l) && !/optional/i.test(l));
+const checkPassed = () => !!busy.check && !busy.check.running && !busy.check.failed && !badLines().length;
 
 // Steps added after install (secrets…) are offered once in the WebUI after an update, unless this Mac
 // has already been through them here. Seeing the step counts, done or skipped.
@@ -336,7 +342,8 @@ const VIEWS = {
   cert: () => `<h2>Secure address</h2>
     <p class="lead">Lets your browser open <code>${esc(S.open_url)}</code> with a padlock and no warnings.</p>
     ${!S.cert.caddy ? '<p class="banner bad">Install Caddy in step 3 first. Tabbie needs it.</p>'
-      : S.cert.trusted ? '<p class="ok">✓ This Mac trusts Tabbie\'s certificate</p>'
+      : S.cert.trusted && httpsOk() ? `<p class="ok">✓ This Mac trusts Tabbie's certificate and <code>${esc(S.open_url)}</code> works</p>`
+      : S.cert.trusted ? `<p class="ok">✓ This Mac trusts Tabbie's certificate</p><p class="banner bad">But <code>${esc(S.open_url)}</code> doesn't work yet: ${esc(httpsWhy())}. ${S.services ? '' : 'Start Tabbie (step 7), then '}<button type="button" class="btn" data-recheck>Check again</button></p>`
       : !S.cert.exists ? '<p class="banner">Start Tabbie first (step 7), then come back.</p>'
       : `${btn('cert', 'Trust on this Mac', 'data-act="cert"', true)}<p class="note">macOS will ask for your Mac password to confirm.</p>`}
     ${log('cert')}`,
@@ -400,13 +407,19 @@ const VIEWS = {
 
   check: () => {
     const lines = (busy.check && busy.check.lines) || [];
-    const bad = lines.filter((l) => /✗/.test(l) && !/optional/i.test(l));
-    return `<h2>${bad.length ? 'Almost there' : 'You\'re all set'}</h2>
-      <p class="lead">${busy.check ? (bad.length ? 'A few things need attention. Each line says how to fix it.' : 'Everything checks out.') : 'Run a quick check of every part.'}</p>
+    const bad = badLines();
+    const allSet = httpsOk() && checkPassed();
+    const head = allSet ? 'You\'re all set' : (!httpsOk() || bad.length ? 'Almost there' : 'One last check');
+    const lead = !httpsOk() ? `<code>${esc(S.open_url)}</code> doesn't work in a browser yet: ${esc(httpsWhy())}. Fix that in <b>Secure address</b> or <b>Start Tabbie</b>, then check again.`
+      : !busy.check ? 'Run a quick check of every part.'
+      : busy.check.running ? 'Checking…'
+      : bad.length ? 'A few things need attention. Each line says how to fix it.' : 'Everything checks out.';
+    return `<h2>${head}</h2>
+      <p class="lead">${lead}</p>
       ${btn('check', busy.check ? 'Check again' : 'Run check', 'data-act="check"', !busy.check)}
       ${lines.length ? `<div class="log">${lines.map((l) => `<div class="${/✗/.test(l) ? 'err' : /!/.test(l) ? 'warn' : ''}">${esc(l)}</div>`).join('')}</div>` : ''}
       <div class="sub"><h3>Open Tabbie</h3><p class="note" style="margin:0 0 12px">Log in with your password. Bookmark it, or add it to your Dock.</p>
-      <span style="display:flex;gap:10px"><button type="button" class="btn primary" data-act="open">Open ${esc(S.open_url)}</button>
+      <span style="display:flex;gap:10px"><button type="button" class="btn ${httpsOk() ? 'primary' : ''}" data-act="open">Open ${esc(S.open_url)}</button>
       <button type="button" class="btn" data-finish>Close setup</button></span></div>`;
   },
 };
@@ -461,7 +474,6 @@ document.addEventListener('click', async (e) => {
     await run('op5', 'op_token', { token }); return;
   }
   if (['op_signup', 'op_download', 'op_cli', 'op_vault', 'op_web'].includes(act)) { await run({ op_signup: 'op0', op_download: 'op1', op_cli: 'op2', op_vault: 'op3', op_web: 'op4' }[act], act); return; }
-  if (act === 'check') { skipped.checked = true; }
   if (['ts_install', 'ts_dns', 'ts_serve'].includes(act)) { await run(act === 'ts_install' ? 'ts1' : act === 'ts_dns' ? 'ts2' : 'ts3', act); return; }
   await run(act, act);
 });

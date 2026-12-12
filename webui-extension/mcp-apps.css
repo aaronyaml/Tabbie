@@ -96,6 +96,7 @@ html.hx-conn-open #hxConn { display: block; position: fixed; top: 0; right: 0; b
 .hxc-btn:hover { filter: brightness(1.08); }
 .hxc-btn.is-primary { background: var(--hx-accent, #3054FD); color: #fff !important; }
 .hxc-btn.is-done { color: var(--hx-text-2, var(--muted)) !important; padding-right: 9px; }
+.hxc-btn.is-done.is-warn { color: var(--hx-orange, #b54708) !important; }
 .hxc-btn.is-danger { background: var(--hx-red, #d92d20); color: #fff !important; }
 .hxc-btn:focus-visible, .hxc-mi:focus-visible, .hxc-ib:focus-visible { outline: 2px solid var(--hx-accent, #3054FD); outline-offset: 2px; }
 .hxc-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--hx-fill, rgba(127,127,127,.12)); color: var(--hx-text-2, var(--muted)); }

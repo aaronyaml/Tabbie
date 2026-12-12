@@ -255,7 +255,8 @@
     if (typeof window.showToast === 'function') window.showToast(`New chats: ${name}`, 2200);
   }
   function syncWork(c) {
-    if (!c || !workState) return;
+    // another tab's pick only if this catalog has it (an old id from a stale tab mustn't show here)
+    if (!c || !workState || !((workState.catalog.providers[c.provider] || {}).models || []).some((m) => m.id === c.model)) return;
     workState.choice = { provider: c.provider, model: c.model, effort: c.effort || null };
     paintWork();
   }
@@ -263,6 +264,15 @@
   window.addEventListener('storage', (e) => { if (e.key === DKEY) syncWork(readDefault()); });
 
   // ── Hub model ──
+  // Every open tab shows the same hub model (TB-HO-9): a pick bumps HUB_KEY so the other tabs re-read it,
+  // and a tab coming back to the front re-reads both rows rather than showing what it had loaded earlier.
+  const HUB_KEY = 'hx-hub-model-at';
+  const shownPane = () => { const pn = $('settingsPanePreferences'); return !!(pn && pn.dataset.hxTidy && hubRow && hubRow.isConnected); };
+  window.addEventListener('storage', (e) => { if (e.key === HUB_KEY && shownPane()) loadHub(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !shownPane() || (hubRow.querySelector('select') || {}).disabled) return;
+    loadHub(); loadWork();
+  });
   async function loadHub() {
     let j = null;
     try { j = await getJSON(SIDE + 'hub'); } catch (_) {}
@@ -288,6 +298,13 @@
     paintHub();
   }
 
+  // gpt-6.1-sol -> GPT-6.1 Sol, claude-opus-5-5 -> Opus 5.5 (as model_latest.display_name); others as they are
+  function readable(id) {
+    let m = /^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/.exec(id);
+    if (m) return `GPT-${m[1]} ${m[2][0].toUpperCase()}${m[2].slice(1)}`;
+    m = /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/.exec(id);
+    return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id;
+  }
   function paintHub() {
     const sel = hubRow && hubRow.querySelector('select');
     if (!sel || !hubState) return;
@@ -295,7 +312,7 @@
     const claudeOk = !claudeWorker || (claudeWorker.installed && claudeWorker.signed_in !== false);
     const group = (prov, title) => {
       const rows = (models[prov] || []).slice();
-      if (cur.provider === prov && cur.model && !rows.some((r) => r.id === cur.model)) rows.unshift({ id: cur.model, name: cur.model });
+      if (cur.provider === prov && cur.model && !rows.some((r) => r.id === cur.model)) rows.unshift({ id: cur.model, name: readable(cur.model) });
       const off = prov === 'anthropic' && !claudeOk ? ' disabled' : '';
       return `<optgroup label="${esc(title)}">${rows.map((r) => `<option value="${esc(prov + '|' + r.id)}"${off}${cur.provider === prov && cur.model === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</optgroup>`;
     };
@@ -335,6 +352,7 @@
       msgIn(hubRow, 'Switching…');
       const r = await postJSON(SIDE + 'hub', { provider: prov, model });
       hubState.current = { provider: r.provider, model: r.model };
+      try { localStorage.setItem(HUB_KEY, String(Date.now())); } catch (_) {}
       const want = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : model;
       if (r.model && r.model !== model) {
         // an older helper saves each login's standard model only

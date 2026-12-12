@@ -379,7 +379,7 @@ else
     warn "Caddy hasn't made its certificate yet (is the service running? bin/hub logs caddy). Re-run later."
   else
     cp "$CA" state/ca/hermes-ca.crt && ok "Phone certificate ready at $HTTP_URL/hermes-ca.crt"
-    if security verify-cert -c "$CA" >/dev/null 2>&1; then
+    if security verify-cert -q -p ssl -c "$CA" >/dev/null 2>&1; then  # ssl policy: caddy trust adds it for SSL only
       ok "This Mac trusts it"
     elif yn "Trust it on this Mac (removes browser warnings)? macOS asks for your password." y; then
       security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$CA" \

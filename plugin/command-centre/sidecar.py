@@ -18,6 +18,9 @@ GET /plan?id=<request id>           -> the planner's final brief for that reques
 GET /worker?session=, POST /worker/message {session, text, mode}, GET /worker/ack?request=&id=
                                      -> chat messages to the running Claude Code worker (queue / Send now)
 POST /worker/stop {session}          -> stop this chat's running worker (Agents block Stop; "stopped by you")
+POST /worker/message {mode: auto}, POST /worker/pause|resume {session}, GET /run/replay?session=&after=[&request=]
+                                     -> Ask / Steer / Pause / Cancel while it runs, and missed updates from a
+                                        durable cursor after a disconnect or restart (runctl.py, TB-HO-5)
 GET /request/files?id=<request id>   -> files the finished worker edited (paths only) + Claude resume command
 GET /shot?id=<request id>&img=<id>&size=thumb|full -> an image the worker attached mid-run (ATTACH line),
                                      from <request>/shots/ only; downscaled JPEG when it would not fit the
@@ -96,6 +99,7 @@ usage_insights = importlib.import_module("cc_sidecar_pkg.usage_insights")
 linkicons = importlib.import_module("cc_sidecar_pkg.linkicons")
 mcp_apps = importlib.import_module("cc_sidecar_pkg.mcp_apps")
 procutil = importlib.import_module("cc_sidecar_pkg.procutil").procutil
+runctl = importlib.import_module("cc_sidecar_pkg.runctl")
 _HERMES_HOME = str(PKG.parents[1])  # ~/hermes: hmem (memory + Projects) lives here
 if _HERMES_HOME not in sys.path:
     sys.path.insert(0, _HERMES_HOME)
@@ -320,7 +324,7 @@ def _live_request(sid: str):
 def worker_payload(sid: str) -> dict:
     rid, _ = _live_request(sid)
     if rid:
-        return {"open": True, "request_id": rid}
+        return {"open": True, "request_id": rid, "paused": runctl.is_paused(rid)}
     # why not: so the WebUI can say what happened to a Send now instead of a silent steer
     reason = "idle"
     for row in reversed(agents.session_view(sid)["requests"]):
@@ -333,17 +337,104 @@ def worker_payload(sid: str) -> dict:
     return {"open": False, "request_id": None, "reason": reason}
 
 
+def _running_rid(sid: str):
+    """The chat's request that is running now (any worker, Claude or Codex), newest first."""
+    for row in reversed(agents.session_view(sid)["requests"]):
+        if row.get("status") in ("executing", "planning"):
+            return row["id"]
+    return None
+
+
 def worker_message(body: dict) -> tuple[int, dict]:
+    """A message sent while this chat's run is going. mode queue / now: a steer for the running Claude Code
+    worker (as before). mode auto (TB-HO-5): Ask / Pause / Resume / Cancel are handled here and never reach
+    the worker; anything else is a steer (queue)."""
     sid, text, mode = str(body.get("session") or ""), str(body.get("text") or "").strip(), body.get("mode") or "queue"
-    if not _SID.match(sid) or not text or len(text) > 8000 or mode not in ("queue", "now"):
+    if not _SID.match(sid) or not text or len(text) > 8000 or mode not in ("queue", "now", "auto"):
         return 400, {"error": "bad message"}
+    if mode == "auto":
+        running = _running_rid(sid)
+        if not running:
+            return 200, {"ok": False, "kind": "none", "reason": "nothing running"}
+        kind, text = runctl.classify(text, paused=runctl.is_paused(running))
+        if kind == "ask":
+            answer = runctl.status_answer(sid, agents.session_view(sid))
+            runctl.log_event(running, "ask", f"You asked: {text}", answered=True)
+            return 200, {"ok": True, "kind": "ask", "request_id": running, "answer": answer}
+        if kind == "pause":
+            return worker_pause({"session": sid})
+        if kind == "resume":
+            return worker_resume({"session": sid})
+        if kind == "cancel":
+            code, res = worker_stop({"session": sid})
+            return code, {**res, "kind": "cancel"}
+        mode = "queue"
     rid, d = _live_request(sid)
     if not rid:
-        return 200, {"ok": False, "reason": "no running Claude Code worker"}
+        return 200, {"ok": False, "kind": "steer", "reason": "no running Claude Code worker"}
     mid = __import__("secrets").token_hex(6)
     with (d / "inbox.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps({"id": mid, "text": text, "mode": mode, "at": __import__("time").time()}) + "\n")
-    return 200, {"ok": True, "id": mid, "request_id": rid}
+    runctl.log_event(rid, "steer", f"You steered: {text}", mode=mode, message_id=mid)
+    if runctl.is_paused(rid):  # a steer means carry on with this: the paused worker reads it
+        runctl.resume(rid)
+    req = common.read_json(d / "request.json", {}) or {}
+    return 200, {"ok": True, "kind": "steer", "id": mid, "request_id": rid,
+                 "target": " ".join(str(req.get("original_prompt") or "").split())[:80]}
+
+
+def _pause_target(sid: str):
+    """(request id, pid, codex?) of the chat's running worker, from its own records only."""
+    rid, d = _live_request(sid)
+    if rid:
+        return rid, (common.read_json(d / "live.json", {}) or {}).get("pid"), False
+    rid, _d, pid = _codex_running(sid)
+    return rid, pid, True
+
+
+def worker_pause(body: dict) -> tuple[int, dict]:
+    """Pause this chat's worker at a safe point (a tool running, no model call in flight). Nothing is lost:
+    the process is frozen as it is, with its context, open question and approvals, until Resume or Stop."""
+    sid = str(body.get("session") or "")
+    if not _SID.match(sid):
+        return 400, {"error": "bad session id"}
+    rid, pid, codex = _pause_target(sid)
+    if not rid or not isinstance(pid, int) or pid <= 1:
+        return 200, {"ok": False, "kind": "pause", "reason": "nothing running"}
+    state = runctl.request_pause(rid, pid=pid, codex=codex)
+    return 200, {"ok": state != "gone", "kind": "pause", "state": state, "request_id": rid}
+
+
+def worker_resume(body: dict) -> tuple[int, dict]:
+    sid = str(body.get("session") or "")
+    if not _SID.match(sid):
+        return 400, {"error": "bad session id"}
+    rid = _running_rid(sid)
+    if not rid:
+        return 200, {"ok": False, "kind": "resume", "reason": "nothing running"}
+    return 200, {"ok": runctl.resume(rid), "kind": "resume", "request_id": rid}
+
+
+def run_replay(sid: str, after: int = 0, rid: str = "") -> dict:
+    """What a client missed (a phone that dropped, a reload, another device): the chat's newest run, its
+    ordered updates after the client's cursor, its pictures, any open question, and its recovery state."""
+    view = agents.session_view(sid)
+    rows = view.get("requests") or []
+    row = next((r for r in rows if r["id"] == rid), None) if rid else (rows[-1] if rows else None)
+    if not row:
+        return {"request_id": None, "events": [], "last_seq": 0}
+    rid = row["id"]
+    events, last = runctl.events_after(rid, after)
+    ag = common.read_json(common.REQUESTS_DIR / rid / "agents.json", {}) or {}
+    req = common.read_json(common.REQUESTS_DIR / rid / "request.json", {}) or {}
+    rec = req.get("recovery") if req.get("status") == "failed" else None
+    return {"request_id": rid, "status": row.get("status"), "paused": runctl.is_paused(rid),
+            "prompt": row.get("prompt"), "events": events, "last_seq": last, "after": after,
+            "artifacts": [{"id": i.get("id"), "name": i.get("name"), "ext": i.get("ext")} for i in ag.get("images") or []][-12:],
+            "question": bool(row.get("question") or row.get("waiting")),
+            "recovery": ({k: rec.get(k) for k in ("resumable", "resumed_at", "done", "uncertain", "safe_to_retry", "undelivered")}
+                         | {"lines": runctl.summary_lines(rec)}) if rec else None,
+            "updated": row.get("updated")}
 
 
 def worker_ack(rid: str, mid: str) -> dict:
@@ -406,6 +497,8 @@ def worker_stop(body: dict) -> tuple[int, dict]:
     except OSError:
         pass
     _signal_group(pid)
+    runctl.continue_if_paused(rid)  # a frozen worker only acts on the stop once it runs again
+    runctl.log_event(rid, "cancel", "Stopped by you")
     return 200, {"ok": True, "request_id": rid}
 
 
@@ -505,8 +598,16 @@ def retry_claim(body: dict) -> tuple[int, dict]:
             return 200, {"ok": False}
         if req.get("status") != "failed" or err != updates.INTERRUPTED or req.get("auto_retried") or age > RETRY_WINDOW_S:
             return 200, {"ok": False}
+        rec = req.get("recovery") or {}
+        if not rec.get("resumable") and rec.get("uncertain"):
+            # can't continue the same session and some actions may already have happened: never resend
+            # blindly. The chat shows what finished, what is uncertain and what is safe to retry (TB-HO-5).
+            return 200, {"ok": False, "request_id": rid, "recovery": {**rec, "lines": runctl.summary_lines(rec)}}
         req["auto_retried"] = _t.strftime("%Y-%m-%dT%H:%M:%S")
         common.write_json(f, req)
+    if rec.get("resumable"):  # continue the same Claude session from its checkpoint, not from scratch
+        return 200, {"ok": True, "request_id": rid, "resume": True,
+                     "message": f"Resume the interrupted run ({rid})", "lines": runctl.summary_lines(rec)}
     return 200, {"ok": True, "request_id": rid}
 
 
@@ -1119,6 +1220,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not _SID.match(sid):
                     return self._send(400, {"error": "bad session id"})
                 return self._send(200, worker_payload(sid))
+            if u.path == "/run/replay":
+                sid, rid = q.get("session", ""), q.get("request", "")
+                if not _SID.match(sid) or (rid and not _RID.match(rid)):
+                    return self._send(400, {"error": "bad id"})
+                try:
+                    after = max(0, int(q.get("after", "0") or 0))
+                except ValueError:
+                    after = 0
+                return self._send(200, run_replay(sid, after, rid))
             if u.path == "/worker/ack":
                 rid, mid = q.get("request", ""), q.get("id", "")
                 if not _RID.match(rid) or not re.match(r"^[0-9a-f]{12}$", mid):
@@ -1190,6 +1300,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(*worker_message(body))
             if u.path == "/worker/stop" and isinstance(body, dict):
                 return self._send(*worker_stop(body))
+            if u.path == "/worker/pause" and isinstance(body, dict):
+                return self._send(*worker_pause(body))
+            if u.path == "/worker/resume" and isinstance(body, dict):
+                return self._send(*worker_resume(body))
             if u.path == "/retry/claim" and isinstance(body, dict):
                 return self._send(*retry_claim(body))
             if u.path == "/push/subscribe" and isinstance(body, dict):

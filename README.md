@@ -142,6 +142,16 @@ Both are on by default, for Claude Code and Codex workers alike:
   models, and the planner tags writing steps in its brief. A model you picked for the chat always wins, and
   it never moves to a bigger model. The reply's model label shows what ran.
 
+**Routing rules** (`routing:` in `config/router.yaml`, your own in `config/router.local.yaml`): each request gets a
+task class (chat, note, doc, routine, frontend, coding, hard, long, ambiguous) and runs on, in this order, a
+model named at the start of the message (`@sonnet …`, `@sol:high …`, `@gpt-astra …`, `@model=<id> …`, that
+message only), the model you picked for the chat, your rule for that class (e.g. `frontend: {model:
+claude-opus-5-5}`, `hard: {model: gpt-6-astra, effort: high}`), then the profile: `balanced` (default),
+`claude-first`, `claude-only` or `openai-only`. The single-provider profiles never hand work to the other
+side (no takeover, busy fallback, hand-off or review): at a limit the run pauses. A rule for a login you don't
+have is skipped. Effort is the lightest that fits (high only when you ask or a rule says so), and the route
+line shows the model, effort and why: `Route: Claude Opus 5.5 (medium) — scoped implementation · front-end work`.
+
 Say otherwise in a request ("don't commit", "one commit", "skip tests") and that request follows
 you. To turn any of them off for good, use its switch under the model picker's **Agents & behaviour**
 (`step_commits:` / `uat:` / `writing_model:` in `config/agents.yaml`).
@@ -182,8 +192,9 @@ chat or `router.yaml` entry naming an older version moves up automatically.
 The same happens mid-task, with no question asked: if Claude hits its limit while working, Codex carries
 on from where it stopped; if a Codex job hits its limit, its Claude equivalent picks up the same task (the
 work already done stays in the folder). If both are out, the reply says so with both reset times.
-On by default; the **Takeover** pill in the model picker's Agents row turns it off (`takeover:` in
-`config/agents.yaml`), and then a limit just stops the job and says when it resets.
+Off by default, since it spends the other subscription's quota: the **Takeover** pill in the model picker's Agents row turns it on (`takeover:` in
+`config/agents.yaml`). While it's off a limit just stops the job and says when it resets.
+New chats start on the subscription picked in setup (ChatGPT or Claude) until you pick another model.
 If Claude can't sign in (logged out, expired token), or every Claude slot is busy with other chats
 (`busy_fallback`), the job also goes to its GPT equivalent instead of failing or queueing.
 A planner at its limit falls back to the other planner. Hand-offs to Codex stop at 90%, so they
@@ -903,6 +914,20 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   straight to Claude, which reads it at its next step (like typing ahead in Claude Code). **Send now**
   (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
   take messages mid-run, so for those the queue sends after the reply.
+- **Ask, steer, pause or cancel while it works**: a status question ("how's it going?", "what's left?") is
+  answered by Tabbie from the run's own records (steps done, what it's on now, next steps, files changed,
+  pictures) and never reaches the worker, so nothing pauses, restarts or spends extra context. "pause" freezes
+  the worker at a safe point (a tool running, never mid model call) and "continue" carries on; "cancel" stops
+  it. Anything else is a steer for the running job, as above. Start with `ask:` or `steer:` to force either.
+  The Agents block has **Pause** / **Resume** next to **Stop**. Works for Codex runs too (ask, pause, cancel).
+- **While you were away**: workers run on your Mac, so closing the app or losing signal never stops them.
+  When a phone or another browser comes back, a card above the composer lists the updates it missed, in
+  order with their times, plus pictures and any question waiting for you.
+- **Recovery after a restart**: each Claude run keeps a checkpoint (its session, every step and whether it
+  finished). If Tabbie restarts mid-run, the chat resumes that same session, once, and the worker is told
+  which actions started but never reported back so it checks them before redoing anything. A run that
+  can't resume exactly (Codex) isn't resent blindly: the card shows what finished, what is uncertain and
+  what is safe to retry, with **Send again**.
 - **Little things**: a "New" dot when a reply arrives while you're scrolled up; a notification
   named after the chat when a reply lands in a background tab; swipe to dismiss sheets and cards on
   a phone; **?** opens the keyboard shortcuts; the update banner watches a restart through and can

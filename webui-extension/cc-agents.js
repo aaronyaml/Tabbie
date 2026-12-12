@@ -42,7 +42,17 @@
     retryAsked.add(s);
     try {
       const r = await post('retry/claim', { session: s });
-      if (!r || !r.ok || sid() !== s || (typeof S !== 'undefined' && S.busy) || typeof window.cmdRetry !== 'function') return;
+      if (!r || !r.ok || sid() !== s || (typeof S !== 'undefined' && S.busy)) return; // not ok + recovery: run-replay.js shows it
+      if (r.resume && r.message) { // TB-HO-5: continue the same session from its checkpoint, not from scratch
+        const box = document.getElementById('msg');
+        if (!box || box.value.trim() || typeof window.send !== 'function') return;
+        toast('Tabbie restarted while this was running. Resuming it from where it stopped.', 4000);
+        box.value = r.message;
+        try { autoResize(); } catch (_) {}
+        window.send();
+        return;
+      }
+      if (typeof window.cmdRetry !== 'function') return;
       toast('Tabbie restarted while this was running. Sending it again.', 4000);
       await window.cmdRetry();
     } catch (_) { /* consent / offline: the reply already says to send it again */ }
@@ -60,7 +70,7 @@
         lastFetch = Date.now();
         if (r.status === 403) { state = 'consent'; data = null; }
         else if (!r.ok) { state = 'down'; }
-        else { const j = await r.json(); if (sid() === s) { data = j; dataSid = s; state = 'ok'; try { window.dispatchEvent(new CustomEvent('hx-agents-data')); } catch (_) {} } }
+        else { const j = await r.json(); if (sid() === s) { data = settled(j); dataSid = s; state = 'ok'; try { window.dispatchEvent(new CustomEvent('hx-agents-data')); } catch (_) {} } }
       } catch (_) { state = 'down'; }
       finally { inflight = null; }
       render();
@@ -87,7 +97,12 @@
     return expanded.has(el.dataset.key);
   };
   window.hxAgentsData = () => (data && dataSid === sid() ? data : null); // cc-narration.js reads the same payload
-  const allAgents = () => (data ? data.requests.flatMap((r) => (r.agents_list || []).map((a) => Object.assign({ request: r.id, reqStatus: r.status }, a))) : []);
+  // A finished request has nothing running, whatever a row it never closed says ("Working" beside a
+  // finished result, TB-HO-9). The helper closes them too (agents.close_leftovers); this covers an older one.
+  const REQ_END = { done: 'done', failed: 'stopped', cancelled: 'stopped', stopped: 'stopped' };
+  const settle = (a, st) => (a.status === 'running' && REQ_END[st] ? Object.assign({}, a, { status: REQ_END[st] }) : a);
+  const settled = (j) => { (j.requests || []).forEach((r) => { if (r.agents_list) r.agents_list = r.agents_list.map((a) => settle(a, r.status)); }); return j; };
+  const allAgents = () => (data ? data.requests.flatMap((r) => (r.agents_list || []).map((a) => Object.assign({ request: r.id, reqStatus: r.status, paused: !!r.paused }, a))) : []);
 
   // ── formatting ──────────────────────────────────────────────────────────
   function fmtTokens(n) {
@@ -229,9 +244,10 @@
       // Files-changed count on the line: open blocks, and the newest few replies (each is one cached lookup).
       if (!live && (open || w.recent)) rids.forEach(loadFiles);
       const html = `<div class="hx-agents-bar"><button type="button" class="hx-agents-head" aria-expanded="${open}">
-          ${icon(OUTCOME_ICON[outcome(list)] || 'UserMultiple02Icon', 14)}<span>${esc(headText(list, live ? 0 : filesCount(rids)))}</span><span class="hx-agents-caret">${icon('ArrowRight01Icon', 12)}</span>
-        </button>${live && stoppable(list) ? stopHtml(key, list) : ''}</div>${open ? `<div class="hx-agents-list"><div class="hx-agents-sum">${esc(summaryText(list).split(' · ').slice(1).join(' · '))}</div>${list.map((a) => agentRow(a, list)).join('')}</div>${live ? '' : extraHtml(rids)}` : ''}`;
+          ${icon(live && list.some((a) => a.paused) ? 'PauseIcon' : (OUTCOME_ICON[outcome(list)] || 'UserMultiple02Icon'), 14)}<span>${esc((live && list.some((a) => a.paused) ? 'Paused · ' : '') + headText(list, live ? 0 : filesCount(rids)))}</span><span class="hx-agents-caret">${icon('ArrowRight01Icon', 12)}</span>
+        </button>${live && stoppable(list) ? pauseHtml(key, list) + stopHtml(key, list) : ''}</div>${open ? `<div class="hx-agents-list"><div class="hx-agents-sum">${esc(summaryText(list).split(' · ').slice(1).join(' · '))}</div>${list.map((a) => agentRow(a, list)).join('')}</div>${live ? '' : extraHtml(rids)}` : ''}`;
       el.classList.toggle('is-live', live);
+      el.classList.toggle('is-paused', live && list.some((a) => a.paused));
       el.classList.toggle('is-open', open);
       el.dataset.outcome = outcome(list).toLowerCase().replace(/\s+/g, '-');
       el.classList.toggle('is-stopped', !live && list.some(isStopped) && !list.some((a) => a.status === 'failed' && !isStopped(a)));
@@ -254,6 +270,29 @@
         <button type="button" class="hx-agents-btn" data-stop="no">Keep going</button><button type="button" class="hx-agents-btn is-danger" data-stop="yes">Stop</button></span>`;
     }
     return `<button type="button" class="hx-agents-btn hx-agents-stop" data-stop="ask"${st === 'busy' ? ' disabled' : ''} aria-label="Stop ${who}">${icon('StopIcon', 12)}<span>${st === 'busy' ? 'Stopping…' : 'Stop'}</span></button>`;
+  }
+
+  // Pause / Resume (TB-HO-5): freezes the worker at a safe point (a tool running, no model call in flight),
+  // with its context, questions and approvals intact. Hidden while the Stop confirm is open.
+  const pauseUi = new Map(); // block key -> 'busy'
+  function pauseHtml(key, list) {
+    if (stopUi.get(key)) return '';
+    const paused = list.some((a) => a.paused);
+    const busy = pauseUi.get(key) === 'busy';
+    return `<button type="button" class="hx-agents-btn hx-agents-pause" data-pause="${paused ? 'resume' : 'pause'}"${busy ? ' disabled' : ''} aria-label="${paused ? 'Resume' : 'Pause'}">${icon(paused ? 'PlayIcon' : 'PauseIcon', 12)}<span>${paused ? 'Resume' : 'Pause'}</span></button>`;
+  }
+  async function pauseWorker(key, what) {
+    pauseUi.set(key, 'busy'); renderBlocks();
+    try {
+      const j = await post('worker/' + what, { session: sid() });
+      if (what === 'pause') toast(!j.ok ? 'Nothing is running to pause.' : j.state === 'pausing' ? 'Pausing at the next safe point, so no model call is cut off.' : 'Paused. Work so far stays; Resume carries on.', 3600);
+      else toast(j.ok ? 'Resumed where it stopped.' : 'Nothing is paused.', 2600);
+      await refresh(true);
+    } catch (e) {
+      if (String(e && e.message) !== 'consent') toast(DOWN, 4000, 'error');
+    }
+    pauseUi.delete(key);
+    renderBlocks();
   }
 
   async function stopWorker(key) {
@@ -345,6 +384,8 @@
 
   function onBlockClick(e, el) {
     const key = el.dataset.key;
+    const pz = e.target.closest('[data-pause]');
+    if (pz) { pauseWorker(key, pz.dataset.pause); return; }
     const stop = e.target.closest('[data-stop]');
     if (stop) {
       const what = stop.dataset.stop;

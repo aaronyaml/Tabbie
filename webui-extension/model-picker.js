@@ -62,6 +62,7 @@
   const phone = () => window.matchMedia('(max-width: 640px)').matches;
 
   let catalog = FALLBACK;
+  let live = false;        // catalog came from the helper (not FALLBACK)
   let choice = Object.assign({}, DEFAULT);
   let loadedSid = null;
   let pending = null;      // pick made while no session exists yet
@@ -98,8 +99,10 @@
   }
   // On the new-chat home: show it. Not held as `pending` (that would also land on any chat opened from the
   // home): the helper starts new chats on its saved default, which Settings / a pick here keep current.
+  // Only against the helper's catalog: the built-in FALLBACK still lists older ids (GPT-6.1 Sol), so another
+  // tab's old pick briefly showed 6.1 here before the helper's answer said 6.2 (TB-HO-9).
   function useDefault(c) {
-    if (sid() || pending || !c || !modelOf(c.provider, c.model)) return;
+    if (!live || sid() || pending || !c || !modelOf(c.provider, c.model)) return;
     choice = pick(c);
     paintChip(); if (open) paint();
   }
@@ -109,6 +112,7 @@
     offline = on;
     retryAt = on ? Date.now() + 10000 : 0;
     if (on) notice = OFFLINE; else if (notice === OFFLINE) notice = '';
+    if (on && !live && !sid()) { const d = readDefault(); if (d) choice = d; }  // "the last model" means this browser's last pick
   }
 
   // ── data ────────────────────────────────────────────────────────────────
@@ -119,17 +123,17 @@
       const r = await fetch(s ? API + '?id=' + encodeURIComponent(s) : API, { credentials: 'same-origin', cache: 'no-store' });
       if (r.status === 403 || r.status === 401) { setOffline(false); notice = NO_CONSENT; return; }
       if (r.status >= 500) { setOffline(true); return; }
-      if (!r.ok) { if (s) setOffline(false); return; }  // 400 with no id = older sidecar: keep the fallback
+      if (!r.ok) { if (s) setOffline(false); live = true; return; }  // 400 with no id = older sidecar: keep the fallback
       const j = await r.json();
       if (sid() !== s) return;
       setOffline(false);
-      if (j.catalog && j.catalog.providers) catalog = j.catalog;
+      if (j.catalog && j.catalog.providers) { catalog = j.catalog; live = true; }
       if (j.choice && !(s === '' && pending)) choice = pick(j.choice);
       // new-chat home: a default saved by the helper wins; without one (or an older helper) use this browser's
       if (s === '' && j.choice && !pending) {
         const d = readDefault();
         if (j.choice.default_saved) keepDefault(j.choice);
-        else if (d && modelOf(d.provider, d.model)) { choice = pick(d); post(API, Object.assign({ default: true }, d, { effort: d.effort || '' })).catch(() => {}); }
+        else if (d && live && modelOf(d.provider, d.model)) { choice = pick(d); post(API, Object.assign({ default: true }, d, { effort: d.effort || '' })).catch(() => {}); }
       }
       if (notice === NO_CONSENT) notice = '';
       if (pending && !modelOf(pending.provider, pending.model)) { pending = null; choice = pick(j.choice); }
@@ -208,7 +212,7 @@
     try {
       const j = await post(API, { id: s, provider: next.provider, model: next.model, effort: next.effort || '' });
       if (j && j.choice && sid() === s) choice = pick(j.choice);
-      if (j && j.catalog && j.catalog.providers) catalog = j.catalog;
+      if (j && j.catalog && j.catalog.providers) { catalog = j.catalog; live = true; }
       notice = ''; setOffline(false); pendingTries = 0;
     } catch (e) {
       const code = statusOf(e);
@@ -274,7 +278,10 @@
   }
   function paintChip() {
     if (!chip) return;
-    const label = nameOf(choice);
+    // before the helper's first answer the chip doesn't name a model (it showed Opus, then the real pick)
+    const waiting = !live && !offline && !pending && !notice;
+    chip.classList.toggle('is-waiting', waiting);
+    const label = waiting ? 'Model' : nameOf(choice);
     chip.innerHTML = `<span class="hx-mp-chip-ic">${icon(iconFor(choice.provider, catalog.providers[choice.provider]), 15)}</span>`
       + `<span class="hx-mp-chip-label">${esc(label)}</span>`
       + `<span class="hx-mp-chip-chev">${icon('ArrowDown01Icon', 12)}</span>`;

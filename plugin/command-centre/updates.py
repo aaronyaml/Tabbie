@@ -504,13 +504,21 @@ def reap_orphans(min_age: float = 120.0) -> list[str]:
             req = json.loads(rf.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if req.get("status") not in ("executing", "planning"):
+        if req.get("status") not in ("executing", "planning", "resuming"):
             continue
         newest = max((f.stat().st_mtime for f in d.iterdir() if f.is_file()), default=0)
         if now - newest < min_age:
             continue
         req["status"] = "failed"
         req["result"] = {**(req.get("result") or {}), "ok": False, "error": INTERRUPTED}
+        try:  # what is safe to resume, finished, uncertain (TB-HO-5): the chat resumes it or shows this
+            from . import runctl
+            req["recovery"] = runctl.recovery_plan(d.name, req)
+            runctl.clear_pause(d.name)
+            runctl.log_event(d.name, "interrupted", "Interrupted: Tabbie restarted while this was running",
+                             resumable=req["recovery"]["resumable"])
+        except Exception:  # noqa: BLE001
+            pass
         live = d / "live.json"
         if live.exists():  # its worker is gone: Stop / Send now must not target its old pid
             _write(live, {"open": False, "pid": None, "at": now})

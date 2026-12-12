@@ -41,7 +41,7 @@ def test_default_is_both_and_save_round_trips():
 def test_small_commits_and_tests_default_on_and_switch_off():
     assert agents.step_commits_enabled() and agents.uat_enabled()  # no file: on
     agents.save(step_commits=False)
-    assert not agents.step_commits_enabled() and agents.uat_enabled() and agents.takeover_enabled()
+    assert not agents.step_commits_enabled() and agents.uat_enabled() and not agents.takeover_enabled()  # takeover is opt-in
     agents.save(uat=False)
     assert not agents.step_commits_enabled() and not agents.uat_enabled()
     on = prov.worker_rules("claude")
