@@ -129,6 +129,12 @@ def run(tag, w, h, mobile):
         for part in ("button", "label", "icon", "chevron", "chevronSvg"):
             check(same[part] == {}, f"{tag}: phone: General's {part} matches Opus Latest's exactly", same[part])
         check(same["oldIcon"] == "none", f"{tag}: phone: General shows one folder icon, not apple-skin's mask as well", same)
+        # the + -> General gap reads the same as General -> Opus Latest (edge of the circle to the folder icon,
+        # vs the end of General's chevron to the model icon)
+        sp = js("""(() => { const R=(s)=>document.querySelector(s).getBoundingClientRect();
+          const plus=R('#btnAttach'), fold=R('#composerMobileConfigBtn .hx-wsc-ic svg'), chev=R('#composerMobileConfigBtn .hx-wsc-chev svg'), brain=R('#hxModelChip .hx-mp-chip-ic svg');
+          return {plusToGeneral: Math.round((fold.left-plus.right)*10)/10, generalToModel: Math.round((brain.left-chev.right)*10)/10}; })()""")
+        check(abs(sp["plusToGeneral"] - sp["generalToModel"]) < 1, f"{tag}: phone: + -> General gap ({sp['plusToGeneral']}px) matches General -> Opus Latest ({sp['generalToModel']}px)", sp)
     box = js("(() => { const r=document.querySelector('.composer-footer').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
     capture_screenshot(os.path.join(SHOTS, f"mp-row-{tag}.png"))
     print("FOOTER", tag, json.dumps(box))

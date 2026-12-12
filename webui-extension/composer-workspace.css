@@ -65,6 +65,9 @@
   /* General is typeset exactly like the model chip: full opacity (upstream dims .icon-btn to .75), same letter
      spacing and line height, same 15px Hugeicons folder, same grey chevron */
   .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn { opacity: 1 !important; letter-spacing: -.005em !important; gap: 6px !important; }
+  /* + -> General reads like General -> Opus Latest: the circle's edge is visible, the chips' padding is not,
+     so General takes one chip-padding (8px) more on its left to match the 24px between General and Opus Latest */
+  .composer-footer button#composerMobileConfigBtn.icon-btn.composer-mobile-config-btn { margin-left: 8px !important; }
   #composerMobileConfigBtn .hx-ws-label { font: inherit !important; letter-spacing: inherit !important; color: inherit !important; }
   #composerMobileConfigBtn .hx-ws-label::before { content: none !important; display: none !important; }
   #composerMobileConfigBtn .hx-wsc-ic { display: inline-flex; flex: none; color: inherit; }
