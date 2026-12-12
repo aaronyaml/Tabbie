@@ -268,8 +268,15 @@
   // ── chip ────────────────────────────────────────────────────────────────
   let chip = null;
   function ensureChip() {
-    if (chip && document.body.contains(chip)) return;
-    const anchor = document.querySelector('.composer-model-wrap');
+    // upstream's composer-control ordering (boot.js _applyComposerControlOrder) moves the hidden model wrap
+    // and left our chip behind, past the divider: keep it straight after the workspace control (desktop: the
+    // hidden model wrap, which follows the workspace chip; phone: the workspace pill, which comes later)
+    const pill = document.getElementById('composerMobileConfigBtn');
+    const anchor = pill && pill.getClientRects().length ? pill : document.querySelector('.composer-model-wrap');
+    if (chip && document.body.contains(chip)) {
+      if (anchor && anchor.parentNode && anchor.nextSibling !== chip) anchor.parentNode.insertBefore(chip, anchor.nextSibling);
+      return;
+    }
     if (!anchor || !anchor.parentNode) return;
     chip = document.createElement('button');
     chip.type = 'button';

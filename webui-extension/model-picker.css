@@ -3,6 +3,9 @@
 /* upstream's hub-model chip, reasoning chip and their dropdowns: replaced by the picker */
 .composer-model-wrap, #composerModelDropdown, #composerReasoningWrap, #composerReasoningDropdown,
 #composerMobileModelAction, #composerMobileReasoningAction { display: none !important; }
+/* upstream's divider ends up after the reordered chips, splitting the model chip off from the rest of the
+ * row: the composer's controls read as one evenly spaced group without it */
+.composer-left > .composer-divider { display: none !important; }
 
 /* ── chip ─────────────────────────────────────────────────────────────── */
 .hx-mp-chip {
