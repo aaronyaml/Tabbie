@@ -353,7 +353,7 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=35"
+        "model-picker.js?v=36"
       ],
       "stylesheets": [
         "model-picker.css?v=19"

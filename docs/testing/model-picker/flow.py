@@ -118,7 +118,8 @@ def flow(tag):
     st = state()
     check(not st["open"] and st["chip"] == pick, f"{tag}: picking {pick} closes and the chip shows it ({st['chip']})")
     posts = js("window.__posts")
-    check(any(p.get("model", "").startswith("claude-fable-5") and p.get("default") for p in posts), f"{tag}: pick was sent to the helper")
+    check(not any(p.get("default") for p in posts) and "fable" not in (js("localStorage.getItem('hx-new-chat-model')") or ""),
+          f"{tag}: a pick on the new-chat home is for that chat only, not the new-chat default")
     click("#hxModelChip"); click(pane('[data-provider="anthropic"]')); st = state()
     more = [r for r in st["rows"] if r["name"] == "More"][0]
     check(more["cur"] and more["desc"] == "Using " + pick and not any(r["on"] for r in st["rows"]), f"{tag}: More row says Using {pick}")
@@ -147,10 +148,29 @@ def flow(tag):
     errs = js("window.__jsErrs || []")
     check(not errs, f"{tag}: no JS errors {errs}")
 
+def newchat(tag):
+    # a pick inside a chat is saved for that chat only; leaving for a new chat shows the Settings default again
+    js("localStorage.clear()")
+    cdp("Page.reload"); time.sleep(2.5); cdp("Page.bringToFront")
+    js("window.S={session:{session_id:'abcdef123456'}}"); time.sleep(1.5)
+    js("window.__posts=[]")
+    click("#hxModelChip"); click(pane('[data-provider="openai"]')); click(pane('[data-model="gpt-sol-latest"]')); time.sleep(0.5)
+    check(state()["chip"] == "GPT Sol Latest", f"{tag}: picking GPT Sol Latest in a chat shows it")
+    posts = js("window.__posts")
+    check(any(p.get("id") == "abcdef123456" and p.get("model") == "gpt-sol-latest" for p in posts) and not any(p.get("default") for p in posts),
+          f"{tag}: the chat's pick is saved for that chat only {posts}")
+    check("sol" not in (js("localStorage.getItem('hx-new-chat-model')") or ""), f"{tag}: the new-chat default is untouched")
+    js("window.S.session=null")
+    for _ in range(30):
+        if state()["chip"] == "Opus Latest": break
+        time.sleep(0.2)
+    check(state()["chip"] == "Opus Latest", f"{tag}: a new chat starts back on the default model ({state()['chip']})")
+
 new_tab(URL); wait_for_load(); time.sleep(1)
 cdp("Page.addScriptToEvaluateOnNewDocument", source="window.__jsErrs=[];addEventListener('error',e=>__jsErrs.push(String(e.message)))")
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=860, deviceScaleFactor=2, mobile=False)
 flow("desktop")
+newchat("desktop")
 cdp("Emulation.setDeviceMetricsOverride", width=430, height=932, deviceScaleFactor=3, mobile=True)
 cdp("Emulation.setSafeAreaInsetsOverride", insets={"top": 59, "bottom": 34, "left": 0, "right": 0})
 flow("iphone")

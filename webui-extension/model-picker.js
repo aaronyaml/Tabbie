@@ -90,20 +90,14 @@
   const modelOf = (p, m) => ((catalog.providers[p] || {}).models || []).find((x) => x.id === m);
   const nameOf = (c) => (modelOf(c.provider, c.model) || {}).name || c.name || 'Model';
   const pick = (c) => ({ provider: c.provider, model: c.model, effort: c.effort || null });
-  // The model new chats start on, shared with Settings → Preferences (settings-tidy.js): the last pick here,
-  // or the one set there. The helper keeps it (executor_choice, POST /executor {default}); this browser
+  // The model new chats start on, set in Settings → Preferences (settings-tidy.js). A pick in this picker is for
+  // that chat only, so every new chat starts back on this default. The helper keeps it (executor_choice, POST /executor {default}); this browser
   // copy covers an older helper and other tabs. Window event 'hx:new-chat-model' {provider, model, effort, from}.
   const DKEY = 'hx-new-chat-model';
   const readDefault = () => { try { const d = JSON.parse(localStorage.getItem(DKEY) || 'null'); return d && d.provider && d.model ? pick(d) : null; } catch (_) { return null; } };
   const keepDefault = (c) => { try { localStorage.setItem(DKEY, JSON.stringify(pick(c))); } catch (_) {} };
-  function shareDefault(c) {
-    keepDefault(c);
-    // in a chat, the helper saves the chat's pick as the default too; on the new-chat home there's no chat yet
-    if (!sid()) post(API, Object.assign({ default: true }, pick(c), { effort: c.effort || '' })).catch(() => {});
-    window.dispatchEvent(new CustomEvent('hx:new-chat-model', { detail: Object.assign(pick(c), { from: 'picker' }) }));
-  }
   // On the new-chat home: show it. Not held as `pending` (that would also land on any chat opened from the
-  // home): the helper starts new chats on its saved default, which Settings / a pick here keep current.
+  // home): the helper starts new chats on its saved default, which Settings keeps current.
   // Only against the helper's catalog: the built-in FALLBACK still lists older ids (GPT-6.1 Sol), so another
   // tab's old pick briefly showed 6.1 here before the helper's answer said 6.2 (TB-HO-9).
   function useDefault(c) {
@@ -210,7 +204,7 @@
   async function save(next, flushing) {
     const prev = flushing ? next : choice;
     choice = next;
-    if (!flushing) shareDefault(next);  // a pick here is also what new chats start on
+    // a pick here is for this chat only: new chats start on the default from Settings → Preferences
     paintChip();
     const s = sid();
     if (!s) { pending = next; return; }
