@@ -193,6 +193,34 @@
       try { if (typeof syncWorkspaceDisplays === 'function') syncWorkspaceDisplays(); } catch (_) {}
     }
   }
+  // A new chat starts fresh: the default workspace and no project, unless a project is picked in the sidebar
+  // (then upstream's newSession fills in that project's bindings). The display above follows the sidebar on
+  // each paint; this pins the chat that is actually created, so the last chat's project (the WebUI's
+  // "last workspace", which boot can apply after the sidebar's last paint) never carries over.
+  function pinNewChat() {
+    if (typeof window.newSession !== 'function' || window.newSession.__hxFresh) return typeof window.newSession === 'function';
+    const orig = window.newSession;
+    const wrapped = async function (flash, options) {
+      const opts = Object.assign({}, options || {});
+      let sess = null;
+      try { sess = typeof S !== 'undefined' ? S : null; } catch (_) {}
+      const cur = activeProj();
+      const fresh = sess && !sess.session && !sess._profileSwitchWorkspace
+        && !('workspace' in opts) && !('project_id' in opts) && (!cur || !allProjects().some((x) => x.project_id === cur));
+      if (fresh) {
+        if (baseWs === null) {
+          try { const j = await (await fetch('api/settings', { credentials: 'same-origin' })).json(); baseWs = (j && j.default_workspace) || ''; } catch (_) {}
+        }
+        if (baseWs) opts.workspace = baseWs;
+        if (!cur) opts.project_id = null;
+      }
+      return orig.call(this, flash, opts);
+    };
+    wrapped.__hxFresh = true;
+    window.newSession = wrapped;
+    return true;
+  }
+  if (!pinNewChat()) { const t = setInterval(() => { if (pinNewChat()) clearInterval(t); }, 300); setTimeout(() => clearInterval(t), 30000); }
 
   // ── persistent top block + account footer (outside the panels, so they stay on every panel) ──
   const NAME = ((window.HX_LOCAL || {}).name || '').trim();
