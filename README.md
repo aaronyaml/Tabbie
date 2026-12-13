@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/home.png" alt="The new-chat home: greeting, the liquid-glass composer, chats waiting on you and recent ones, and the sidebar" width="900">
+  <img src="docs/images/home.png" alt="The new-chat home: two-line greeting, the composer, recent chats, and the sidebar" width="900">
 </p>
 
 > **Having an AI agent install this?** Tell it: *"Install Tabbie by following the
@@ -935,14 +935,21 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
 
 ### Look and settings
 
-- **Liquid glass**: the composer, menus, sheets, file cards, the file viewer and the cards on every page
+- **ChatGPT-app look** (`gpt-look.*`): neutral greys in both themes, pure black in dark mode, no glow behind
+  the chat. The empty composer is one slim pill (**+** · Ask anything · mic) that grows into the card as you
+  type, showing the model and its effort in plain text ("Opus Latest Medium") and a round blue send. The
+  **+** menu holds Take photo, Choose files and **Workspace** (the workspace chip left the bar). On a phone:
+  round floating menu and new-chat buttons instead of a title bar, a drawer with big rows and floating
+  **New**, search and settings buttons, a full-screen chat search (titles and message text), and Settings
+  opens on an index of grouped rows.
+- **Liquid glass**: menus, sheets, file cards, the file viewer and the cards on every page
   and sub-page (Insights, Settings, Projects and their detail sheets, Motion, Spaces, Profiles …) are
-  frosted glass over a slow-drifting colour glow. The backdrop bends through the edges of a few floating
+  frosted glass over a slow-drifting colour glow (Projects and Motion; the chat itself stays plain). The backdrop bends through the edges of a few floating
   controls in Chrome and Edge; elsewhere it's plain frost. Documents, logs, editors and inputs stay
   solid. On by default; turn it off in **Settings › Appearance › Liquid glass** (stored per browser).
 - **Font size** (Settings › Appearance) scales the whole sidebar and chat.
 - **Dropdowns** across the app (workspace, project, Settings) share the model picker's look. The
-  composer's workspace menu lists **General** and your projects by name.
+  workspace menu (composer **+** › Workspace) lists **General** and your projects by name.
 - **Settings › Accounts** shows what's actually connected: Claude Code and Codex (plan, signed in or
   not), the hub's login, Tabbie's Apps, services set up elsewhere on this Mac (from MCP configs and
   CLIs; only the tool they're set up in can use those) and providers linked in the model picker. Names
