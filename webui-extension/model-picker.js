@@ -318,8 +318,13 @@
     panel.addEventListener('click', onClick);
     panel.addEventListener('keydown', onKey);
     panel.addEventListener('input', onInput);
+    panel.addEventListener('pointerdown', onDown);
+    panel.addEventListener('pointermove', onMove);
+    panel.addEventListener('pointerup', onUp);
+    panel.addEventListener('pointercancel', () => { if (drag) { drag.classList.remove('is-drag'); drag = null; paint(); } });
     let y0 = null;  // phone: drag the sheet down to dismiss
     panel.addEventListener('touchstart', (e) => {
+      if (e.target.closest && e.target.closest('.hx-mp-slider')) { y0 = null; return; }
       const p = activePane();
       const inInput = e.target.closest && e.target.closest('input');
       y0 = (!p || p.scrollTop <= 0) && !inInput ? e.touches[0].clientY : null;
@@ -359,16 +364,34 @@
     const flags = handoffs.known ? flagStates() : [];
     const off = flags.filter((f) => !f.on).length;
     const sum = names + (flags.length ? (off ? ` · ${off} option${off > 1 ? 's' : ''} off` : ' · all options on') : '');
-    return `<header class="hx-mp-head"><span class="hx-mp-title">Model</span><span class="hx-mp-scope">${sid() ? 'This chat' : 'New chat'}</span></header>`
-      + `<div class="hx-mp-list">${rows}`
+    // Grouped cards (as the iOS "Configure" sheet): who runs it, how hard it thinks (a slider), then the rest.
+    // Done closes it on phones; on desktop a pick closes it as before.
+    return `<header class="hx-mp-head hx-mp-head-1"><span class="hx-mp-title">Model</span><span class="hx-mp-scope">${sid() ? 'This chat' : 'New chat'}</span></header>`
+      + `<div class="hx-mp-list hx-mp-card">${rows}</div>`
+      + effortSlider()
+      + `<div class="hx-mp-card hx-mp-card-2">`
       + `<button type="button" class="hx-mp-row hx-mp-add" data-manage><span class="hx-mp-tile">${icon('Add01Icon', 17)}</span>`
       + `<span class="hx-mp-text"><span class="hx-mp-name">More models</span><span class="hx-mp-desc">DeepSeek, Kimi, GLM, OpenRouter, Ollama…</span></span>`
-      + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button></div>`
-      + `<div class="hx-mp-sep" role="separator"></div>`
+      + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>`
       + `<button type="button" class="hx-mp-row hx-mp-agentsnav" data-agentsnav><span class="hx-mp-tile">${icon('SlidersHorizontalIcon', 17)}</span>`
       + `<span class="hx-mp-text"><span class="hx-mp-name">Agents &amp; behaviour</span><span class="hx-mp-desc">${esc(sum)}</span></span>`
-      + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>`
-      + (notice ? noteHtml() : '');
+      + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button></div>`
+      + (notice ? noteHtml() : '')
+      + `<button type="button" class="hx-mp-done" data-done>Done</button>`;
+  }
+  // Effort for the model in use: a track with one stop per level (Auto, Low, Medium, High). Tap a stop or drag.
+  function effortSlider() {
+    const pv = catalog.providers[choice.provider] || {};
+    if (pv.effort === false) return '';
+    const levels = ['', ...(catalog.efforts || [])];
+    const i = Math.max(0, levels.indexOf(choice.effort || ''));
+    const n = levels.length - 1 || 1;
+    const name = EFFORT_LABEL[levels[i]] || levels[i];
+    return `<div class="hx-mp-card hx-mp-eff1"><div class="hx-mp-eff1-top"><span>Effort</span><b>${esc(name)}</b></div>`
+      + `<div class="hx-mp-slider" role="slider" tabindex="0" aria-label="Effort" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}" aria-valuetext="${esc(name)}" style="--i:${i};--n:${n}">`
+      + `<i class="hx-mp-sl-fill"></i>${levels.map((l, k) => `<button type="button" class="hx-mp-sl-stop${k <= i ? ' is-past' : ''}" data-effort1="${l}" style="--k:${k}" tabindex="-1" aria-label="${esc(EFFORT_LABEL[l] || l)}"></button>`).join('')}`
+      + `<i class="hx-mp-sl-thumb"></i></div>`
+      + `<div class="hx-mp-sl-labels">${levels.map((l, k) => `<span class="${k === i ? 'is-on' : ''}" style="--k:${k}">${esc(EFFORT_LABEL[l] || l)}</span>`).join('')}</div></div>`;
   }
 
   // Hand-offs, Takeover, Small commits, Test before done: current state and whether each can be used.
@@ -729,9 +752,52 @@
   function outside(e) { if (!panel.contains(e.target) && !(chip && chip.contains(e.target))) close(); }
   function onResize() { root.classList.toggle('is-sheet', phone()); side = null; fit(); }
 
+  function setEffort1(effort) {
+    if ((choice.effort || null) === (effort || null)) return;
+    save({ provider: choice.provider, model: choice.model, effort: effort || null });
+    paint();
+  }
+  // drag along the effort track (pointer); the stop nearest the finger is picked when it lifts
+  let drag = null;
+  function effAt(sl, x) {
+    const r = sl.getBoundingClientRect();
+    const n = +getComputedStyle(sl).getPropertyValue('--n') || 3;
+    const pad = 14;
+    return Math.max(0, Math.min(n, Math.round(((x - r.left - pad) / Math.max(1, r.width - pad * 2)) * n)));
+  }
+  function onDown(e) {
+    const sl = e.target.closest && e.target.closest('.hx-mp-slider');
+    if (!sl) return;
+    e.preventDefault();
+    drag = sl;
+    try { sl.setPointerCapture(e.pointerId); } catch (_) {}
+    sl.classList.add('is-drag');
+    onMove(e);
+  }
+  function onMove(e) {
+    if (!drag) return;
+    const i = effAt(drag, e.clientX);
+    drag.style.setProperty('--i', i);
+    drag.querySelectorAll('.hx-mp-sl-stop').forEach((b, k) => b.classList.toggle('is-past', k <= i));
+    const box = drag.closest('.hx-mp-eff1');
+    const stops = drag.querySelectorAll('.hx-mp-sl-stop');
+    box.querySelectorAll('.hx-mp-sl-labels span').forEach((s, k) => s.classList.toggle('is-on', k === i));
+    const b = box.querySelector('.hx-mp-eff1-top b');
+    if (b && stops[i]) b.textContent = stops[i].getAttribute('aria-label');
+  }
+  function onUp(e) {
+    if (!drag) return;
+    const sl = drag; drag = null;
+    sl.classList.remove('is-drag');
+    const i = effAt(sl, e.clientX);
+    const stop = sl.querySelectorAll('.hx-mp-sl-stop')[i];
+    if (stop) setEffort1(stop.dataset.effort1);
+  }
   function onClick(e) {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.hasAttribute('data-done')) { close(); return; }
+    if (t.hasAttribute('data-effort1')) return;  // handled by the pointer (drag or tap) above
     if (t.hasAttribute('data-retry')) { notice = ''; offline = false; t.disabled = true; t.textContent = 'Trying…'; load(sid()); return; }
     if (t.dataset.agent) { toggleAgent(t.dataset.agent).then(loadHandoffs); return; }
     if (t.hasAttribute('data-handoffs')) { toggleHandoffs(); return; }
@@ -805,6 +871,14 @@
   }
   function onKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); step > 1 ? back() : close(); return; }
+    if (e.target.classList && e.target.classList.contains('hx-mp-slider') && /^Arrow(Left|Right)$/.test(e.key)) {
+      e.preventDefault();
+      const stops = [...e.target.querySelectorAll('.hx-mp-sl-stop')];
+      const i = Math.max(0, Math.min(stops.length - 1, (+e.target.getAttribute('aria-valuenow') || 0) + (e.key === 'ArrowRight' ? 1 : -1)));
+      setEffort1(stops[i].dataset.effort1);
+      setTimeout(() => { const s = track.querySelector('.hx-mp-slider'); if (s) s.focus({ preventScroll: true }); }, 0);
+      return;
+    }
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.key) {
       e.preventDefault();
       const b = track.querySelector(`[data-savekey="${CSS.escape(e.target.dataset.key)}"]`);
