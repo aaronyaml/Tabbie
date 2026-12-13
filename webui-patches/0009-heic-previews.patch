@@ -1,0 +1,195 @@
+diff --git a/api/config.py b/api/config.py
+--- a/api/config.py
++++ b/api/config.py
+@@ -1208,6 +1208,8 @@
+     ".webp": "image/webp",
+     ".ico": "image/x-icon",
+     ".bmp": "image/bmp",
++    ".heic": "image/heic",  # Tabbie patch 0009
++    ".heif": "image/heif",
+     ".pdf": "application/pdf",
+     ".zip": "application/zip",
+     ".json": "application/json",
+diff --git a/api/routes.py b/api/routes.py
+--- a/api/routes.py
++++ b/api/routes.py
+@@ -18105,6 +18105,18 @@
+ 
+     if parsed.path == "/api/upload":
+         return handle_upload(handler)
++    if parsed.path == "/api/heic-preview":
++        # Tabbie patch (webui-patches/0009): JPEG preview of a HEIC photo picked in the composer, not uploaded yet
++        from api.heic_preview import preview_for_bytes
++
++        try:
++            data = _read_body_bytes(handler)
++        except ValueError as e:
++            return bad(handler, str(e), 413)
++        jpg = preview_for_bytes(data)
++        if jpg is None:
++            return j(handler, {"error": "preview unavailable"}, status=415)
++        return _serve_file_bytes(handler, jpg, "image/jpeg", "inline", "private, max-age=86400", anchor_root=jpg.parent)
+     if parsed.path == "/api/upload/extract":
+         return handle_upload_extract(handler)
+     if parsed.path == "/api/workspace/upload":
+@@ -24825,6 +24837,7 @@
+     _INLINE_IMAGE_TYPES = {
+         "image/png", "image/jpeg", "image/gif", "image/webp",
+         "image/x-icon", "image/bmp",
++        "image/heic", "image/heif",  # Tabbie patch 0009
+     }
+     within_allowed = any(
+         _path_is_within_root(target, root)
+@@ -24931,6 +24944,18 @@
+             # live file is absent).
+             if snapshot_file is not None and not snapshot_servable_for_path(snap_digest, target):
+                 snapshot_file = None
++    # Tabbie patch (webui-patches/0009): ?preview=jpeg on a HEIC/HEIF photo serves a cached JPEG of it, for
++    # browsers that can't decode HEIC (everything but Safari). Access was already decided above.
++    if qs.get("preview", [""])[0] == "jpeg" and ext in (".heic", ".heif"):
++        from api.heic_preview import preview_for_path
++
++        src = snapshot_file if snapshot_file is not None else target
++        if src is None or not Path(src).is_file():
++            return j(handler, {"error": "not found"}, status=404)
++        jpg = preview_for_path(Path(src))
++        if jpg is None:
++            return j(handler, {"error": "preview unavailable"}, status=415)
++        return _serve_file_bytes(handler, jpg, "image/jpeg", "inline", "private, max-age=86400", anchor_root=jpg.parent)
+     if snapshot_file is not None:
+         # Content-addressed and immutable: the digest IS the SHA-256 of the
+         # exact bytes, so the browser may cache forever and never revalidate.
+@@ -25172,6 +25197,14 @@
+     anchor_root, target = resolved
+     ext = target.suffix.lower()
+     mime = MIME_MAP.get(ext, "application/octet-stream")
++    # Tabbie patch (webui-patches/0009): a JPEG preview of a HEIC/HEIF photo (see api/heic_preview.py)
++    if qs.get("preview", [""])[0] == "jpeg" and ext in (".heic", ".heif"):
++        from api.heic_preview import preview_for_path
++
++        jpg = preview_for_path(target)
++        if jpg is None:
++            return j(handler, {"error": "preview unavailable"}, status=415)
++        return _serve_file_bytes(handler, jpg, "image/jpeg", "inline", "private, max-age=86400", anchor_root=jpg.parent)
+     # Security: force download for dangerous MIME types to prevent XSS.
+     # Exception: ?inline=1 permits text/html to be served inline for the
+     # sandboxed workspace HTML preview iframe (sandbox="allow-scripts" with no
+diff --git a/api/heic_preview.py b/api/heic_preview.py
+new file mode 100644
+--- /dev/null
++++ b/api/heic_preview.py
+@@ -0,0 +1,114 @@
++"""Tabbie patch (webui-patches/0009): JPEG previews of HEIC/HEIF photos.
++
++Safari shows HEIC natively; Chrome and most other browsers can't decode it. Image tiles, sent messages and the
++lightbox ask for ``?preview=jpeg`` on /api/media and /api/file/raw (or POST the not-yet-uploaded bytes to
++/api/heic-preview) and get a JPEG converted once and cached under the state dir, keyed by the file's path, size
++and mtime (or by the bytes' hash). Conversion: macOS ``sips``, else ``heif-convert`` (libheif), else
++Pillow + pillow_heif when installed. The original file is never changed.
++"""
++from __future__ import annotations
++
++import hashlib
++import os
++import shutil
++import subprocess
++import tempfile
++import threading
++from pathlib import Path
++
++HEIC_EXTS = {".heic", ".heif"}
++MAX_EDGE = 2048
++KEEP = 300  # cached previews kept (oldest dropped)
++_lock = threading.Lock()
++
++
++def is_heic(path) -> bool:
++    return Path(str(path)).suffix.lower() in HEIC_EXTS
++
++
++def cache_dir() -> Path:
++    from api.config import STATE_DIR
++
++    d = Path(STATE_DIR) / "heic-previews"
++    d.mkdir(parents=True, exist_ok=True)
++    return d
++
++
++def _convert(src: Path, dst: Path) -> bool:
++    tmp = dst.with_suffix(".part.jpg")
++    try:
++        if shutil.which("sips"):
++            r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", str(MAX_EDGE),
++                                str(src), "--out", str(tmp)], capture_output=True, timeout=60)
++            if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
++                os.replace(tmp, dst)
++                return True
++        if shutil.which("heif-convert"):
++            r = subprocess.run(["heif-convert", "-q", "82", str(src), str(tmp)], capture_output=True, timeout=60)
++            if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
++                os.replace(tmp, dst)
++                return True
++        try:
++            import pillow_heif  # type: ignore
++            from PIL import Image  # type: ignore
++
++            pillow_heif.register_heif_opener()
++            with Image.open(src) as im:
++                im = im.convert("RGB")
++                im.thumbnail((MAX_EDGE, MAX_EDGE))
++                im.save(tmp, "JPEG", quality=82)
++            os.replace(tmp, dst)
++            return True
++        except Exception:
++            return False
++    except Exception:
++        return False
++    finally:
++        try:
++            tmp.unlink()
++        except OSError:
++            pass
++
++
++def _prune(d: Path) -> None:
++    try:
++        files = sorted(d.glob("*.jpg"), key=lambda p: p.stat().st_mtime)
++        for p in files[:-KEEP]:
++            p.unlink()
++    except OSError:
++        pass
++
++
++def preview_for_path(target: Path) -> Path | None:
++    """A cached JPEG of ``target`` (an allowed, existing HEIC file), or None if it can't be converted."""
++    try:
++        st = Path(target).stat()
++    except OSError:
++        return None
++    key = hashlib.sha256(f"{Path(target).resolve()}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:40]
++    d = cache_dir()
++    out = d / f"{key}.jpg"
++    with _lock:
++        if out.exists():
++            return out
++        ok = _convert(Path(target), out)
++        _prune(d)
++    return out if ok else None
++
++
++def preview_for_bytes(data: bytes, suffix: str = ".heic") -> Path | None:
++    """A cached JPEG of HEIC bytes posted from the browser (a photo picked but not uploaded yet)."""
++    if not data:
++        return None
++    key = hashlib.sha256(data).hexdigest()[:40]
++    d = cache_dir()
++    out = d / f"{key}.jpg"
++    with _lock:
++        if out.exists():
++            return out
++        with tempfile.TemporaryDirectory(prefix="heic-in-") as td:
++            src = Path(td) / ("in" + (suffix if suffix in HEIC_EXTS else ".heic"))
++            src.write_bytes(data)
++            ok = _convert(src, out)
++        _prune(d)
++    return out if ok else None
