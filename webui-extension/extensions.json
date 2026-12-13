@@ -567,10 +567,20 @@
       "id": "gpt-look",
       "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
       "scripts": [
-        "gpt-look.js?v=3"
+        "gpt-look.js?v=4"
       ],
       "stylesheets": [
-        "gpt-look.css?v=4"
+        "gpt-look.css?v=5"
+      ]
+    },
+    {
+      "id": "hold-menu",
+      "name": "Phone drawer: hold a chat for a blurred peek with its actions (no row ⋯)",
+      "scripts": [
+        "hold-menu.js?v=1"
+      ],
+      "stylesheets": [
+        "hold-menu.css?v=1"
       ]
     }
   ]

@@ -1,0 +1,76 @@
+/* Tabbie: hold a chat in the phone drawer (hold-menu.js). Phones only. */
+@media (max-width: 640px) {
+  /* no ⋯ on the chat rows: hold the row instead */
+  html #sessionList .session-item > .session-actions, html #sessionList .session-item .session-actions-trigger { display: none !important; }
+  html #sessionList .session-item, html #sessionList .session-item.menu-open, html #sessionList .session-item:hover,
+  html #sessionList .session-item.streaming, html #sessionList .session-item.unread, html #sessionList .session-item.needs-attention { padding-right: 14px !important; }
+  html #sessionList .session-item .session-title-row { padding-right: 0 !important; }
+  html #sessionList .session-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+    transition: transform .22s cubic-bezier(.32,.72,0,1), background-color .2s ease !important; }
+  /* the press: the row sinks a little while the finger is held, so you can tell it's coming */
+  html #sessionList .session-item.long-pressing:not(.gx-held) { transform: scale(.97); background: var(--hover-bg) !important; border-radius: 14px; }
+
+  /* not a scroll box: upstream closes the menu on any scroll outside it, and a focused input scrolls its box */
+  .gx-haptic { position: fixed; left: -200px; top: 0; width: 60px; height: 40px; opacity: 0; pointer-events: none; overflow: visible; }
+  .gx-haptic input { margin: 0; }
+
+  /* everything behind blurs and dims */
+  .gx-hold-bg { position: fixed; inset: 0; z-index: 10050; background: rgba(4, 5, 10, .42);
+    -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
+    opacity: 0; transition: opacity .22s ease; -webkit-tap-highlight-color: transparent; }
+  :root:not(.dark) .gx-hold-bg { background: rgba(240, 241, 247, .45); }
+  .gx-hold-bg.is-in { opacity: 1; }
+
+  /* the preview: the chat's last messages, tap to open it */
+  .gx-hold-card { position: fixed; left: 16px; right: 16px; z-index: 10051; display: block; overflow: hidden; padding: 20px 20px 0;
+    border: 1px solid rgba(255, 255, 255, .06); border-radius: 30px; background: #08090E; color: var(--hx-text); text-align: left;
+    font: 400 16px/1.45 var(--font-ui, -apple-system, system-ui); cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+            mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+    opacity: 0; transform: scale(.94); transform-origin: 50% 100%;
+    transition: opacity .2s ease, transform .32s cubic-bezier(.32,.72,0,1), max-height .28s cubic-bezier(.32,.72,0,1); }
+  :root:not(.dark) .gx-hold-card { background: #fff; border-color: rgba(0, 0, 0, .06); box-shadow: 0 24px 60px -20px rgba(20, 24, 60, .28); }
+  .gx-hold-card.is-in { opacity: 1; transform: none; }
+  .gx-hold-card.is-gone { opacity: 0 !important; pointer-events: none; }
+  .gx-hold-title { display: block; margin: 0 0 16px; font-weight: 600; font-size: 17px; letter-spacing: -0.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gx-hold-msgs { display: flex; flex-direction: column; gap: 14px; padding-bottom: 28px; }
+  .gx-hold-m { margin: 0; overflow-wrap: anywhere; }
+  .gx-hold-m.is-user { align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: 22px;
+    background: linear-gradient(135deg, rgba(48, 84, 253, .28), rgba(224, 107, 255, .22)); }
+  :root:not(.dark) .gx-hold-m.is-user { background: linear-gradient(135deg, rgba(48, 84, 253, .12), rgba(224, 107, 255, .12)); }
+  .gx-hold-wait { margin: 0; color: var(--hx-text-2); }
+
+  /* the menu: a glass card under the preview, the chat's day on top, big rows */
+  html .session-action-menu.gx-hold { left: 16px !important; right: auto !important; bottom: auto !important; z-index: 10052 !important;
+    width: min(320px, calc(100vw - 96px)) !important; min-width: 0 !important; max-width: none !important; padding: 8px 0 !important;
+    border-radius: 28px !important; border: 1px solid rgba(255, 255, 255, .08) !important; overflow-y: auto !important;
+    background: rgba(38, 40, 50, .78) !important; -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+    box-shadow: 0 24px 60px -16px rgba(0, 0, 0, .6) !important; animation: none !important;
+    opacity: 0; transform: scale(.9); transform-origin: 12% 0; transition: opacity .2s ease, transform .32s cubic-bezier(.32,.72,0,1); }
+  :root:not(.dark) .session-action-menu.gx-hold { background: rgba(255, 255, 255, .86) !important; border-color: rgba(0, 0, 0, .06) !important;
+    box-shadow: 0 24px 60px -18px rgba(20, 24, 60, .3) !important; }
+  html .session-action-menu.gx-hold.gx-hold-in { opacity: 1; transform: none; }
+  .gx-hold-day { padding: 10px 24px 6px; color: var(--hx-text-2); font: 500 15px/1.2 var(--font-ui, -apple-system, system-ui); }
+  html .session-action-menu.gx-hold .session-action-opt { display: flex !important; align-items: center; width: 100%; min-height: 54px !important;
+    padding: 0 22px !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important;
+    color: var(--hx-text) !important; -webkit-tap-highlight-color: transparent; }
+  html .session-action-menu.gx-hold .session-action-opt:active { background: var(--hover-bg) !important; }
+  html .session-action-menu.gx-hold .ws-opt-action { display: flex; align-items: center; gap: 18px; flex: 1; min-width: 0; }
+  html .session-action-menu.gx-hold .ws-opt-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; color: inherit !important; opacity: 1 !important; }
+  html .session-action-menu.gx-hold .ws-opt-icon svg { width: 22px !important; height: 22px !important; }
+  html .session-action-menu.gx-hold .ws-opt-name { font: 400 18px/1.2 var(--font-ui, -apple-system, system-ui) !important; color: inherit !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html .session-action-menu.gx-hold .gx-hold-chev { display: inline-flex; margin-left: auto; color: var(--hx-text-2); }
+  html .session-action-menu.gx-hold .gx-hold-danger { color: #FF5C6C !important; }
+  :root:not(.dark) .session-action-menu.gx-hold .gx-hold-danger { color: #E5243B !important; }
+  html .session-action-menu.gx-hold .gx-hold-extra { display: none !important; }
+  html .session-action-menu.gx-hold.gx-hold-expanded .gx-hold-extra { display: flex !important; }
+  html .session-action-menu.gx-hold.gx-hold-expanded .gx-hold-more { color: var(--hx-text-2) !important; }
+  /* the held row keeps its place under the blur; the open drawer stays put behind it */
+  html.gx-holding #sessionList .session-item.gx-held { transform: none; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .gx-hold-card, html .session-action-menu.gx-hold { transition: opacity .15s ease !important; transform: none !important; }
+}
