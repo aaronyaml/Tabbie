@@ -1,5 +1,5 @@
 /* Tabbie — page routes: every page has its own address, so a refresh lands back on it.
- *   /kanban, /tasks, /skills, /memory, /workspaces, /profiles, /todos, /insights, /logs, /settings
+ *   /tasks, /skills, /memory, /workspaces, /profiles, /todos, /insights, /logs, /settings
  *   /settings#<sub-page>   Appearance, Preferences… (Conversation is plain /settings)
  *   /projects   the Projects overlay        /motion   the studio (motion-boot.js + motion-studio.js)
  *   /connections   the Connections overlay (mcp-apps.js)
@@ -14,7 +14,7 @@
   if (window.__hxRoutes) return;
   window.__hxRoutes = true;
 
-  const PANEL = /^\/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)\/?$/;
+  const PANEL = /^\/(tasks|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)\/?$/;
   const BOOT_GRACE = 10000;  // the launch page may take a moment to show (saved chat restores first)
   const started = Date.now();
   const raw = (url) => (window.__hxMoHist ? window.__hxMoHist.replace(history.state, url) : history.replaceState(history.state, '', url));

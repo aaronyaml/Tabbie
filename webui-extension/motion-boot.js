@@ -39,7 +39,7 @@
   };
   window.__hxMoRoute = null;
   window.__hxMoQuietUntil = 0;
-  var PANEL = /^\/(tasks|kanban|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)\/?$/;
+  var PANEL = /^\/(tasks|skills|memory|workspaces|profiles|todos|insights|logs|settings|projects|connections)\/?$/;
   window.__hxPanelRoute = null;
   window.__hxBootPanel = null;
   var pr = L.pathname.match(PANEL);
@@ -128,7 +128,7 @@
   try { var fz = localStorage.getItem('hermes-font-size'); if (/^(small|large|xlarge)$/.test(fz || '')) D.documentElement.setAttribute('data-hx-scale', fz); } catch (_) {}
 
   // liquid glass (glass.css/js): on unless turned off, set before first paint so nothing flips after load
-  try { if (localStorage.getItem('hx-glass') !== 'off') D.documentElement.classList.add('hx-glass'); } catch (_) {}
+  D.documentElement.classList.add('hx-glass');  // glass is standard (no setting any more)
   // Windows draws classic, always-on scrollbars: sidebar.css slims them (html.hx-win) so they sit quietly on glass
   try { if (/Win/.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent)) D.documentElement.classList.add('hx-win'); } catch (_) {}
 

@@ -14,7 +14,7 @@
  *    pill): a displacement map baked per element size, used as backdrop-filter: url(#…). Chromium only
  *    (Safari parses it and paints nothing, so it's gated on engine); elsewhere glass.css's frosted
  *    fallback stays. Off on phones and with reduced motion/transparency.
- *  - Settings › Appearance › "Liquid glass" switch (on by default; localStorage "hx-glass" = "off").
+ *  - glass is standard now: always on (the old Settings switch and its "off" setting are gone).
  */
 (() => {
   'use strict';
@@ -23,8 +23,8 @@
 
   const KEY = 'hx-glass';
   const root = document.documentElement;
-  const isOn = () => { try { return localStorage.getItem(KEY) !== 'off'; } catch (_) { return true; } };
-  root.classList.toggle('hx-glass', isOn());
+  try { localStorage.removeItem(KEY); } catch (_) {}
+  root.classList.add('hx-glass');
 
   // ── refraction ──────────────────────────────────────────────────────────────────────────────────
   const PRESET = { edgeIntensity: 0.015, rimIntensity: 0.028, baseIntensity: 0.05, edgeDistance: 0.5, rimDistance: 1.7,
@@ -297,7 +297,8 @@
     if (field) field.after(row); else pane.appendChild(row);
   }
 
-  function sync() { scan(); settingsRow(); }
+  void settingsRow;
+  function sync() { scan(); const old = document.querySelector('.hx-glass-set'); if (old) old.remove(); }
   sync();
   if (window.hxDom) window.hxDom.on(sync); else setInterval(sync, 1500);
   matchMedia('(max-width: 640px)').addEventListener('change', scan);
