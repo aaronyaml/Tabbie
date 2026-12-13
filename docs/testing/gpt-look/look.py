@@ -2,14 +2,16 @@
 
 Starts a throwaway WebUI (its own temp HOME and state, a few demo chats, a free 127.0.0.1 port, no password,
 Tabbie's extensions from this checkout), drives it in the headless test Chrome, then stops it. Nothing touches
-the live app, its chats or its settings. The helper (sidecar) isn't reachable there, so its 403s are ignored.
+the live app, its chats or its settings. The helper (sidecar) isn't reachable there, so its 403s are ignored, and it has no kanban board (the workboard polls it once the page has focus).
 Checks, as a user would see them:
   phone   floating round menu / new-chat buttons, no title in a chat; two-line greeting; empty composer is
           one slim pill (+ · "Ask anything" · mic) that grows into the card with text, with the model name
-          and a round blue send; + menu holds Take photo / Choose files / Workspace (opens the picker);
+          and a round send in Tabbie's wing gradient; + menu holds Take photo / Choose files / Workspace (opens the picker);
           drawer has big rows and floating New + search / settings; search sheet lists recents, finds by
           title and opens a chat; Settings is an index of grouped rows, a row opens its section, back returns;
-          pure black in dark mode, white in light; the pill state is right after a reload
+          Tabbie's ink in dark mode, white in light; the mascot over the greeting, the name in the gradient,
+          the brand glow behind the chat, the wing ring on the focused composer, the drawer's mascot brand row;
+          the pill state is right after a reload
   desktop + is a plain plus with a menu (Add files, Workspace), the workspace picker opens beside it, no
           workspace chip in the bar, the composer stays a card
 Run:  docs/testing/headless-chrome && python3 docs/testing/gpt-look/look.py [shots_dir]
@@ -69,6 +71,7 @@ def wait(expr, t=6):
 def later(): js("const b=document.querySelector('[data-later]'); b&&b.click(); return 1")
 def vis(sel): return js("const e=document.querySelector(%r); return !!e && e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden'" % sel)
 def rect(sel): return js("const r=document.querySelector(%r).getBoundingClientRect(); return {l:r.left,t:r.top,w:r.width,h:r.height,b:r.bottom,r:r.right}" % sel)
+def img(sel, pseudo=None): return js("return getComputedStyle(document.querySelector(%r)%s).backgroundImage" % (sel, ", '%s'" % pseudo if pseudo else ""))
 def bg(sel, pseudo=None): return js("return getComputedStyle(document.querySelector(%r)%s).backgroundColor" % (sel, ", '%s'" % pseudo if pseudo else ""))
 CLEAR = ("transparent", "rgba(0, 0, 0, 0)")
 def typed(text):
@@ -83,7 +86,7 @@ def phone(theme):
     js(UNWRAP); spy(); later(); time.sleep(0.4)
     # start from a new chat (the app reopens the last one)
     js("document.querySelector('#btnTitlebarNewChat').click(); return 1"); wait("document.querySelector('#emptyState') && getComputedStyle(document.querySelector('#emptyState')).display!=='none'", 5); time.sleep(0.8)
-    want_bg = "rgb(0, 0, 0)" if theme == "dark" else "rgb(255, 255, 255)"
+    want_bg = "rgb(8, 9, 14)" if theme == "dark" else "rgb(255, 255, 255)"
     check(js("return getComputedStyle(document.body).backgroundColor") == want_bg, f"{tag}: page is {want_bg}", js("return getComputedStyle(document.body).backgroundColor"))
     # title bar
     hb, nc = rect("#btnHamburger"), rect("#btnTitlebarNewChat")
@@ -92,7 +95,12 @@ def phone(theme):
     check(bg(".app-titlebar") in CLEAR and not vis("#appTitlebarTitle"), f"{tag}: no title bar behind them, no title in the chat", bg(".app-titlebar"))
     # greeting
     check(js("return (document.querySelector('#emptyState .gx-sub')||{}).textContent") == "What are you up to?" and vis("#emptyState .gx-sub"), f"{tag}: greeting has its second line")
-    check(not vis("#emptyState .empty-logo") and not vis("#hxHome"), f"{tag}: greeting stands alone (no mascot, no list)")
+    lg = rect("#emptyState .empty-logo"); h2 = rect("#emptyState h2")
+    check(vis("#emptyState .empty-logo") and lg["w"] >= 70 and lg["b"] <= h2["t"] + 1 and not vis("#hxHome"), f"{tag}: the mascot sits over the greeting (no list)", [lg, h2])
+    check("gradient" in img("#emptyState .hx-name") and js("return getComputedStyle(document.querySelector('#emptyState .hx-name')).webkitTextFillColor") in CLEAR,
+          f"{tag}: the name is painted in the wing gradient", img("#emptyState .hx-name"))
+    glow = js("const s=getComputedStyle(document.querySelector('#mainChat'),'::before'); return {d:s.display, i:s.backgroundImage}")
+    check(glow["d"] != "none" and "radial-gradient" in glow["i"] and ("124, 92, 255" in glow["i"] or "48, 84, 253" in glow["i"]), f"{tag}: the brand glow is behind the chat", glow)
     # empty composer: one pill
     check(js("return document.documentElement.classList.contains('gx-empty')"), f"{tag}: empty draft marks the composer empty")
     box, msg, plus, mic = rect("#composerBox"), rect("#msg"), rect("#btnAttach"), rect("#btnMic")
@@ -101,6 +109,10 @@ def phone(theme):
           f"{tag}: empty composer is one slim pill: + · text · mic", [box, plus, msg, mic])
     check(js("return document.querySelector('#msg').placeholder") == "Ask anything", f"{tag}: placeholder reads Ask anything")
     check(not vis("#hxModelChip") and not vis("#composerMobileConfigBtn"), f"{tag}: pill shows no model or workspace chip")
+    cdp("Emulation.setFocusEmulationEnabled", enabled=True)  # headless: let :focus-within match like a focused window
+    js("document.querySelector('#msg').blur(); document.querySelector('#msg').focus(); return 1"); time.sleep(0.9)
+    ring = js("const s=getComputedStyle(document.querySelector('#composerBox'),'::after'); return {o:s.opacity, i:s.backgroundImage, f:document.activeElement.id}")
+    check(ring["f"] != "msg" or (ring["o"] == "1" and "255, 186, 130" in ring["i"] and "48, 84, 253" in ring["i"]), f"{tag}: focused composer wears the wing ring", ring)
     pshot(f"gx-{tag}-1-empty")
     # with text: the card
     typed("hello there")
@@ -110,8 +122,8 @@ def phone(theme):
     check(not vis("#hxModelChip .hx-mp-chip-ic") and not vis("#hxModelChip .hx-mp-chip-chev") and bg("#hxModelChip") in CLEAR, f"{tag}: model is plain text, no icon or chevron")
     wait("document.querySelector('#btnSend').getBoundingClientRect().width>39", 3)
     send = rect("#btnSend")
-    check(abs(send["w"] - 40) < 1 and bg("#btnSend") == "rgb(51, 156, 255)" and js("return getComputedStyle(document.querySelector('#btnSend'),'::before').display") == "block",
-          f"{tag}: send is a round blue button with an arrow", [send, bg("#btnSend")])
+    check(abs(send["w"] - 40) < 1 and "linear-gradient" in img("#btnSend") and "48, 84, 253" in img("#btnSend") and js("return getComputedStyle(document.querySelector('#btnSend'),'::before').display") == "block",
+          f"{tag}: send is a round wing-gradient button with an arrow", [send, img("#btnSend")])
     check(not vis("#composerMobileConfigBtn"), f"{tag}: no workspace chip in the card either")
     pshot(f"gx-{tag}-2-typing")
     # reload keeps the pill state honest (whatever draft comes back)
@@ -134,8 +146,10 @@ def phone(theme):
     # drawer
     js("document.querySelector('#btnHamburger').click(); return 1"); time.sleep(1)
     check(vis(".gx-drawer-foot .gx-new") and vis(".gx-drawer-foot [data-gx=search]") and vis(".gx-drawer-foot [data-gx=settings]"), f"{tag}: drawer has floating New, search and settings")
-    check(bg(".gx-drawer-foot .gx-new") == "rgb(51, 156, 255)", f"{tag}: New is the blue pill")
-    check(not vis(".sidebar .hx-side-brand") and js("return getComputedStyle(document.querySelector('.hx-side-top .hx-side-row:not([data-act=new])')).fontSize") == "21px", f"{tag}: drawer rows are big, no brand row")
+    check("48, 84, 253" in img(".gx-drawer-foot .gx-new"), f"{tag}: New is the wing-gradient pill", img(".gx-drawer-foot .gx-new"))
+    check(vis(".sidebar .hx-side-brand") and "mascot" in img(".sidebar .hx-side-brand", "::before") and not vis(".sidebar .hx-side-brand .hx-side-ic"),
+          f"{tag}: drawer opens with the mascot and Tabbie", img(".sidebar .hx-side-brand", "::before"))
+    check(js("return getComputedStyle(document.querySelector('.hx-side-top .hx-side-row:not([data-act=new])')).fontSize") == "21px", f"{tag}: drawer rows are big")
     pshot(f"gx-{tag}-4-drawer")
     # search sheet
     js("document.querySelector('.gx-drawer-foot [data-gx=search]').click(); return 1")
@@ -166,7 +180,12 @@ def phone(theme):
     js("document.querySelector('.gx-set-back').click(); return 1"); time.sleep(0.5)
     check(vis(".gx-set-idx") and not vis("#mainSettings .settings-main"), f"{tag}: back returns to the settings index")
     js("switchPanel('chat'); return 1"); time.sleep(0.5)
-    e = [x for x in errs() if "sidecar" not in x and ":879" not in x and "api/media" not in x]
+    e = [x for x in errs() if "sidecar" not in x and ":879" not in x and "api/media" not in x and "api/kanban" not in x]
+    js("const b=document.querySelector('.hx-side-top [data-act=new]')||document.querySelector('#btnNewChat'); b&&b.click(); return 1")
+    wait("document.querySelector('#emptyState') && getComputedStyle(document.querySelector('#emptyState')).display!=='none'", 5); time.sleep(0.8)
+    check(vis("#emptyState .empty-logo") and "gradient" in img("#emptyState .hx-name"), f"{tag}: mascot and gradient name on the new chat screen",
+          [vis("#emptyState .empty-logo"), img("#emptyState .hx-name")])
+    pshot("gx-desktop-home")
     check(not e, f"{tag}: no errors", e)
     cdp("Page.close")
 
@@ -192,7 +211,7 @@ def desktop():
     check(abs(d["l"] - p["l"]) < 80 and d["b"] <= p["t"] + 4, f"{tag}: the picker sits by the +", [d, p])
     shot(f"gx-{tag}-workspace")
     js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1"); time.sleep(0.3)
-    e = [x for x in errs() if "sidecar" not in x and ":879" not in x and "api/media" not in x]
+    e = [x for x in errs() if "sidecar" not in x and ":879" not in x and "api/media" not in x and "api/kanban" not in x]
     check(not e, f"{tag}: no errors", e)
     cdp("Emulation.clearDeviceMetricsOverride")
     cdp("Page.close")

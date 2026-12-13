@@ -1,12 +1,18 @@
 /* Tabbie: the ChatGPT-app look (gpt-look.js). Loaded last, so it wins ties; ids and !important where
  * upstream, apple-skin, glass, pwa-polish or sidebar set the same thing.
- * Both themes: neutral greys, no navy tint, no glow or gradient ring. Dark is pure black.
+ * Both themes: calm neutral surfaces carrying Tabbie's own identity: the wing gradient (blue, violet, peach) on
+ * send, New and the focused composer ring, the soft brand glow behind the chat, the mascot over the greeting.
+ * Dark is Tabbie's ink (a blue-black), not pure black.
  * Phones (<=640px): floating round title-bar buttons, slim empty composer, big drawer, search sheet,
  * settings index. Desktop keeps its layout, with the same colours, composer labels and + menu. */
 
 /* ═══════════════════════════ palette ═══════════════════════════ */
 :root:root:root {
-  --gx-blue: #339CFF;
+  --gx-blue: #3054FD;
+  /* the wing, turned for small round things: blue into violet into pink */
+  --gx-grad: linear-gradient(135deg, #3054FD 0%, #7B5CFF 52%, #D66BFF 100%);
+  --gx-grad-glow: 0 4px 14px rgba(84, 80, 255, .32);
+  --gx-comp: #FFFFFF;
   --gx-circ: #F4F4F4;
   --gx-circ-line: rgba(0,0,0,.05);
   --gx-circ-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06);
@@ -19,40 +25,50 @@
   --hx-text: #0D0D0D;
   --hx-text-2: #6E6E73;
   --hx-user: #F1F1F1;
-  --hx-wing: transparent;
 }
 :root:root:root.dark {
-  --gx-circ: #1B1B1B;
+  --gx-circ: #17181F;
   --gx-circ-line: rgba(255,255,255,.08);
   --gx-circ-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.5);
-  --hx-bg: #000000;
-  --hx-bg-2: #0B0B0B;
-  --hx-fill: #212121;
-  --hx-fill-2: #2F2F2F;
-  --hx-raised: #1B1B1B;
-  --hx-hair: #262626;
-  --hx-line: #5C5C5C;
-  --hx-text: #F5F5F5;
-  --hx-text-2: #9B9B9B;
-  --hx-glass: rgba(0,0,0,.72);
-  --hx-user: #2F2F2F;
-  --code-bg: #0F0F0F;
+  --gx-comp: #1A1B23;
+  --gx-grad-glow: 0 4px 16px rgba(110, 90, 255, .38);
+  --hx-bg: #08090E;
+  --hx-bg-2: #0E0F15;
+  --hx-fill: #1A1B23;
+  --hx-fill-2: #262833;
+  --hx-raised: #17181F;
+  --hx-hair: #23252E;
+  --hx-line: #5C5F6B;
+  --hx-text: #F5F5F7;
+  --hx-text-2: #9A9CA8;
+  --hx-glass: rgba(8,9,14,.72);
+  --hx-user: #262833;
+  --code-bg: #0E0F15;
+}
+/* the glow behind the chat in Tabbie's own colours: blue, violet, a touch of peach */
+html.hx-glass:root:root {
+  --glass-mesh-violet: rgba(124, 92, 255, 0.10);
+  --glass-mesh-pink: rgba(255, 138, 91, 0.07);
+  --glass-mesh-cyan: rgba(48, 84, 253, 0.08);
+}
+html.hx-glass.dark:root:root {
+  --glass-mesh-violet: rgba(124, 92, 255, 0.16);
+  --glass-mesh-pink: rgba(224, 107, 255, 0.09);
+  --glass-mesh-cyan: rgba(48, 84, 253, 0.13);
 }
 /* user bubble text stays readable on the neutral grey */
 :root:root:root .user-msg .msg-body, :root:root:root .msg-row.user .msg-body { color: var(--hx-text); }
 
-/* no glow behind the chat and no gradient ring round the composer */
-html.hx-glass #mainChat::before, html.hx-glass #mainChat::after,
-html.hx-glass main.main[class*="showing-"]::before, html.hx-glass.hx-side-page main.main::before { display: none !important; }
-.composer-box > .hx-neon, .composer-box::after { display: none !important; }
+/* the composer's focus ring is the wing gradient (apple-skin's ::after tube + .hx-neon bloom), filled with
+   the composer's own colour so the box reads as one piece */
+html #composerBox.composer-box::after { background: linear-gradient(var(--gx-comp), var(--gx-comp)) padding-box, var(--hx-wing) border-box !important; }
 
 /* ═══════════════════════════ composer ═══════════════════════════ */
 html #composerBox.composer-box {
-  border-radius: 28px !important; background: var(--hx-fill) !important; border: 1px solid var(--gx-circ-line) !important;
+  border-radius: 28px !important; background: var(--gx-comp) !important; border: 1px solid var(--gx-circ-line) !important;
   box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
-html #composerBox.composer-box:focus-within { border-color: var(--gx-circ-line) !important; outline: none !important; }
-:root:not(.dark) #composerBox.composer-box:focus-within { border-color: #E3E3E3 !important; }
+html #composerBox.composer-box:focus-within { border-color: transparent !important; outline: none !important; }
 :root:not(.dark) #composerBox.composer-box { background: #FFFFFF !important; border-color: #E3E3E3 !important;
   box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.06) !important; }
 
@@ -80,10 +96,10 @@ html .composer-footer #btnAttach:active, html .composer-footer .composer-right b
   html .composer-footer button#btnAttach.icon-btn::after { content: none !important; }
 }
 
-/* send: a round blue button with an up arrow */
+/* send: a round button in the wing gradient with an up arrow */
 html .composer-footer .composer-right button#btnSend.send-btn {
   width: 40px !important; height: 40px !important; min-width: 40px; max-width: 40px; border-radius: 50% !important;
-  background: var(--gx-blue) !important; color: #fff !important; border: 0 !important; box-shadow: none !important; position: relative;
+  background: var(--gx-grad) !important; color: #fff !important; border: 0 !important; box-shadow: var(--gx-grad-glow) !important; position: relative;
 }
 html .composer-footer .composer-right button#btnSend.send-btn > svg { opacity: 0 !important; }
 html .composer-footer .composer-right button#btnSend.send-btn::before {
@@ -131,11 +147,12 @@ html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; fo
 }
 
 /* ═══════════════════════════ home ═══════════════════════════ */
-.hx-name { background: none !important; -webkit-text-fill-color: currentColor !important; color: inherit !important; }
+/* the mascot over the greeting, the name in the wing gradient (home.css), a quiet second line */
 #emptyState .gx-sub { margin: 4px 0 0; color: var(--hx-text-2); font-weight: 400; letter-spacing: -0.01em; }
-#emptyState .empty-logo { display: none !important; }
+#emptyState .empty-logo { display: block !important; width: 76px !important; height: 76px !important; margin: 0 auto 14px !important; flex: none; }
 @media (min-width: 641px) {
   #emptyState:not([style*="none"]) { flex-direction: column !important; gap: 0 !important; text-align: center !important; }
+  #emptyState .empty-logo { width: 64px !important; height: 64px !important; margin: 0 auto 12px !important; }
   #emptyState h2 { font-size: 26px !important; font-weight: 500 !important; }
   #emptyState .gx-sub { font-size: 26px; }
 }
@@ -145,6 +162,11 @@ html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; fo
   #emptyState { text-align: center; }
   #hxHome { display: none !important; }
 }
+
+/* sidebar brand row: the mascot before the name, everywhere */
+html .sidebar .hx-side-brand { justify-content: flex-start; gap: 8px; }
+html .sidebar .hx-side-brand::before { content: ''; width: 22px; height: 22px; flex: none; background: url("brand/mascot-256.png?v=4") center / contain no-repeat; }
+html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
 
 /* ═══════════════════ phones: title bar, drawer, search, settings ═══════════════════ */
 @media (max-width: 640px) {
@@ -173,7 +195,12 @@ html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; fo
 
   /* drawer: big top rows, plain list, floating buttons at the bottom */
   html aside.sidebar { background: var(--hx-bg) !important; }
-  html .sidebar .hx-side-brand, html .sidebar .panel-head-btn.mobile-sidebar-close { display: none !important; }
+  html .sidebar .panel-head-btn.mobile-sidebar-close { display: none !important; }
+  /* brand row: the mascot and Tabbie, so the drawer is clearly ours */
+  html .sidebar .hx-side-brand { height: 52px; padding: 0 14px !important; justify-content: flex-start; gap: 10px; }
+  html .sidebar .hx-side-brand::before { width: 30px; height: 30px; }
+  html .sidebar .hx-side-brand .hx-side-name { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  html .sidebar .hx-side-brand > .hx-side-ic { display: none; } /* search lives in the floating pair below */
   html .sidebar .hx-side-frame-top { padding-top: 4px; }
   html .sidebar .hx-side-top [data-act="new"] { display: none !important; }
   html .sidebar .hx-side-top .hx-side-row { height: 54px !important; min-height: 54px; gap: 16px; padding: 0 14px;
@@ -184,7 +211,8 @@ html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; fo
   html .sidebar .hx-side .hx-side-row { font-size: 17px; height: 46px; padding: 0 14px; }
   html #sessionList .session-item { height: 46px !important; min-height: 46px !important; padding-left: 14px !important; background: transparent !important; }
   html #sessionList .session-item .session-title { font-size: 17px !important; font-weight: 400 !important; color: var(--hx-text) !important; }
-  html #sessionList .session-item.active { background: var(--hx-fill) !important; border-radius: 14px; }
+  html #sessionList .session-item.active { background: rgba(48, 84, 253, .09) !important; border-radius: 14px; }
+  :root.dark #sessionList .session-item.active { background: rgba(124, 92, 255, .16) !important; }
   html #sessionList { padding-bottom: 110px !important; }
   html .sidebar .hx-side-foot { display: none !important; }
   .gx-drawer-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;
@@ -192,8 +220,8 @@ html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; fo
     background: linear-gradient(to bottom, transparent, var(--hx-bg) 45%); }
   .gx-drawer-foot > * { pointer-events: auto; }
   .gx-new { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px 0 20px; border: 0; border-radius: 26px;
-    background: var(--gx-blue); color: #fff; font: 600 18px/1 var(--font-ui, -apple-system, system-ui); cursor: pointer;
-    box-shadow: 0 6px 18px rgba(51,156,255,.3); -webkit-tap-highlight-color: transparent; }
+    background: var(--gx-grad); color: #fff; font: 600 18px/1 var(--font-ui, -apple-system, system-ui); cursor: pointer;
+    box-shadow: var(--gx-grad-glow); -webkit-tap-highlight-color: transparent; }
   .gx-new svg { width: 22px; height: 22px; }
   .gx-new:active { filter: brightness(.94); transform: scale(.98); }
   .gx-pair { display: inline-flex; gap: 0; border-radius: 30px; background: var(--gx-circ); border: 1px solid var(--gx-circ-line);

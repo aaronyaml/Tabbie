@@ -935,16 +935,19 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
 
 ### Look and settings
 
-- **ChatGPT-app look** (`gpt-look.*`): neutral greys in both themes, pure black in dark mode, no glow behind
-  the chat. The empty composer is one slim pill (**+** · Ask anything · mic) that grows into the card as you
-  type, showing the model and its effort in plain text ("Opus Latest Medium") and a round blue send. The
+- **Clean app layout, Tabbie's identity** (`gpt-look.*`): calm neutral surfaces, white in light mode and
+  Tabbie's blue-black ink in dark, with the brand's wing gradient (blue, violet, peach) where it counts: the
+  mascot over the "Afternoon, Aaron" greeting with the name in the gradient, a soft brand glow behind the
+  chat, the gradient ring on the focused composer, and the mascot beside Tabbie at the top of the drawer.
+  The empty composer is one slim pill (**+** · Ask anything · mic) that grows into the card as you
+  type, showing the model and its effort in plain text ("Opus Latest Medium") and a round gradient send. The
   **+** menu holds Take photo, Choose files and **Workspace** (the workspace chip left the bar). On a phone:
   round floating menu and new-chat buttons instead of a title bar, a drawer with big rows and floating
-  **New**, search and settings buttons, a full-screen chat search (titles and message text), and Settings
+  gradient **New**, search and settings buttons, a full-screen chat search (titles and message text), and Settings
   opens on an index of grouped rows.
 - **Liquid glass**: menus, sheets, file cards, the file viewer and the cards on every page
   and sub-page (Insights, Settings, Projects and their detail sheets, Motion, Spaces, Profiles …) are
-  frosted glass over a slow-drifting colour glow (Projects and Motion; the chat itself stays plain). The backdrop bends through the edges of a few floating
+  frosted glass over a slow-drifting colour glow (Projects, Motion and the chat). The backdrop bends through the edges of a few floating
   controls in Chrome and Edge; elsewhere it's plain frost. Documents, logs, editors and inputs stay
   solid. On by default; turn it off in **Settings › Appearance › Liquid glass** (stored per browser).
 - **Font size** (Settings › Appearance) scales the whole sidebar and chat.
