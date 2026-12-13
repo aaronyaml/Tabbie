@@ -25,16 +25,94 @@
   const panelNow = () => { try { return typeof _currentPanel !== 'undefined' ? _currentPanel : 'chat'; } catch (_) { return 'chat'; } };
   const PLACEHOLDER = 'Ask anything';
 
-  // ── composer: empty pill vs card ────────────────────────────────────────
+  // ── composer: pill, focused card, typed card ────────────────────────────
+  // html.gx-empty   nothing to send (no text, no files)
+  // html.gx-focus   the composer has focus (phones: the card is a little wider)
+  // html.gx-pill    phones, empty and not focused: the slim pill (+ · "Ask anything" · mic)
+  // Focusing the pill puts the caret at the start of "Ask anything", then morphs it into the card: the text
+  // rises above the +, "Opus Latest" comes in and the box turns from a pill into a wider squircle. Typing
+  // brings the send button in (composer-mic.css). Leaving it empty goes back to the pill; leaving it with
+  // text keeps the card, a touch narrower, with send.
   function pending() { try { return !!(typeof S !== 'undefined' && S && S.pendingFiles && S.pendingFiles.length); } catch (_) { return false; } }
+  const box = () => $('#composerBox');
+  let boxTouch = 0, blurTimer = 0;
+  function focused() {
+    const b = box(), a = document.activeElement;
+    if (!b) return false;
+    if (a && a.id === 'msg') return true;
+    // a tap on the +, the model or the mic blurs the text box first: hold the card until that tap lands,
+    // so the button doesn't move away under the finger
+    return Date.now() - boxTouch < 450 || !!(a && a !== document.body && b.contains(a));
+  }
+  const MORPH = ['#msg', '#btnAttach', '#btnMic', '#hxModelChip'];
+  const RIGHT = new Set(['#btnMic']);
+  function snap() {
+    const b = box();
+    if (!b) return null;
+    const br = b.getBoundingClientRect();
+    const out = { box: br, els: {} };
+    MORPH.forEach((s) => {
+      const e = $(s, b);
+      const r = e && e.getClientRects().length ? e.getBoundingClientRect() : null;
+      if (r) out.els[s] = { x: RIGHT.has(s) ? r.right - br.right : r.left - br.left, y: r.top - br.top, w: r.width };
+    });
+    return out;
+  }
+  let morphing = null;
+  function morph(from) {
+    const b = box();
+    if (!b || !from || matchMedia('(prefers-reduced-motion: reduce)').matches || !b.animate) return;
+    const to = snap();
+    if (!to || Math.abs(to.box.height - from.box.height) < 2) return;
+    if (morphing) morphing.forEach((a) => a.cancel());
+    const ease = 'cubic-bezier(.32,.72,0,1)', dur = 340;
+    const anims = [];
+    root.classList.add('gx-morph');
+    anims.push(b.animate([{ height: `${from.box.height}px` }, { height: `${to.box.height}px` }], { duration: dur, easing: ease }));
+    Object.keys(to.els).forEach((s) => {
+      const e = $(s, b), a = from.els[s], z = to.els[s];
+      if (a) {
+        const dx = a.x - z.x, dy = a.y - z.y;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) anims.push(e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: dur, easing: ease }));
+      } else {
+        // new in the card (the model): fades up into place once the box has grown a little
+        anims.push(e.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 90, easing: ease, fill: 'backwards' }));
+      }
+    });
+    morphing = anims;
+    Promise.all(anims.map((x) => x.finished)).catch(() => {}).then(() => {
+      if (morphing !== anims) return;
+      morphing = null;
+      root.classList.remove('gx-morph');
+    });
+  }
   function syncEmpty() {
     const msg = $('#msg');
     if (!msg) return;
     const empty = !msg.value.trim() && !pending();
+    const foc = focused();
+    const pill = phone() && empty && !foc;
+    const changed = root.classList.contains('gx-pill') !== pill || root.classList.contains('gx-focus') !== foc;
+    const before = changed && phone() && root.classList.contains('gx-pill') !== pill ? snap() : null;
     if (root.classList.contains('gx-empty') !== empty) root.classList.toggle('gx-empty', empty);
+    if (root.classList.contains('gx-focus') !== foc) root.classList.toggle('gx-focus', foc);
+    if (root.classList.contains('gx-pill') !== pill) {
+      root.classList.toggle('gx-pill', pill);
+      if (!pill) { try { if (typeof autoResize === 'function') autoResize(); } catch (_) {} }
+      if (before) morph(before);
+    }
     if (msg.placeholder !== PLACEHOLDER && !/^(Queue|Reply|Answer)/i.test(msg.placeholder)) msg.placeholder = PLACEHOLDER;
   }
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'msg') syncEmpty(); }, true);
+  document.addEventListener('focusin', () => { clearTimeout(blurTimer); syncEmpty(); }, true);
+  document.addEventListener('focusout', () => { clearTimeout(blurTimer); blurTimer = setTimeout(syncEmpty, 30); }, true);
+  document.addEventListener('pointerdown', (e) => {
+    const b = box();
+    if (b && e.target && b.contains(e.target) && e.target.id !== 'msg' && root.classList.contains('gx-focus')) {
+      boxTouch = Date.now();
+      clearTimeout(blurTimer); blurTimer = setTimeout(syncEmpty, 480);
+    }
+  }, true);
 
   // ── + menu ──────────────────────────────────────────────────────────────
   let menu = null;

@@ -133,17 +133,31 @@ html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; fo
   html #composerBox > textarea#msg { font-size: 17px !important; padding: 14px 18px 2px !important; }
   html .composer-footer { padding: 2px 8px 8px 6px !important; }
 
-  /* empty: one slim pill, + · Ask anything · mic. Footer and its groups dissolve into the box's row. */
-  html.gx-empty #composerBox.composer-box { display: flex !important; flex-direction: row !important; align-items: center !important;
+  /* the card (focused, or holding text): a soft squircle rather than a pill; wider while focused, a touch
+     narrower again once you leave it with text in it */
+  html #composerBox.composer-box { border-radius: 26px !important;
+    transition: border-color .4s ease, border-radius .34s cubic-bezier(.32,.72,0,1), margin .34s cubic-bezier(.32,.72,0,1) !important; }
+  html.gx-focus #composerBox.composer-box { margin: 0 -4px; }
+  @supports (corner-shape: squircle) {
+    html #composerBox.composer-box, html #composerBox.composer-box::after, html #composerBox > .hx-neon, html #composerBox > .hx-neon i { corner-shape: squircle; }
+    html #composerBox.composer-box { border-radius: 40px !important; }
+  }
+  /* while the box morphs the text stays where the caret is: at the start */
+  html.gx-morph #composerBox > textarea#msg { text-align: left !important; }
+
+  /* empty and not focused: one slim pill, + · Ask anything · mic. Footer and its groups dissolve into the box's row. */
+  html.gx-pill #composerBox.composer-box { display: flex !important; flex-direction: row !important; align-items: center !important;
     min-height: 56px !important; padding: 0 8px !important; border-radius: 28px !important; }
-  html.gx-empty #composerBox .composer-footer, html.gx-empty #composerBox .composer-left,
-  html.gx-empty #composerBox .composer-right { display: contents !important; }
-  html.gx-empty #composerBox .composer-left > :not(#btnAttach):not(input) { display: none !important; }
-  html.gx-empty #composerBox #btnAttach { order: 0; flex: none; }
-  html.gx-empty #composerBox > textarea#msg { order: 1; flex: 1 1 auto; min-width: 0; height: 24px !important; min-height: 24px !important;
+  html.gx-pill #composerBox.composer-box, html.gx-pill #composerBox.composer-box::after, html.gx-pill #composerBox > .hx-neon,
+  html.gx-pill #composerBox > .hx-neon i { corner-shape: round; }
+  html.gx-pill #composerBox .composer-footer, html.gx-pill #composerBox .composer-left,
+  html.gx-pill #composerBox .composer-right { display: contents !important; }
+  html.gx-pill #composerBox .composer-left > :not(#btnAttach):not(input) { display: none !important; }
+  html.gx-pill #composerBox #btnAttach { order: 0; flex: none; }
+  html.gx-pill #composerBox > textarea#msg { order: 1; flex: 1 1 auto; min-width: 0; height: 24px !important; min-height: 24px !important;
     max-height: 24px !important; padding: 0 8px !important; line-height: 24px !important; text-align: center; overflow: hidden !important; resize: none; }
-  html.gx-empty #composerBox .composer-right > * { order: 2; flex: none; }
-  html.gx-empty #composerBox textarea#msg::placeholder { color: var(--hx-text-2); opacity: 1; }
+  html.gx-pill #composerBox .composer-right > * { order: 2; flex: none; }
+  html #composerBox textarea#msg::placeholder { color: var(--hx-text-2); opacity: 1; }
 }
 
 /* ═══════════════════════════ home ═══════════════════════════ */
