@@ -189,6 +189,104 @@
   }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { e.stopPropagation(); closeMenu(); const a = $('#btnAttach'); if (a) a.focus(); } }, true);
 
+  // ── top bar (phones, chat): one ⋯ button instead of New chat, Files and Agents ──
+  // The menu: New chat, then this chat's name over Files, Agents, Pin, Archive, More (upstream's full chat
+  // menu: rename, share, project, duplicate, export) and Delete. A dot on ⋯ while agents need attention.
+  let more = null, moreBtn = null;
+  const DOTS = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>`;
+  const sess = () => { try { return (typeof S !== 'undefined' && S && S.session && S.session.session_id) ? S.session : null; } catch (_) { return null; } };
+  const snapOf = (s) => { try { return ((typeof _allSessions !== 'undefined' && _allSessions) || []).find((x) => x && x.session_id === s.session_id) || s; } catch (_) { return s; } };
+  const shown = (el) => !!(el && !el.hidden && el.isConnected);
+  const agentsPill = () => $('.hx-agents-pill:not(.hx-files-pill)');
+  function closeMore() {
+    if (!more) return;
+    const m = more; more = null;
+    if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+    if (window.hxPop && window.hxPop.close) window.hxPop.close(m, () => m.remove()); else m.remove();
+  }
+  function openMore() {
+    closeMore();
+    const s = sess();
+    const items = [{ ic: 'Edit02Icon', label: 'New chat', go: () => { const n = $('#btnTitlebarNewChat') || $('#btnNewChat'); if (n) n.click(); } }];
+    if (s) {
+      const snap = snapOf(s);
+      items.push({ head: (window.hxSessionTitles ? window.hxSessionTitles.title(snap) : snap.title) || 'This chat' });
+      const files = $('.hx-files-pill');
+      if (shown(files)) items.push({ ic: 'Image01Icon', label: 'Files', go: () => files.click() });
+      const ag = agentsPill();
+      if (shown(ag)) {
+        const n = ag.querySelector('.hx-pill-n');
+        items.push({ ic: 'UserMultiple02Icon', label: 'Agents', value: n ? n.textContent : '', go: () => ag.click() });
+      }
+      items.push({ ic: 'PinIcon', label: snap.pinned ? 'Unpin' : 'Pin', go: async () => {
+        const on = !snap.pinned;
+        try {
+          await api('/api/session/pin', { method: 'POST', body: JSON.stringify({ session_id: snap.session_id, pinned: on }) });
+          snap.pinned = on; if (S.session && S.session.session_id === snap.session_id) S.session.pinned = on;
+          if (typeof renderSessionList === 'function') renderSessionList();
+        } catch (e) { try { showToast('Couldn\'t pin: ' + (e && e.message || e)); } catch (_) {} }
+      } });
+      items.push({ ic: 'Archive02Icon', label: snap.archived ? 'Unarchive' : 'Archive', go: () => { if (typeof _archiveSession === 'function') _archiveSession(snap, !snap.archived); } });
+      if (typeof _openSessionActionMenu === 'function') items.push({ svg: DOTS(18), label: 'More', go: () => _openSessionActionMenu(snap, moreBtn) });
+      items.push({ ic: 'Delete02Icon', label: 'Delete', danger: true, sep: true, go: () => { if (typeof deleteSession === 'function') deleteSession(snap.session_id, () => Promise.resolve()); } });
+    }
+    more = document.createElement('div');
+    more.className = 'hx-more-menu gx-plus-menu gx-chat-menu hx-pop hx-pop-managed hx-pop-in';
+    more.dataset.hxPop = '1'; // a dropdown under ⋯ (as in the ChatGPT app), not dropdowns.js's phone bottom sheet
+    more.setAttribute('role', 'menu');
+    more.setAttribute('aria-label', 'Chat');
+    items.forEach((x, i) => {
+      if (x.head) {
+        const h = document.createElement('div');
+        h.className = 'gx-menu-head';
+        h.textContent = x.head;
+        more.appendChild(h);
+        return;
+      }
+      const it = document.createElement('button');
+      it.type = 'button';
+      it.className = 'hx-more-item' + (x.sep ? ' hx-sep' : '') + (x.danger ? ' gx-danger' : '');
+      it.setAttribute('role', 'menuitem');
+      it.dataset.gx = x.label;
+      it.innerHTML = `<span class="hx-more-ic">${x.svg || icon(x.ic, 18)}</span><span>${esc(x.label)}</span>`
+        + (x.value ? `<span class="gx-menu-val">${esc(x.value)}</span>` : '');
+      it.addEventListener('click', (e) => { e.stopPropagation(); closeMore(); setTimeout(x.go, 0); });
+      more.appendChild(it);
+    });
+    document.body.appendChild(more);
+    const r = moreBtn.getBoundingClientRect();
+    more.style.top = `${Math.round(r.bottom + 8)}px`;
+    more.style.right = `${Math.round(innerWidth - r.right)}px`;
+    more.style.left = 'auto';
+    more.style.transformOrigin = 'top right';
+    moreBtn.setAttribute('aria-expanded', 'true');
+  }
+  function topBar() {
+    const bar = $('.app-titlebar');
+    const nb = $('#btnTitlebarNewChat');
+    if (!bar || !nb) return;
+    if (!moreBtn || !moreBtn.isConnected) {
+      moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.id = 'gxChatMore';
+      moreBtn.className = 'gx-circ gx-chat-more';
+      moreBtn.setAttribute('aria-label', 'Chat options');
+      moreBtn.setAttribute('aria-haspopup', 'menu');
+      moreBtn.setAttribute('aria-expanded', 'false');
+      moreBtn.innerHTML = DOTS(22) + '<span class="gx-dot" hidden></span>';
+      moreBtn.addEventListener('click', (e) => { e.stopPropagation(); if (more) closeMore(); else openMore(); });
+      nb.after(moreBtn);
+    } else if (moreBtn.previousElementSibling !== nb) nb.after(moreBtn);
+    const ag = agentsPill();
+    const n = ag && shown(ag) ? ag.querySelector('.hx-pill-n') : null;
+    const dot = moreBtn.querySelector('.gx-dot');
+    if (dot) { dot.hidden = !n; dot.classList.toggle('is-live', !!(n && n.classList.contains('is-live'))); }
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (more && !more.contains(e.target) && !(moreBtn && moreBtn.contains(e.target))) closeMore();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && more) { e.stopPropagation(); closeMore(); if (moreBtn) moreBtn.focus(); } }, true);
+
   // ── home: two-line greeting ─────────────────────────────────────────────
   function greet() {
     const h = $('#emptyState h2');
@@ -402,6 +500,7 @@
     syncEmpty();
     greet();
     if (phone()) drawer();
+    topBar();
     settings();
   }
   tick();

@@ -115,6 +115,26 @@ html #hxModelChip .hx-mp-chip-ic, html #hxModelChip .hx-mp-chip-chev { display: 
 html #hxModelChip .hx-mp-chip-label { color: var(--hx-text) !important; font-size: 15px !important; font-weight: 500 !important; letter-spacing: -0.01em; }
 html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; font-weight: 400; letter-spacing: -0.01em; white-space: nowrap; }
 
+/* the ⋯ chat button is a phone thing (gpt-look.js topBar); the menu itself (.gx-chat-menu) drops from it */
+html #gxChatMore { display: none; }
+.gx-chat-menu { min-width: 236px; }
+.gx-chat-menu .gx-menu-head { margin: 6px 10px 2px; padding-top: 8px; border-top: 0.5px solid var(--hx-hair); color: var(--hx-text-2);
+  font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.gx-chat-menu .gx-danger, .gx-chat-menu .gx-danger .hx-more-ic { color: var(--error, #E5484D) !important; }
+@media (max-width: 640px) {
+  .gx-chat-menu .hx-more-item { min-height: 48px !important; font-size: 17px !important; gap: 14px !important; }
+  .gx-chat-menu .hx-more-ic, .gx-chat-menu .hx-more-ic svg { width: 21px !important; height: 21px !important; color: var(--hx-text) !important; }
+  .gx-chat-menu { padding: 8px !important; border-radius: 26px !important; }
+}
+
+/* the menu button: two lines, the lower one shorter (everywhere it shows) */
+html .app-titlebar-hamburger { position: relative; }
+html .app-titlebar-hamburger > svg { opacity: 0 !important; }
+html .app-titlebar-hamburger::before { content: '' !important; display: block !important; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%);
+  background: currentColor; pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 8.5h17M3.5 15.5h10'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 8.5h17M3.5 15.5h10'/%3E%3C/svg%3E") center / contain no-repeat; }
+
 /* + menu: the shared menu look (sidebar's .hx-more-menu), with the workspace's name on its row */
 .gx-plus-menu { position: fixed; z-index: 10050; }
 .gx-plus-menu .hx-more-item { display: flex; align-items: center; gap: 12px; }
@@ -204,6 +224,13 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   html .app-titlebar .hx-agents-pill.is-inbar svg { width: 21px !important; height: 21px !important; }
   html .app-titlebar .hx-agents-pill.is-inbar > span:not(:has(svg)) { display: none !important; }
   html .app-titlebar > .hx-main-back span { display: none; }
+  /* in a chat the right side is one ⋯ button: New chat, Files and Agents live in its menu */
+  html.gx-chat .app-titlebar #btnTitlebarNewChat, html.gx-chat .app-titlebar .hx-agents-pill.is-inbar { display: none !important; }
+  html.gx-chat .app-titlebar #gxChatMore { display: inline-grid !important; position: relative; }
+  #gxChatMore .gx-dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%;
+    background: #F5A524; box-shadow: 0 0 0 2px var(--gx-circ); }
+  #gxChatMore .gx-dot.is-live { background: var(--gx-blue); }
+  #gxChatMore .gx-dot[hidden] { display: none; }
   html .app-titlebar-hamburger:active, html .app-titlebar-new-chat:active, .gx-circ:active { transform: scale(.96); }
   html .app-titlebar-hamburger svg, html .app-titlebar-new-chat svg { width: 22px !important; height: 22px !important; }
 
