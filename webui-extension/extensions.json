@@ -116,10 +116,20 @@
       "id": "files",
       "name": "File cards & viewer",
       "scripts": [
-        "files.js?v=4"
+        "files.js?v=5"
       ],
       "stylesheets": [
         "files.css?v=7"
+      ]
+    },
+    {
+      "id": "attach-tray",
+      "name": "Attachments: square tiles in the composer and messages, HEIC previews, swipeable image viewer",
+      "scripts": [
+        "attach-tray.js?v=1"
+      ],
+      "stylesheets": [
+        "attach-tray.css?v=1"
       ]
     },
     {

@@ -1,0 +1,134 @@
+/* Tabbie: attachments (attach-tray.js). The composer tray as a row of square tiles inside the composer's glass,
+ * the sent message's files the same way, and the image viewer in Tabbie's look. */
+
+/* ── composer tray ───────────────────────────────────────────────────────── */
+#attachTray.hx-tray { display: none !important; padding: 0 !important; margin: 0 !important; gap: 0 !important; background: transparent !important; }
+#attachTray.hx-tray.has-files { display: block !important; }
+#attachTray .hx-tray-strip {
+  --hx-tile-gap: 8px;
+  display: flex; gap: var(--hx-tile-gap); padding: 10px 10px 2px; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; scroll-padding: 0 10px; overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+#attachTray .hx-tray-strip::-webkit-scrollbar { display: none; }
+#attachTray .hx-tile {
+  position: relative; flex: none; box-sizing: border-box;
+  width: 112px; height: auto; aspect-ratio: 1 / 1; margin: 0 !important; padding: 0 !important;
+  border: 0 !important; border-radius: 16px !important; overflow: hidden;
+  background: transparent !important; box-shadow: none !important; color: var(--hx-text, #141413) !important;
+  scroll-snap-align: start; display: block !important;
+  animation: hx-tile-in .22s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes hx-tile-in { from { opacity: 0; transform: scale(.92); } }
+@media (prefers-reduced-motion: reduce) { #attachTray .hx-tile { animation: none; } }
+#attachTray .hx-tile > img, #attachTray .hx-tile > video {
+  position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important;
+  object-fit: cover; object-position: center; display: block; border-radius: 0 !important; margin: 0 !important;
+  cursor: zoom-in; transform: none !important; filter: none !important; -webkit-user-drag: none; user-select: none;
+}
+#attachTray .hx-tile > video { cursor: default; pointer-events: none; }
+#attachTray .hx-tile--video { background: color-mix(in srgb, var(--hx-text, #141413) 6%, transparent) !important; }
+#attachTray .hx-tile .attach-thumb--svg { object-fit: contain; padding: 10px; box-sizing: border-box; }
+#attachTray .hx-tile-play {
+  position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.45);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+/* other files: a soft square with the icon, the name and the type (no outline) */
+#attachTray .hx-tile--file { background: color-mix(in srgb, var(--hx-text, #141413) 6%, transparent) !important; }
+.hx-tile-doc { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 10px 10px 10px; box-sizing: border-box; text-align: left; }
+.hx-tile-ic { position: absolute; top: 10px; left: 10px; display: grid; color: #7B5CFF; }
+.hx-tile--file[data-pdf] .hx-tile-ic { color: #E5484D; }
+.hx-tile-nm { font-size: 12.5px; font-weight: 600; line-height: 1.2; color: var(--hx-text, #141413);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.hx-tile-ext { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; color: var(--hx-text-2, #6B6B70); }
+.hx-tile-wait { position: absolute; inset: 0; background: color-mix(in srgb, var(--hx-text, #141413) 7%, transparent); animation: hx-tile-pulse 1s ease-in-out infinite alternate; }
+@keyframes hx-tile-pulse { to { opacity: .45; } }
+/* remove: a small round × in the corner */
+#attachTray .hx-tile-x {
+  position: absolute; top: 6px; right: 6px; z-index: 2; width: 24px; height: 24px; min-width: 0; min-height: 0;
+  padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 50% !important;
+  display: grid; place-items: center; cursor: pointer;
+  color: #fff !important; background: rgba(12,13,20,.55) !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: transform .15s ease, background-color .15s ease;
+}
+#attachTray .hx-tile-x::before { content: ""; position: absolute; inset: -8px; } /* a 40px tap area */
+#attachTray .hx-tile-x:hover { background: rgba(12,13,20,.75) !important; transform: scale(1.06); }
+#attachTray .hx-tile-x:active { transform: scale(.92); }
+#attachTray .hx-tile-x:focus-visible { outline: 2px solid #3054FD; outline-offset: 1px; }
+/* phones: exactly three tiles in view, the rest a swipe away */
+@media (max-width: 640px) {
+  #attachTray .hx-tile { width: calc((100% - 2 * var(--hx-tile-gap)) / 3); }
+}
+
+/* ── sent message: the same square tiles, right-aligned under your message ─ */
+.msg-row[data-role="user"] .hx-files.hx-uploads {
+  --hx-tile-gap: 8px;
+  display: flex; flex-wrap: nowrap; gap: var(--hx-tile-gap); justify-content: flex-start;
+  width: fit-content; max-width: 100%; margin: 8px 0 8px auto; padding: 0;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none; direction: ltr;
+}
+.msg-row[data-role="user"] .hx-files.hx-uploads::-webkit-scrollbar { display: none; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] {
+  position: relative; flex: none; width: 132px; height: auto; aspect-ratio: 1 / 1; padding: 0; gap: 0;
+  border: 0 !important; border-radius: 16px; overflow: hidden; background: transparent !important;
+  box-shadow: none !important; scroll-snap-align: start; display: block; min-width: 0; max-width: none;
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), filter .18s ease;
+}
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind]:hover { background: transparent !important; filter: brightness(1.06); }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind]:active { transform: scale(.97); }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-ic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; background: transparent; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-ic img, .msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-ic video { object-fit: cover; object-position: center; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-play { inset: auto auto 8px 8px; width: 26px; height: 26px; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-dl { display: none; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind][data-kind="image"] .hx-file-tx, .msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind][data-kind="video"] .hx-file-tx { display: none; }
+/* other files: the soft square with icon, name and type */
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind]:not([data-kind="image"]):not([data-kind="video"]) { background: color-mix(in srgb, var(--hx-text, #141413) 6%, transparent) !important; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind]:not([data-kind="image"]):not([data-kind="video"]) .hx-file-ic { inset: 10px auto auto 10px; width: 30px; height: 30px; color: #7B5CFF; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind][data-kind="pdf"] .hx-file-ic { color: #E5484D !important; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind]:not([data-kind="image"]):not([data-kind="video"]) .hx-file-tx {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 2px; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-nm { font-size: 12.5px; font-weight: 600; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] .hx-file-mt { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+.msg-row[data-role="user"] .hx-files.hx-uploads .hx-file--missing { opacity: .55; }
+@media (max-width: 640px) {
+  /* three in view: the row spans the message column and each tile is a third of it; a short row stays on the right
+     (the first tile's auto margin, which collapses to 0 once the row scrolls) */
+  .msg-row[data-role="user"] .hx-files.hx-uploads { width: 100%; }
+  .msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind] { width: calc((100% - 2 * var(--hx-tile-gap)) / 3); }
+  .msg-row[data-role="user"] .hx-files.hx-uploads .hx-file[data-kind]:first-child { margin-left: auto; }
+}
+
+/* ── image viewer (upstream's lightbox) ─────────────────────────────────── */
+.img-lightbox.hx-lb { background: rgba(8,9,14,.82) !important; -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2); touch-action: none; overscroll-behavior: contain; }
+:root:not(.dark) .img-lightbox.hx-lb { background: rgba(250,250,252,.86) !important; }
+.img-lightbox.hx-lb .img-lightbox-viewport { will-change: transform; }
+.img-lightbox.hx-lb .img-lightbox-nav {
+  width: 44px !important; height: 44px !important; border-radius: 50% !important; border: 0 !important; padding: 0 !important;
+  display: grid !important; place-items: center; font-size: 0 !important; color: #fff !important;
+  background: rgba(255,255,255,.12) !important; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  transition: transform .15s ease, background-color .15s ease, opacity .15s ease;
+}
+:root:not(.dark) .img-lightbox.hx-lb .img-lightbox-nav { color: #141413 !important; background: rgba(20,20,19,.08) !important; }
+.img-lightbox.hx-lb .img-lightbox-nav:hover { transform: translateY(-50%) scale(1.06); background: rgba(255,255,255,.2) !important; }
+.img-lightbox.hx-lb.hx-lb-first .img-lightbox-nav-prev, .img-lightbox.hx-lb.hx-lb-last .img-lightbox-nav-next { opacity: 0; pointer-events: none; }
+.img-lightbox.hx-lb .img-lightbox-counter {
+  border-radius: 999px !important; padding: 5px 12px !important; font-size: 12.5px !important; font-weight: 600 !important;
+  font-variant-numeric: tabular-nums; color: #fff !important; background: rgba(255,255,255,.12) !important; border: 0 !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+:root:not(.dark) .img-lightbox.hx-lb .img-lightbox-counter { color: #141413 !important; background: rgba(20,20,19,.08) !important; }
+.img-lightbox.hx-lb .hx-lb-in-r { animation: hx-lb-in-r .26s cubic-bezier(.2,.8,.2,1); }
+.img-lightbox.hx-lb .hx-lb-in-l { animation: hx-lb-in-l .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes hx-lb-in-r { from { opacity: .2; translate: 40px 0; } }
+@keyframes hx-lb-in-l { from { opacity: .2; translate: -40px 0; } }
+@media (max-width: 640px) { .img-lightbox.hx-lb .img-lightbox-nav { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .img-lightbox.hx-lb .hx-lb-in-r, .img-lightbox.hx-lb .hx-lb-in-l { animation: none; } }
+.img-lightbox.hx-lb .img-lightbox-close, .img-lightbox.hx-lb .img-lightbox-fit {
+  border: 0 !important; box-shadow: none !important; color: #fff !important; background: rgba(255,255,255,.12) !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: transform .15s ease, background-color .15s ease;
+}
+.img-lightbox.hx-lb .img-lightbox-close:hover, .img-lightbox.hx-lb .img-lightbox-fit:hover { background: rgba(255,255,255,.2) !important; transform: scale(1.05); }
+:root:not(.dark) .img-lightbox.hx-lb .img-lightbox-close, :root:not(.dark) .img-lightbox.hx-lb .img-lightbox-fit { color: #141413 !important; background: rgba(20,20,19,.08) !important; }

@@ -15,7 +15,7 @@
 
   // ── kinds ────────────────────────────────────────────────────────────────
   const KIND = [
-    ['image', /^(png|jpe?g|gif|webp|bmp|avif|ico|svg)$/],
+    ['image', /^(png|jpe?g|gif|webp|bmp|avif|ico|svg|heic|heif)$/],
     ['video', /^(mp4|m4v|mov|webm|ogv)$/],
     ['audio', /^(mp3|m4a|wav|aac|ogg|oga|opus|flac)$/],
     ['pdf', /^pdf$/],
@@ -91,6 +91,8 @@
 
   // ── card ─────────────────────────────────────────────────────────────────
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // a HEIC photo's URL in a form this browser can draw (attach-tray.js: a JPEG preview where HEIC isn't supported)
+  const drawable = (u) => (window.hxHeic ? window.hxHeic.url(u) : u);
   const viewable = (k) => k === 'image' || k === 'video' || k === 'audio' || k === 'pdf' || k === 'text';
   function nameHtml(name) {
     // Middle truncation: the head ellipsizes, the tail (last ~9 chars incl. extension) stays.
@@ -106,7 +108,7 @@
     el.setAttribute('tabindex', '0');
     el.setAttribute('aria-label', (viewable(s.kind) ? 'Open ' : 'Download ') + s.name);
     let thumb = icon(iconOf(s.name), 22);
-    if (s.kind === 'image') thumb = `<img alt="" loading="lazy" src="${esc(s.url)}">`;
+    if (s.kind === 'image') thumb = `<img alt="${esc(s.name)}" loading="lazy" draggable="false" src="${esc(drawable(s.url))}">`;
     else if (s.kind === 'video') thumb = `<video muted playsinline preload="metadata" src="${esc(s.play)}#t=0.1"></video><span class="hx-file-play">${icon('PlayIcon', 12)}</span>`;
     el.innerHTML = `<span class="hx-file-ic">${thumb}</span>`
       + `<span class="hx-file-tx"><span class="hx-file-nm" title="${esc(s.name)}">${nameHtml(s.name)}</span>`
@@ -332,6 +334,8 @@
     V.querySelector('.hx-v-scrim').addEventListener('click', close);
     V.querySelector('.hx-v-x').addEventListener('click', close);
     swipe(V.querySelector('.hx-v-sheet'));
+    // touches inside the viewer stay in it: the phone drawer's swipe (on window) never sees them
+    ['touchstart', 'touchmove', 'touchend'].forEach((t) => V.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
     return V;
   }
   function close() {
@@ -501,7 +505,7 @@
     const body = v.querySelector('.hx-v-body');
     body.innerHTML = '';
     if (s.kind === 'image') {
-      body.innerHTML = `<div class="hx-v-img"><img alt="${esc(s.name)}" src="${esc(s.url)}"></div>`;
+      body.innerHTML = `<div class="hx-v-img"><img alt="${esc(s.name)}" src="${esc(drawable(s.url))}"></div>`;
       const box = body.firstChild;
       box.addEventListener('click', (e) => {
         const img = box.querySelector('img');
@@ -532,6 +536,9 @@
     if (e.target.closest('.hx-file-dl')) return; // the download link does its own thing
     e.preventDefault();
     const dl = c.querySelector('.hx-file-dl');
+    // a picture opens the chat's image viewer (attach-tray.js): swipe through every picture in the chat
+    const pic = s.kind === 'image' && c.querySelector('.hx-file-ic img');
+    if (pic && pic.naturalWidth && window.hxGallery && !c.classList.contains('hx-file--missing')) { window.hxGallery.open(pic); return; }
     if (viewable(s.kind) && !c.classList.contains('hx-file--missing')) open(s);
     else if (dl && s.kind !== 'folder') dl.click();
   }
@@ -570,10 +577,17 @@
     queued = true;
     requestAnimationFrame(() => { queued = false; scan(document.getElementById('messages')); });
   });
+  // #messages can be missing when this runs (a fast reload) or be replaced later: keep watching the current one
+  let watching = null;
   function start() {
     const msgs = document.getElementById('messages');
-    scan(msgs);
-    if (msgs) mo.observe(msgs, { childList: true, subtree: true, characterData: true });
+    if (msgs && msgs !== watching) {
+      mo.disconnect();
+      watching = msgs;
+      mo.observe(msgs, { childList: true, subtree: true, characterData: true });
+      scan(msgs);
+    }
   }
+  setInterval(start, 1000);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
