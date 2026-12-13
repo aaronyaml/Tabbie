@@ -4,8 +4,8 @@ Starts a throwaway WebUI (temp HOME and state, demo chats, a free 127.0.0.1 port
 checkout), drives it in the headless test Chrome as an iPhone 15 Pro Max (dark and light), then stops it.
 Checks: no Recents heading or its ⋯, no ⋯ on chat rows; the drawer has no edge line and its glass blurs most at the
 left; holding a row blurs the screen, shows a preview card (title, last messages) and the menu (day, Pin, Rename,
-Add to project, Archive, More, Delete); Pin works; More shows the rest; tapping outside closes it; tapping the card
-opens the chat; Rename starts renaming; reload keeps it; desktop keeps its row ⋯ and plain menu.
+Add to project, Archive, Duplicate, Delete: no share, copy link or export); Pin works; tapping outside closes it; tapping the card
+opens the chat; Rename starts renaming; reload keeps it; desktop has no Recents heading, keeps its row ⋯ and plain menu.
 Run:  docs/testing/headless-chrome && python3 docs/testing/phone-hold/hold.py [shots_dir]
 """
 
@@ -119,18 +119,15 @@ def run(theme):
     check(card[0] == "Three.js storm demo" and any("is-user" in m and "storm" in m for m in card[1]) and any("is-assistant" in m for m in card[1]), f"{tag}: card has the title and last messages", card)
     check(js("return document.querySelector('.gx-hold-day').textContent") == "Today", f"{tag}: the menu says the chat's day")
     its = items()
-    check(its == ["Pin", "Rename", "Add to project", "Archive", "More", "Delete"], f"{tag}: menu is Pin, Rename, Add to project, Archive, More, Delete", its)
+    check(its == ["Pin", "Rename", "Add to project", "Archive", "Duplicate", "Delete"], f"{tag}: menu is Pin, Rename, Add to project, Archive, Duplicate, Delete", its)
     c, m = rect(".gx-hold-card"), rect(".session-action-menu.gx-hold")
     check(m["t"] > c["b"] and m["t"] - c["b"] < 30 and m["b"] <= 932 - 34 and c["t"] >= 59, f"{tag}: card on top, menu right under it, both inside the safe area", [c, m])
     check(js("const m=document.querySelector('.session-action-menu.gx-hold'); const b=document.querySelector('.gx-hold-bg'); return +getComputedStyle(m).zIndex > +getComputedStyle(b).zIndex && +getComputedStyle(b).zIndex > +getComputedStyle(document.querySelector('aside.sidebar')).zIndex"), f"{tag}: menu and card sit over the blur, the blur over the drawer")
     check(js("return getComputedStyle([...document.querySelectorAll('.session-action-menu.gx-hold .session-action-opt')].pop()).color").startswith("rgb(2"), f"{tag}: Delete is red")
     check(js("return !!document.querySelector('.session-action-menu.gx-hold')"), f"{tag}: lifting the finger keeps the menu open")
     pshot(f"ph-{tag}-2-hold")
-    # More shows the rest
-    js("document.querySelector('.gx-hold-more').click(); return 1"); time.sleep(0.5)
-    its2 = items()
-    check(len(its2) > 6 and "Share" in its2 and its2[-1] == "Delete", f"{tag}: More shows the other actions (share, copy link…)", its2)
-    pshot(f"ph-{tag}-3-more")
+    # nothing the phone doesn't need: no More fold, no share / copy link / export
+    check(not js("return !!document.querySelector('.gx-hold-more')") and not any(w in " ".join(its).lower() for w in ("share", "link", "export")), f"{tag}: no More fold, no share, copy link or export", its)
     # tap outside closes
     tap(400, 70)
     check(wait("!document.querySelector('.session-action-menu') && !document.querySelector('.gx-hold-bg')", 3), f"{tag}: tapping outside closes it all")
@@ -174,7 +171,7 @@ def desk():
     new_tab("about:blank"); cdp("Page.bringToFront")
     cdp("Emulation.setDeviceMetricsOverride", width=1400, height=900, deviceScaleFactor=1, mobile=False)
     goto_url(BASE + "/"); wait_for_load(); wait("document.querySelector('.hx-side-top')", 15); time.sleep(2)
-    check(vis(".sidebar .hx-side-rec"), "desktop: Recents heading stays")
+    check(not vis(".sidebar .hx-side-rec"), "desktop: no Recents heading (the sidebar matches the phone drawer)")
     sid = IDS["Three.js storm demo"]
     wait("document.querySelector(%r)" % (ROW % sid), 10)
     js("const r=document.querySelector(%r); r.dispatchEvent(new MouseEvent('mouseover',{bubbles:true})); r.querySelector('.session-actions-trigger').click(); return 1" % (ROW % sid)); time.sleep(0.5)
@@ -214,7 +211,7 @@ if __name__ == "__main__":
                 time.sleep(0.5)
         else:
             sys.exit("test WebUI didn't start: see " + str(tmp / "server.log"))
-        henv = dict(os.environ, BU_NAME="headless", BU_CDP_URL=os.environ.get("BU_CDP_URL", "http://127.0.0.1:9333"),
+        henv = dict(os.environ, BU_NAME=os.environ.get("BU_NAME", "headless"), BU_CDP_URL=os.environ.get("BU_CDP_URL", "http://127.0.0.1:9333"),
                     GX_URL=url, GX_SHOTS=str(SHOTS), GX_IDS=json.dumps(ids), GX_HELPERS=str(ROOT / "docs/testing/ui_helpers.py"),
                     TABBIE_UI=url)
         out = subprocess.run(["browser-harness"], input=DRIVER, text=True, env=henv, capture_output=True, timeout=600)

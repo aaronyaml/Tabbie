@@ -2,8 +2,8 @@
  * Phones only (≤640px). The rows have no ⋯ button: a long press (upstream's own gesture, sessions.js) opens
  * upstream's action menu, and this turns it into a "peek": everything behind is blurred, a card previews the
  * chat's last messages (tap it to open the chat), and the menu sits under it with the chat's day at the top
- * (Today / Yesterday / a date), then Pin, Rename, Add to project, Archive, More (share, copy link, duplicate,
- * export, new title…) and Delete. The menu and its actions stay upstream's: this only moves and relabels them.
+ * (Today / Yesterday / a date), then Pin, Rename, Add to project, Archive, Duplicate and Delete (no share, copy
+ * link, export or new title: tabbie-ui.js drops those from every chat menu). The menu and its actions stay upstream's: this only moves and relabels them.
  * A light tap of haptic feedback on open where the phone allows it.
  */
 (() => {
@@ -65,7 +65,7 @@
     rename: ['session_rename', 'Rename conversation', 'Rename'], move: ['session_move_project', 'Move to project', ''],
     archive: ['session_archive', 'Archive conversation', 'Archive'], restore: ['session_restore', 'Restore conversation', 'Restore'],
     hide: ['session_hide_external', 'Hide from list', 'Hide from list'], stop: ['session_stop_response', 'Stop response', 'Stop response'],
-    del: ['session_delete', 'Delete conversation', 'Delete'],
+    del: ['session_delete', 'Delete conversation', 'Delete'], dup: ['session_duplicate', 'Duplicate conversation', 'Duplicate'],
   };
   const PRIMARY = ['stop', 'pin', 'unpin', 'rename', 'move', 'archive', 'restore', 'hide'];
   const MORE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>';
@@ -82,6 +82,7 @@
     const prim = [], rest = [];
     let del = null;
     opts.forEach((o) => {
+      if (window.gxDropAction && window.gxDropAction(o)) { o.remove(); return; }
       const k = keyOf(o);
       o.dataset.gxKey = k || 'other';
       const nm = o.querySelector('.ws-opt-name');
@@ -97,6 +98,8 @@
     menu.prepend(head);
     let at = head;
     prim.forEach((o) => { at.after(o); at = o; });
+    // one or two leftovers (Duplicate) sit in the list itself; a More fold only when there'd be more
+    if (rest.length && rest.length <= 2) { rest.forEach((o) => { at.after(o); at = o; }); rest.length = 0; }
     if (rest.length) {
       const more = document.createElement('button');
       more.type = 'button';
@@ -124,6 +127,8 @@
     const sid = row.dataset.sid;
     const s = sessionOf(sid);
     haptic();
+    try { const sel = getSelection(); if (sel) sel.removeAllRanges(); } catch (_) {}
+    if (document.activeElement && document.activeElement !== document.body) { try { document.activeElement.blur(); } catch (_) {} }
     const bg = document.createElement('div');
     bg.className = 'gx-hold-bg';
     // the finger is still down from the long press: the backdrop only takes taps once it's lifted
@@ -135,6 +140,7 @@
     bg.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); shut(); });
     const card = document.createElement('button');
     card.type = 'button';
+    card.tabIndex = -1;
     card.className = 'gx-hold-card';
     card.setAttribute('aria-label', 'Open chat');
     const title = (row.querySelector('.session-title') || {}).textContent || (s && s.title) || 'Chat';
@@ -223,5 +229,12 @@
     }
   }).observe(document.body, { childList: true });
   addEventListener('resize', () => { if (cur) { if (!phone()) shut(); else layout(); } });
+  // while held, nothing gets selected (iOS keeps the touch alive and would start a text selection in the card)
+  document.addEventListener('selectionchange', () => {
+    if (!cur) return;
+    try { const sel = getSelection(); if (sel && !sel.isCollapsed) sel.removeAllRanges(); } catch (_) {}
+  });
+  document.addEventListener('selectstart', (e) => { if (cur) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', (e) => { if (cur) e.preventDefault(); }, true);
   window.gxHold = { isOpen: () => !!cur, close: shut };
 })();
