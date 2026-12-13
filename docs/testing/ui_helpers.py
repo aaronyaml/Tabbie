@@ -61,7 +61,17 @@ def queue_count():
     return js("return getQueuedSessionCount(S.session.session_id)")
 
 
+def front():
+    """Act as the focused, visible tab: a background headless tab stalls CSS transitions (a drawer stays
+    off-screen, a ring stays mid-fade), which reads as a bug that isn't there."""
+    try:
+        cdp("Page.bringToFront"); cdp("Emulation.setFocusEmulationEnabled", enabled=True)
+    except Exception:
+        pass
+
+
 def go(url, wait=4):
+    front()
     goto_url(url)
     wait_for_load()
     time.sleep(wait)
@@ -98,6 +108,7 @@ document.documentElement.appendChild(d);return 1})()"""
 def iphone(standalone=True):
     """430x932 @3x, iOS Safari UA, safe-area insets 59 top / 34 bottom (Dynamic Island + home bar)."""
     global STANDALONE
+    front()
     cdp("Emulation.setDeviceMetricsOverride", width=430, height=932, deviceScaleFactor=3, mobile=True)
     cdp("Emulation.setSafeAreaInsetsOverride", insets={"top": 59, "bottom": 34, "left": 0, "right": 0})
     cdp("Emulation.setUserAgentOverride", userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
@@ -109,6 +120,7 @@ def iphone(standalone=True):
 
 def desktop():
     global STANDALONE
+    front()
     cdp("Emulation.clearDeviceMetricsOverride")
     STANDALONE = False  # the PRE script stays for this tab: open a new tab for clean desktop runs
 

@@ -70,7 +70,7 @@
       "id": "glass",
       "name": "Liquid glass (composer, menus, floating buttons; Settings \u203a Appearance)",
       "scripts": [
-        "glass.js?v=5"
+        "glass.js?v=6"
       ],
       "stylesheets": [
         "glass.css?v=20"
@@ -80,7 +80,7 @@
       "id": "sidebar",
       "name": "Chat sidebar (ChatGPT-style)",
       "scripts": [
-        "sidebar.js?v=28"
+        "sidebar.js?v=30"
       ],
       "stylesheets": [
         "sidebar.css?v=33"
@@ -196,7 +196,7 @@
       "id": "cc-agents",
       "name": "Agents & questions",
       "scripts": [
-        "cc-agents.js?v=30"
+        "cc-agents.js?v=31"
       ],
       "stylesheets": [
         "cc-agents.css?v=17"
@@ -325,7 +325,7 @@
       "id": "routes",
       "name": "Page addresses (/kanban, /projects, \u2026)",
       "scripts": [
-        "routes.js?v=4"
+        "routes.js?v=5"
       ],
       "stylesheets": []
     },
@@ -363,7 +363,7 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=36"
+        "model-picker.js?v=37"
       ],
       "stylesheets": [
         "model-picker.css?v=19"
@@ -577,7 +577,7 @@
       "id": "gpt-look",
       "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
       "scripts": [
-        "gpt-look.js?v=4",
+        "gpt-look.js?v=5",
         "composer-shape.js?v=1"
       ],
       "stylesheets": [
@@ -588,10 +588,20 @@
       "id": "hold-menu",
       "name": "Phone drawer: hold a chat for a blurred peek with its actions (no row ⋯)",
       "scripts": [
-        "hold-menu.js?v=1"
+        "hold-menu.js?v=3"
       ],
       "stylesheets": [
         "hold-menu.css?v=1"
+      ]
+    },
+    {
+      "id": "tabbie-ui",
+      "name": "Tabbie look: chat menus, rename, settings tools, list pages, picker, stop button",
+      "scripts": [
+        "tabbie-ui.js?v=2"
+      ],
+      "stylesheets": [
+        "tabbie-ui.css?v=3"
       ]
     }
   ]
