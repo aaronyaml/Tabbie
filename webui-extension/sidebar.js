@@ -2,7 +2,8 @@
  * Replaces the icon rail (desktop) and the drawer's icon row (phone). One left edge, one row height.
  *   Tabbie            [search]                 brand; search opens the chat filter
  *   New chat · Motion · Projects · Scheduled · Connections   (· Chats, when another panel is showing)
- *   Phone drawer: no brand row, just Home (a new chat) · Projects · More; More is a page of tiles
+ *   Phone drawer: no brand row, just Home (a new chat) · Projects · More, then the chats (no project list);
+ *   More is a page of tiles
  *   (Motion, Scheduled, Connections and every other panel).
  *   Projects:  each project (tap filters the list to it, tap again for all) · New project
  *   Recents ⋯  the chats, title only. A dot only while a chat has something you haven't seen
@@ -103,7 +104,7 @@
     const projects = c.list.map((ch, i) => {
       const on = ch.classList.contains('active'), col = dotOf(ch);
       return `
-      <button type="button" class="hx-side-row hx-proj-row${on ? ' is-on' : ''}" data-act="proj" data-i="${i}" aria-pressed="${on}"${col ? ` style="--hx-proj:${esc(col)}"` : ''}>
+      <button type="button" class="hx-side-row hx-proj-row hx-ph-noproj${on ? ' is-on' : ''}" data-act="proj" data-i="${i}" aria-pressed="${on}"${col ? ` style="--hx-proj:${esc(col)}"` : ''}>
         ${icon('Folder01Icon', 18)}<span>${esc(chipName(ch))}</span>${on ? `<i class="hx-proj-tick">${icon('Tick02Icon', 16)}</i>` : ''}</button>`;
     }).join('');
     // a project filter is on: the Recents header says so loudly, with one tap back to everything
@@ -117,8 +118,8 @@
       </div>` : '';
     const showing = cli ? cli.textContent.replace(/\s*\(\d+\)\s*$/, '') : noneOn ? 'Unassigned' : archOn ? 'With archived' : '';
     const html = `
-      ${c.bar ? `<div class="hx-side-h">Projects</div>${projects}
-      ${c.create ? `<button type="button" class="hx-side-row is-quiet" data-act="newproj">${icon('FolderAddIcon', 18)}<span>New project</span></button>` : ''}` : ''}
+      ${c.bar ? `<div class="hx-side-h hx-ph-noproj">Projects</div>${projects}
+      ${c.create ? `<button type="button" class="hx-side-row is-quiet hx-ph-noproj" data-act="newproj">${icon('FolderAddIcon', 18)}<span>New project</span></button>` : ''}` : ''}
       <div class="hx-side-h hx-side-rec"><span>${act ? 'Chats' : showing ? `Recents · ${esc(showing)}` : 'Recents'}</span>
         <button type="button" class="hx-side-more${showing ? ' is-on' : ''}" data-act="menu" aria-haspopup="menu" aria-label="List options: other sessions, unassigned, archived"><span aria-hidden="true">⋯</span></button></div>${filter}`;
     if (nav.__html !== html) { nav.innerHTML = html; nav.__html = html; }

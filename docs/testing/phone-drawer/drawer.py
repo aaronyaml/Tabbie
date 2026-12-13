@@ -2,7 +2,7 @@
 
 Starts a throwaway WebUI (temp HOME and state, demo chats, a free 127.0.0.1 port, Tabbie's extensions from this
 checkout), drives it in the headless test Chrome as an iPhone 15 Pro Max (dark and light), then stops it.
-Checks: drawer rows are exactly Home, Projects, More; Home starts a new chat; More opens a full-screen page of
+Checks: drawer rows are exactly Home, Projects, More, then straight to Recents (no project list); Home starts a new chat; More opens a full-screen page of
 two-column tiles (Motion, Scheduled, Connections, then the other panels) with a menu button (drawer opens on top),
 a settings gear and a search bar; tiles open their page; picking a chat leaves More; reload keeps it; desktop
 keeps its full sidebar.
@@ -87,7 +87,11 @@ def run(theme):
     top = rect(".hx-side-top [data-act=home]")
     check(top["t"] < 90, f"{tag}: Home is the first thing in the drawer", top)
     check(js("return getComputedStyle(document.querySelector('.hx-side-top [data-act=more]')).fontSize") == "21px", f"{tag}: the rows keep the big drawer size")
-    check(vis(".sidebar .hx-proj-row") or js("return !document.querySelector('.hx-side .hx-side-h')") or True, f"{tag}: project list below is untouched")
+    projs = js("return [...document.querySelectorAll('.sidebar .hx-proj-row, .sidebar [data-act=newproj], .sidebar .hx-side-h')].filter(e=>e.getClientRects().length).map(e=>e.textContent.trim().slice(0,20))")
+    check(projs == ["Recents"] or (len(projs) == 1 and projs[0].startswith("Recents")), f"{tag}: no project list or New project in the drawer, just Recents", projs)
+    rec, more = rect(".sidebar .hx-side-rec"), rect(".hx-side-top [data-act=more]")
+    check(0 < rec["t"] - more["b"] < 80, f"{tag}: Recents sits right under More", [more, rec])
+    check(js("return [...document.querySelectorAll('#sessionList .session-item')].filter(e=>e.getClientRects().length).length") >= 3, f"{tag}: chat history still lists the chats")
     pshot(f"pd-{tag}-1-drawer")
     # Home: a new chat, drawer closes
     js("document.querySelector('.hx-side-top [data-act=home]').click(); return 1")
@@ -165,6 +169,8 @@ def desktop():
     rows = js("return [...document.querySelectorAll('.hx-side-top .hx-side-row')].filter(b=>b.getClientRects().length).map(b=>b.textContent.trim())")
     check("Home" not in rows and "More" not in rows and "Scheduled" in rows and "Connections" in rows, "desktop: sidebar keeps its full rows", rows)
     check(vis(".sidebar .hx-side-brand"), "desktop: brand row stays on desktop")
+    hs = js("return [...document.querySelectorAll('.sidebar .hx-side-h')].filter(e=>e.getClientRects().length).map(e=>e.textContent.trim().slice(0,20))")
+    check("Projects" in hs and vis(".sidebar [data-act=newproj]"), "desktop: project list and New project stay on desktop", hs)
     cdp("Page.close")
 
 run("dark"); run("light"); desktop()

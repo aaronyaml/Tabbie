@@ -260,6 +260,7 @@ html #sessionList .session-child-session-fork .session-actions-trigger:focus-vis
   html .sidebar .hx-side-brand { display: none !important; }
   html .sidebar .hx-side-row.hx-ph-hide { display: none !important; }
   html .sidebar .hx-side-row.hx-ph-only { display: flex !important; }
+  html .sidebar .hx-ph-noproj { display: none !important; } /* projects live behind the Projects row on phones */
   html .sidebar .hx-side-frame-top { padding-top: 14px !important; }
 }
 #hxMore { display: none; }

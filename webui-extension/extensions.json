@@ -80,10 +80,10 @@
       "id": "sidebar",
       "name": "Chat sidebar (ChatGPT-style)",
       "scripts": [
-        "sidebar.js?v=25"
+        "sidebar.js?v=26"
       ],
       "stylesheets": [
-        "sidebar.css?v=31"
+        "sidebar.css?v=32"
       ]
     },
     {
