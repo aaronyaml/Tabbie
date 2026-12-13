@@ -334,7 +334,7 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   .gx-set-ic svg { width: 24px; height: 24px; }
   .gx-set-lb { flex: 1; min-width: 0; }
   .gx-set-chev { display: inline-flex; color: var(--hx-text-2); }
-  html #mainSettings > .gx-set-back.gx-circ { position: fixed; z-index: 60; top: var(--gx-back-top, 62px); left: var(--gx-back-left, 68px);
+  html .app-titlebar > .gx-set-back.gx-circ { position: absolute; z-index: 5; left: 68px; bottom: 6px;
     width: 48px !important; height: 48px !important; min-height: 48px !important; max-height: 48px !important; margin: 0; }
   html.gx-set-pane #mainSettings .settings-field { background: var(--hx-fill) !important; border: 1px solid var(--gx-circ-line) !important; border-radius: 22px !important; }
   :root:not(.dark).gx-set-pane #mainSettings .settings-field { background: var(--hx-bg-2) !important; }

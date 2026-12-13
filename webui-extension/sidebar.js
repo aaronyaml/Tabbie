@@ -502,10 +502,36 @@
     if (k === 'menu') { if (typeof toggleMobileSidebar === 'function') toggleMobileSidebar(); return; }
     if (k === 'search') { const s = $('.gx-drawer-foot [data-gx="search"]'); if (s) s.click(); return; }
     closeMore();
-    if (k === 'settings') { if (window.switchPanel) window.switchPanel('settings', { fromRailClick: true }); return; }
-    const x = (moreEl.__items || [])[+b.dataset.i];
-    if (x) x.go();
+    // the page opened from here: its Back button comes back to More rather than to a new chat
+    fromMore = true;
+    if (k === 'settings') { if (window.switchPanel) window.switchPanel('settings', { fromRailClick: true }); }
+    else { const x = (moreEl.__items || [])[+b.dataset.i]; if (x) x.go(); }
+    // upstream's rail click opens the phone drawer over the page it just opened (it's see-through glass now,
+    // so taps meant for the page, like its Back button, landed on the drawer's rows): close it again
+    shutDrawer(); setTimeout(shutDrawer, 0); setTimeout(shutDrawer, 250);
   }
+  let fromMore = false;
+  function shutDrawer() {
+    if (innerWidth > 640 || !$('.sidebar.mobile-open') || typeof window.dismissMobileSidebar !== 'function') return;
+    try { window.dismissMobileSidebar(); } catch (_) {}
+  }
+  // Back on a page opened from More (Settings, Scheduled, Skills, Connections, Projects, Motion…) returns to More.
+  // Anywhere else you go (the drawer, a chat, New chat) forgets where you came from.
+  document.addEventListener('click', (e) => {
+    if (!fromMore || !e.target.closest) return;
+    const back = e.target.closest('.hx-panel-back, [aria-label="Back to chats"]');
+    if (back) {
+      if (innerWidth > 640) { fromMore = false; return; }
+      e.preventDefault(); e.stopImmediatePropagation();
+      fromMore = false;
+      if (connOpen() && window.hxConnections) window.hxConnections.close();
+      const reopen = () => { openMore(); shutDrawer(); };
+      if (currentPanel() !== 'chat' && window.switchPanel) Promise.resolve(window.switchPanel('chat')).then(reopen, reopen);
+      else reopen();
+      return;
+    }
+    if (e.target.closest('.sidebar, .session-item, #btnNewChat, #btnTitlebarNewChat, #btnHamburger, .gx-search')) fromMore = false;
+  }, true);
   window.hxMore = { open: openMore, close: closeMore, isOpen: moreOpen };
   // anything else taking the main area closes it: another page opening, or a chat / row picked in the drawer
   new MutationObserver(() => {

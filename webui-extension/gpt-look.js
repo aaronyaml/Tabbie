@@ -460,24 +460,20 @@
       if (rest) groups.push(rest);
       idx.innerHTML = `<h1 class="gx-set-title">Settings</h1>` + groups.map((g) => `<div class="gx-set-group">${g}</div>`).join('');
     }
-    // inside a section: a round back button to the index, with the section's name
-    let back = host.querySelector(':scope > .gx-set-back');
+    // inside a section: a round back button to the index, in the title bar beside the menu button (where Back
+    // to chats sits on the index). It lives in the title bar itself: inside the page the bar covered it and
+    // swallowed the tap.
+    let back = $('.gx-set-back');
     if (!back) {
       back = document.createElement('button');
       back.type = 'button';
       back.className = 'gx-set-back gx-circ';
       back.setAttribute('aria-label', 'All settings');
       back.innerHTML = icon('ArrowLeft01Icon', 22);
-      back.addEventListener('click', () => { setIndex = true; settings(); });
-      host.prepend(back);
+      back.addEventListener('click', () => { setIndex = true; settings(); const h = $('#mainSettings'), m = h && h.querySelector('.settings-main'); if (m) m.scrollTop = 0; if (h) h.scrollTop = 0; });
     }
-    // sits in the title bar row, right of the menu button (where Back to chats sits on the index)
-    const hb = $('#btnHamburger');
-    if (hb && hb.getClientRects().length) {
-      const r = hb.getBoundingClientRect();
-      back.style.setProperty('--gx-back-top', `${Math.round(r.top + (r.height - 48) / 2)}px`);
-      back.style.setProperty('--gx-back-left', `${Math.round(r.right + 10)}px`);
-    }
+    const tb = $('.app-titlebar');
+    if (tb && back.parentNode !== tb) tb.prepend(back);
   }
 
   // ── keep it all in place (upstream re-renders freely) ───────────────────
