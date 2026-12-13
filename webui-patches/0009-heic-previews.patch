@@ -78,7 +78,7 @@ diff --git a/api/heic_preview.py b/api/heic_preview.py
 new file mode 100644
 --- /dev/null
 +++ b/api/heic_preview.py
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,118 @@
 +"""Tabbie patch (webui-patches/0009): JPEG previews of HEIC/HEIF photos.
 +
 +Safari shows HEIC natively; Chrome and most other browsers can't decode it. Image tiles, sent messages and the
@@ -119,7 +119,11 @@ new file mode 100644
 +    tmp = dst.with_suffix(".part.jpg")
 +    try:
 +        if shutil.which("sips"):
-+            r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", str(MAX_EDGE),
++            # -Z also enlarges small images: only pass it for photos bigger than MAX_EDGE
++            q = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(src)], capture_output=True, text=True, timeout=30)
++            dims = [int(x.split(":")[1]) for x in q.stdout.splitlines() if x.strip().startswith("pixel") and x.split(":")[1].strip().isdigit()]
++            big = bool(dims) and max(dims) > MAX_EDGE
++            r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", *(["-Z", str(MAX_EDGE)] if big else []),
 +                                str(src), "--out", str(tmp)], capture_output=True, timeout=60)
 +            if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
 +                os.replace(tmp, dst)
