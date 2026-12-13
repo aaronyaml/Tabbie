@@ -12,7 +12,7 @@
  *      upstream's steer uses — which pushes the text into the running turn. Edit-in-place,
  *      remove, reorder, combine and clear stay upstream's.
  *   3. ⌘/Ctrl+Enter in the composer while a turn runs = queue it and push it straight in.
- *      A small "Send now" button beside the send button does the same.
+ *      (No separate "Send now" button in the composer: the one send button queues.)
  *   4. While a Claude Code worker runs, queued messages go straight to it (it reads them at its next
  *      step) and Send now interrupts its current step first. Without a live worker (Codex, or the
  *      hub replying by itself) both fall back to the steer above. Each one Claude takes leaves a
@@ -515,8 +515,7 @@
     return true;
   }
 
-  // ── 3. composer: ⌘/Ctrl+Enter and a small "Send now" button while busy ────
-  let nowBtn = null;
+  // ── 3. composer: ⌘/Ctrl+Enter while busy ─────────────────────────────────
   function composerCanPush() {
     const s = st(), msg = document.getElementById('msg');
     if (!s || !s.busy || !s.activeStreamId || !msg || msg.disabled) return false;
@@ -535,21 +534,10 @@
     if (last) await pushNow(sid, last._queued_at);
     return true;
   }
+  // One send button: the small "Send now" beside it is gone (the normal send queues while a reply runs, and a
+  // queued row keeps its own Send now). Clear any copy an older build left in the composer.
   function syncNowBtn() {
-    const send = document.getElementById('btnSend');
-    if (!send) return;
-    if (!nowBtn || !nowBtn.isConnected) {
-      nowBtn = document.createElement('button');
-      nowBtn.type = 'button';
-      nowBtn.className = 'hxq-composer-now';
-      nowBtn.innerHTML = icon('ArrowUp02Icon', 14) + '<span>Send now</span>';
-      nowBtn.title = `Push into the running reply (${CHORD})`;
-      nowBtn.setAttribute('aria-label', 'Send now: push into the running reply');
-      nowBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep composer focus
-      nowBtn.addEventListener('click', () => { composerPushNow(); });
-      send.parentElement.insertBefore(nowBtn, send);
-    }
-    nowBtn.classList.toggle('show', composerCanPush());
+    document.querySelectorAll('.hxq-composer-now').forEach((b) => b.remove());
   }
   function busyPlaceholder() {
     const s = st(), msg = document.getElementById('msg');

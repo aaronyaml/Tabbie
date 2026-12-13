@@ -1,4 +1,4 @@
-/* Hermes — message queue card + "Send now" (pairs with message-queue.js). Restyles upstream's
+/* Hermes — message queue card + its "Send now" rows (pairs with message-queue.js). Restyles upstream's
  * #queueCard / #queuePill to the Apple skin: one floating raised card, quiet header, roomy rows. */
 
 /* card: floats above the composer like the composer itself */
@@ -67,7 +67,7 @@
 :root:root #queueCard .queue-card-badges { opacity: 1; color: var(--hx-text-2, var(--muted)); font-size: 11px; }
 
 /* "Send now" — the one accented action in the card */
-.hxq-now, .hxq-composer-now {
+.hxq-now {
   display: inline-flex; align-items: center; gap: 4px;
   flex-shrink: 0;
   border: 0; cursor: pointer;
@@ -79,15 +79,11 @@
   transition: background .15s ease, opacity .15s ease, transform .1s ease;
 }
 .hxq-now { padding: 6px 10px 6px 8px; }
-.hxq-now:hover, .hxq-composer-now:hover { background: var(--hx-tint-strong, rgba(48,84,253,.16)); }
-.hxq-now:active, .hxq-composer-now:active { transform: scale(.96); }
+.hxq-now:hover { background: var(--hx-tint-strong, rgba(48,84,253,.16)); }
+.hxq-now:active { transform: scale(.96); }
 .hxq-now:disabled { opacity: .5; cursor: progress; }
-.hxq-now:focus-visible, .hxq-composer-now:focus-visible { outline: 2px solid var(--focus-ring-strong, var(--accent)); outline-offset: 2px; }
+.hxq-now:focus-visible { outline: 2px solid var(--focus-ring-strong, var(--accent)); outline-offset: 2px; }
 
-/* composer: small pill left of the send button, only while a reply runs and there is a draft */
-.hxq-composer-now { display: none; height: 32px; padding: 0 12px 0 10px; margin-right: 6px; }
-.hxq-composer-now.show { display: inline-flex; animation: hxqIn .16s var(--hx-ease, ease-out); }
-@keyframes hxqIn { from { opacity: 0; transform: translateX(4px); } to { opacity: 1; transform: none; } }
 
 /* collapsed state pill: same floating card language */
 :root:root .queue-pill-outer { padding: 0 16px; }
@@ -119,11 +115,9 @@
   .hxq-now { min-width: 40px; min-height: 40px; justify-content: center; }
   :root:root .queue-pill { min-height: 40px; padding: 0 16px; align-items: center; }
   :root:root #queueCard .queue-card-icon-btn, :root:root #queueCard .queue-card-btn, .hxq-now { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-  .hxq-composer-now span { display: none; }
-  .hxq-composer-now { width: 32px; padding: 0; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:root #queueCard .queue-card-inner, .hxq-composer-now.show { transition: none; animation: none; }
+  :root:root #queueCard .queue-card-inner { transition: none; animation: none; }
 }
 /* the per-row model label is noise here; keep the attachment count */
 :root:root #queueCard .queue-card-badges > span:not(.queue-card-file-badge) { display: none; }

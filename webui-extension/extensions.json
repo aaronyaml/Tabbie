@@ -391,11 +391,11 @@
       "id": "message-queue",
       "name": "Message queue & send now",
       "scripts": [
-        "message-queue.js?v=8",
+        "message-queue.js?v=9",
         "run-replay.js?v=1"
       ],
       "stylesheets": [
-        "message-queue.css?v=5",
+        "message-queue.css?v=6",
         "run-replay.css?v=1"
       ]
     },
