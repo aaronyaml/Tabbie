@@ -17,8 +17,8 @@
   // allowed media root. Each clip is fetched once into a blob URL so loops never re-request it.
   // Clip sets: Tabbie on the empty state; others (Zoetie, motion.js) on any element with data-buddy.
   const SETS = {
-    tabbie: { dir: `${(window.HX_LOCAL || {}).hermes || ''}/brand/avatar/idle/web`, v: '4' },
-    zoetie: { dir: `${(window.HX_LOCAL || {}).hermes || ''}/brand/avatar/motion/web`, v: '1' },
+    tabbie: { dir: `${(window.HX_LOCAL || {}).hermes || ''}/brand/avatar/idle/web`, v: '5' },
+    zoetie: { dir: `${(window.HX_LOCAL || {}).hermes || ''}/brand/avatar/motion/web`, v: '2' },
   };
   const LOGOS = '.empty-logo, [data-buddy]';
   const setOf = (logo) => (SETS[logo.dataset.buddy] ? logo.dataset.buddy : 'tabbie');

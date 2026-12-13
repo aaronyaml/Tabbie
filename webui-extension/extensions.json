@@ -178,7 +178,7 @@
       "id": "idle-buddy",
       "name": "Idle buddy animation",
       "scripts": [
-        "idle-buddy.js?v=8"
+        "idle-buddy.js?v=9"
       ],
       "stylesheets": []
     },
