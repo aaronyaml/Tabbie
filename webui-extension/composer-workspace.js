@@ -94,7 +94,10 @@
     window.hxPop.adopt(dd, {
       anchor: () => {
         const chip = document.getElementById('composerWorkspaceChip');
-        return chip && chip.getClientRects().length ? chip : document.getElementById('composerWorkspaceGroup');
+        if (chip && chip.getClientRects().length) return chip;
+        // the chip is hidden (gpt-look.js opens the picker from the + menu): sit by the +
+        const group = document.getElementById('composerWorkspaceGroup');
+        return group && group.getClientRects().length ? group : document.getElementById('btnAttach');
       },
       close: () => { if (typeof window.closeWsDropdown === 'function') window.closeWsDropdown(); },
       width: 320,

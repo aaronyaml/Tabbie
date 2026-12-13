@@ -294,11 +294,14 @@
     const waiting = !live && !offline && !pending && !notice;
     chip.classList.toggle('is-waiting', waiting);
     const label = waiting ? 'Model' : nameOf(choice);
+    // the effort in grey after the name ("Opus Latest Medium"), only when one is picked
+    const eff = !waiting && choice.effort ? (EFFORT_LABEL[choice.effort] || choice.effort) : '';
     chip.innerHTML = `<span class="hx-mp-chip-ic">${icon(iconFor(choice.provider, catalog.providers[choice.provider]), 15)}</span>`
       + `<span class="hx-mp-chip-label">${esc(label)}</span>`
+      + (eff ? `<span class="hx-mp-chip-eff">${esc(eff)}</span>` : '')
       + `<span class="hx-mp-chip-chev">${icon('ArrowDown01Icon', 12)}</span>`;
     chip.title = 'Model for this conversation';
-    chip.setAttribute('aria-label', 'Model: ' + label);
+    chip.setAttribute('aria-label', 'Model: ' + label + (eff ? `, ${eff} effort` : ''));
   }
 
   // ── panel ───────────────────────────────────────────────────────────────

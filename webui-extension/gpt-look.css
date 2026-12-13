@@ -1,0 +1,260 @@
+/* Tabbie: the ChatGPT-app look (gpt-look.js). Loaded last, so it wins ties; ids and !important where
+ * upstream, apple-skin, glass, pwa-polish or sidebar set the same thing.
+ * Both themes: neutral greys, no navy tint, no glow or gradient ring. Dark is pure black.
+ * Phones (<=640px): floating round title-bar buttons, slim empty composer, big drawer, search sheet,
+ * settings index. Desktop keeps its layout, with the same colours, composer labels and + menu. */
+
+/* ═══════════════════════════ palette ═══════════════════════════ */
+:root:root:root {
+  --gx-blue: #339CFF;
+  --gx-circ: #F4F4F4;
+  --gx-circ-line: rgba(0,0,0,.05);
+  --gx-circ-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06);
+  --hx-bg: #FFFFFF;
+  --hx-bg-2: #F9F9F9;
+  --hx-fill: #F4F4F4;
+  --hx-fill-2: #ECECEC;
+  --hx-raised: #FFFFFF;
+  --hx-hair: #E8E8E8;
+  --hx-text: #0D0D0D;
+  --hx-text-2: #6E6E73;
+  --hx-user: #F1F1F1;
+  --hx-wing: transparent;
+}
+:root:root:root.dark {
+  --gx-circ: #1B1B1B;
+  --gx-circ-line: rgba(255,255,255,.08);
+  --gx-circ-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.5);
+  --hx-bg: #000000;
+  --hx-bg-2: #0B0B0B;
+  --hx-fill: #212121;
+  --hx-fill-2: #2F2F2F;
+  --hx-raised: #1B1B1B;
+  --hx-hair: #262626;
+  --hx-line: #5C5C5C;
+  --hx-text: #F5F5F5;
+  --hx-text-2: #9B9B9B;
+  --hx-glass: rgba(0,0,0,.72);
+  --hx-user: #2F2F2F;
+  --code-bg: #0F0F0F;
+}
+/* user bubble text stays readable on the neutral grey */
+:root:root:root .user-msg .msg-body, :root:root:root .msg-row.user .msg-body { color: var(--hx-text); }
+
+/* no glow behind the chat and no gradient ring round the composer */
+html.hx-glass #mainChat::before, html.hx-glass #mainChat::after,
+html.hx-glass main.main[class*="showing-"]::before, html.hx-glass.hx-side-page main.main::before { display: none !important; }
+.composer-box > .hx-neon, .composer-box::after { display: none !important; }
+
+/* ═══════════════════════════ composer ═══════════════════════════ */
+html #composerBox.composer-box {
+  border-radius: 28px !important; background: var(--hx-fill) !important; border: 1px solid var(--gx-circ-line) !important;
+  box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html #composerBox.composer-box:focus-within { border-color: var(--gx-circ-line) !important; outline: none !important; }
+:root:not(.dark) #composerBox.composer-box:focus-within { border-color: #E3E3E3 !important; }
+:root:not(.dark) #composerBox.composer-box { background: #FFFFFF !important; border-color: #E3E3E3 !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.06) !important; }
+
+/* the workspace chip leaves the bar: it lives in the + menu now */
+html #composerMobileConfigBtn, html #composerWorkspaceGroup, html .composer-ws-wrap { display: none !important; }
+
+/* + and mic: plain, in the text colour */
+html .composer-footer #btnAttach {
+  width: 40px !important; height: 40px !important; min-width: 40px !important; border-radius: 50% !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--hx-text) !important; opacity: 1 !important;
+}
+html .composer-footer #btnAttach svg { width: 24px !important; height: 24px !important; stroke-width: 1.6 !important; }
+html .composer-footer .composer-right button#btnMic.mic-btn { width: 40px !important; height: 40px !important; min-width: 40px !important;
+  max-height: 40px !important; flex-basis: 40px !important; color: var(--hx-text) !important; }
+html .composer-footer .composer-right button#btnMic.mic-btn svg { width: 22px !important; height: 22px !important; }
+html .composer-footer #btnAttach:active, html .composer-footer .composer-right button#btnMic.mic-btn:active { background: var(--hover-bg) !important; }
+
+/* + : a plain plus everywhere (desktop showed a paperclip) */
+@media (min-width: 641px) {
+  html .composer-footer button#btnAttach.icon-btn { position: relative; }
+  html .composer-footer button#btnAttach.icon-btn > svg { display: none !important; }
+  html .composer-footer button#btnAttach.icon-btn::before { content: "" !important; display: block !important; position: absolute; left: 50%; top: 50%;
+    width: 20px !important; height: 20px !important; transform: translate(-50%, -50%) !important; -webkit-mask: none !important; mask: none !important;
+    background: linear-gradient(currentColor, currentColor) center / 18px 1.7px no-repeat, linear-gradient(currentColor, currentColor) center / 1.7px 18px no-repeat !important; }
+  html .composer-footer button#btnAttach.icon-btn::after { content: none !important; }
+}
+
+/* send: a round blue button with an up arrow */
+html .composer-footer .composer-right button#btnSend.send-btn {
+  width: 40px !important; height: 40px !important; min-width: 40px; max-width: 40px; border-radius: 50% !important;
+  background: var(--gx-blue) !important; color: #fff !important; border: 0 !important; box-shadow: none !important; position: relative;
+}
+html .composer-footer .composer-right button#btnSend.send-btn > svg { opacity: 0 !important; }
+html .composer-footer .composer-right button#btnSend.send-btn::before {
+  content: '' !important; display: block !important; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html .composer-footer .composer-right button#btnSend.send-btn:active { filter: brightness(.92); }
+
+/* model: "Opus Latest" in the text colour, then the effort in grey; no icon, no chevron, no pill */
+html #hxModelChip.hx-mp-chip { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 8px !important; gap: 5px !important; }
+html #hxModelChip .hx-mp-chip-ic, html #hxModelChip .hx-mp-chip-chev { display: none !important; }
+html #hxModelChip .hx-mp-chip-label { color: var(--hx-text) !important; font-size: 15px !important; font-weight: 500 !important; letter-spacing: -0.01em; }
+html #hxModelChip .hx-mp-chip-eff { color: var(--hx-text-2); font-size: 15px; font-weight: 400; letter-spacing: -0.01em; white-space: nowrap; }
+
+/* + menu: the shared menu look (sidebar's .hx-more-menu), with the workspace's name on its row */
+.gx-plus-menu { position: fixed; z-index: 10050; }
+.gx-plus-menu .hx-more-item { display: flex; align-items: center; gap: 12px; }
+.gx-plus-menu .gx-menu-val { margin-left: auto; color: var(--hx-text-2); font-size: 14px; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-plus-menu .gx-menu-chev { display: inline-flex; color: var(--hx-text-2); }
+.gx-plus-menu .gx-menu-chev svg { width: 14px; height: 14px; }
+
+@media (max-width: 640px) {
+  html #hxModelChip .hx-mp-chip-label, html #hxModelChip .hx-mp-chip-eff { font-size: 16px !important; }
+  html #composerBox.composer-box { margin: 0 6px; }
+  /* the + in the text colour, a little bigger, like ChatGPT's */
+  html .composer-footer button#btnAttach.icon-btn { width: 40px !important; height: 40px !important; min-width: 40px !important;
+    min-height: 40px !important; max-height: 40px !important; flex: 0 0 40px !important; color: var(--hx-text) !important; }
+  html .composer-footer button#btnAttach.icon-btn::before { width: 22px !important; height: 22px !important;
+    background: linear-gradient(currentColor, currentColor) center / 20px 1.8px no-repeat, linear-gradient(currentColor, currentColor) center / 1.8px 20px no-repeat !important; }
+  html #composerBox > textarea#msg { font-size: 17px !important; padding: 14px 18px 2px !important; }
+  html .composer-footer { padding: 2px 8px 8px 6px !important; }
+
+  /* empty: one slim pill, + · Ask anything · mic. Footer and its groups dissolve into the box's row. */
+  html.gx-empty #composerBox.composer-box { display: flex !important; flex-direction: row !important; align-items: center !important;
+    min-height: 56px !important; padding: 0 8px !important; border-radius: 28px !important; }
+  html.gx-empty #composerBox .composer-footer, html.gx-empty #composerBox .composer-left,
+  html.gx-empty #composerBox .composer-right { display: contents !important; }
+  html.gx-empty #composerBox .composer-left > :not(#btnAttach):not(input) { display: none !important; }
+  html.gx-empty #composerBox #btnAttach { order: 0; flex: none; }
+  html.gx-empty #composerBox > textarea#msg { order: 1; flex: 1 1 auto; min-width: 0; height: 24px !important; min-height: 24px !important;
+    max-height: 24px !important; padding: 0 8px !important; line-height: 24px !important; text-align: center; overflow: hidden !important; resize: none; }
+  html.gx-empty #composerBox .composer-right > * { order: 2; flex: none; }
+  html.gx-empty #composerBox textarea#msg::placeholder { color: var(--hx-text-2); opacity: 1; }
+}
+
+/* ═══════════════════════════ home ═══════════════════════════ */
+.hx-name { background: none !important; -webkit-text-fill-color: currentColor !important; color: inherit !important; }
+#emptyState .gx-sub { margin: 4px 0 0; color: var(--hx-text-2); font-weight: 400; letter-spacing: -0.01em; }
+#emptyState .empty-logo { display: none !important; }
+@media (min-width: 641px) {
+  #emptyState:not([style*="none"]) { flex-direction: column !important; gap: 0 !important; text-align: center !important; }
+  #emptyState h2 { font-size: 26px !important; font-weight: 500 !important; }
+  #emptyState .gx-sub { font-size: 26px; }
+}
+@media (max-width: 640px) {
+  #emptyState h2 { font-size: 22px !important; font-weight: 500 !important; letter-spacing: -0.01em !important; margin: 0 !important; }
+  #emptyState .gx-sub { font-size: 22px; }
+  #emptyState { text-align: center; }
+  #hxHome { display: none !important; }
+}
+
+/* ═══════════════════ phones: title bar, drawer, search, settings ═══════════════════ */
+@media (max-width: 640px) {
+  /* title bar: no bar, just two floating round buttons (and Back beside the menu on other pages) */
+  html .app-titlebar, html.hx-scrolled .app-titlebar {
+    background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    border-bottom-color: transparent !important; box-shadow: none !important; height: 60px !important;
+  }
+  html.gx-chat .app-titlebar-title, html.gx-set-index .app-titlebar-title, html.gx-set-pane .app-titlebar-title { visibility: hidden; }
+  html .app-titlebar-hamburger, html .app-titlebar-new-chat, html .app-titlebar > .hx-main-back, .gx-circ {
+    width: 48px !important; height: 48px !important; min-width: 48px; border-radius: 50% !important; padding: 0 !important;
+    display: inline-grid; place-items: center; background: var(--gx-circ) !important; color: var(--hx-text) !important; opacity: 1 !important;
+    border: 1px solid var(--gx-circ-line) !important; box-shadow: var(--gx-circ-shadow) !important; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html .app-titlebar > .hx-main-back { left: 68px; bottom: 6px; }
+  /* Files / Agents in a chat: the same round buttons, beside New chat */
+  html .app-titlebar .hx-agents-pill.is-inbar { width: 48px !important; height: 48px !important; min-width: 48px !important; padding: 0 !important;
+    border-radius: 50% !important; display: inline-grid !important; place-items: center; background: var(--gx-circ) !important;
+    color: var(--hx-text) !important; border: 1px solid var(--gx-circ-line) !important; box-shadow: var(--gx-circ-shadow) !important; }
+  html .app-titlebar .hx-agents-pill.is-inbar svg { width: 21px !important; height: 21px !important; }
+  html .app-titlebar .hx-agents-pill.is-inbar > span:not(:has(svg)) { display: none !important; }
+  html .app-titlebar > .hx-main-back span { display: none; }
+  html .app-titlebar-hamburger:active, html .app-titlebar-new-chat:active, .gx-circ:active { transform: scale(.96); }
+  html .app-titlebar-hamburger svg, html .app-titlebar-new-chat svg { width: 22px !important; height: 22px !important; }
+
+  /* drawer: big top rows, plain list, floating buttons at the bottom */
+  html aside.sidebar { background: var(--hx-bg) !important; }
+  html .sidebar .hx-side-brand, html .sidebar .panel-head-btn.mobile-sidebar-close { display: none !important; }
+  html .sidebar .hx-side-frame-top { padding-top: 4px; }
+  html .sidebar .hx-side-top [data-act="new"] { display: none !important; }
+  html .sidebar .hx-side-top .hx-side-row { height: 54px !important; min-height: 54px; gap: 16px; padding: 0 14px;
+    font-size: 21px !important; font-weight: 600 !important; letter-spacing: -0.01em; }
+  html .sidebar .hx-side-top .hx-side-row svg { width: 26px !important; height: 26px !important; color: var(--hx-text) !important; }
+  html .sidebar .hx-side-top .hx-side-row.is-on { background: transparent; }
+  html .sidebar .hx-side-h { margin-top: 22px; height: 36px; padding: 0 14px; font-size: 16px; font-weight: 600; color: var(--hx-text); }
+  html .sidebar .hx-side .hx-side-row { font-size: 17px; height: 46px; padding: 0 14px; }
+  html #sessionList .session-item { height: 46px !important; min-height: 46px !important; padding-left: 14px !important; background: transparent !important; }
+  html #sessionList .session-item .session-title { font-size: 17px !important; font-weight: 400 !important; color: var(--hx-text) !important; }
+  html #sessionList .session-item.active { background: var(--hx-fill) !important; border-radius: 14px; }
+  html #sessionList { padding-bottom: 110px !important; }
+  html .sidebar .hx-side-foot { display: none !important; }
+  .gx-drawer-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;
+    padding: 28px 16px calc(env(safe-area-inset-bottom, 0px) + 12px); pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--hx-bg) 45%); }
+  .gx-drawer-foot > * { pointer-events: auto; }
+  .gx-new { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px 0 20px; border: 0; border-radius: 26px;
+    background: var(--gx-blue); color: #fff; font: 600 18px/1 var(--font-ui, -apple-system, system-ui); cursor: pointer;
+    box-shadow: 0 6px 18px rgba(51,156,255,.3); -webkit-tap-highlight-color: transparent; }
+  .gx-new svg { width: 22px; height: 22px; }
+  .gx-new:active { filter: brightness(.94); transform: scale(.98); }
+  .gx-pair { display: inline-flex; gap: 0; border-radius: 30px; background: var(--gx-circ); border: 1px solid var(--gx-circ-line);
+    box-shadow: var(--gx-circ-shadow); padding: 2px; }
+  .gx-pair .gx-circ { width: 52px !important; height: 52px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+
+  /* settings: an index of grouped rows; a section shows with a round back button */
+  html:not(.gx-set-index) .gx-set-idx, html:not(.gx-set-pane) .gx-set-back { display: none !important; }
+  html.gx-set-index #mainSettings > .settings-main, html.gx-set-index #settingsSectionDropdown,
+  html.gx-set-index #mainSettings .settings-mobile-nav { display: none !important; }
+  html.gx-set-pane .app-titlebar > .hx-main-back { display: none !important; }
+  html.gx-set-index #mainSettings, html.gx-set-pane #mainSettings { overflow-y: auto; }
+  .gx-set-idx { padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+  .gx-set-title { margin: 4px 6px 18px; font: 700 30px/1.1 var(--font-ui, -apple-system, system-ui); letter-spacing: -0.02em; color: var(--hx-text); }
+  .gx-set-group { margin-bottom: 22px; border-radius: 26px; background: var(--hx-fill); border: 1px solid var(--gx-circ-line); overflow: hidden; }
+  :root:not(.dark) .gx-set-group { background: var(--hx-bg-2); }
+  .gx-set-row { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 58px; padding: 0 18px 0 20px;
+    border: 0; background: transparent; color: var(--hx-text); font: 400 18px/1.2 var(--font-ui, -apple-system, system-ui); text-align: left;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .gx-set-row:active { background: var(--hover-bg); }
+  .gx-set-row + .gx-set-row::before { content: ''; position: absolute; top: 0; left: 62px; right: 0; height: 1px; background: var(--hx-hair); }
+  .gx-set-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; color: var(--hx-text); }
+  .gx-set-ic svg { width: 24px; height: 24px; }
+  .gx-set-lb { flex: 1; min-width: 0; }
+  .gx-set-chev { display: inline-flex; color: var(--hx-text-2); }
+  html #mainSettings > .gx-set-back.gx-circ { position: fixed; z-index: 60; top: var(--gx-back-top, 62px); left: var(--gx-back-left, 68px);
+    width: 48px !important; height: 48px !important; min-height: 48px !important; max-height: 48px !important; margin: 0; }
+  html.gx-set-pane #mainSettings .settings-field { background: var(--hx-fill) !important; border: 1px solid var(--gx-circ-line) !important; border-radius: 22px !important; }
+  :root:not(.dark).gx-set-pane #mainSettings .settings-field { background: var(--hx-bg-2) !important; }
+}
+
+/* ═══════════════════════════ search sheet ═══════════════════════════ */
+.gx-search { position: fixed; inset: 0; z-index: 10040; display: flex; flex-direction: column; background: var(--hx-bg); color: var(--hx-text);
+  opacity: 0; transform: translateY(12px); transition: opacity .2s ease, transform .24s cubic-bezier(.32,.72,0,1); }
+.gx-search.is-in { opacity: 1; transform: none; }
+.gx-s-scroll { flex: 1; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px 12px; }
+.gx-s-head { margin: 0 4px 14px; font: 600 18px/1.2 var(--font-ui, -apple-system, system-ui); letter-spacing: -0.01em; }
+.gx-s-list { display: flex; flex-direction: column; gap: 6px; }
+.gx-s-row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 6px 4px; border: 0; border-radius: 14px; background: transparent;
+  color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.gx-s-row:active, .gx-s-row:hover { background: var(--hover-bg); }
+.gx-s-ic { display: inline-grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 14px; background: var(--hx-fill);
+  border: 1px solid var(--gx-circ-line); color: var(--hx-text); }
+.gx-s-ic svg { width: 24px; height: 24px; }
+.gx-s-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gx-s-txt b { font: 400 18px/1.25 var(--font-ui, -apple-system, system-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-s-txt small { font-size: 15px; color: var(--hx-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-s-none { margin: 8px 4px; color: var(--hx-text-2); font-size: 15px; }
+.gx-s-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  margin-bottom: var(--gx-kb, 0px); }
+.gx-s-field { flex: 1; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px; border-radius: 26px;
+  background: var(--gx-circ); border: 1px solid var(--gx-circ-line); box-shadow: var(--gx-circ-shadow); color: var(--hx-text); }
+.gx-s-field svg { width: 22px; height: 22px; flex: none; }
+.gx-s-field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--hx-text);
+  font: 400 18px/1 var(--font-ui, -apple-system, system-ui); -webkit-appearance: none; appearance: none; }
+.gx-s-field input::-webkit-search-cancel-button { display: none; }
+.gx-s-field input::placeholder { color: var(--hx-text-2); }
+.gx-search .gx-circ { width: 52px; height: 52px; min-width: 52px; border-radius: 50%; display: inline-grid; place-items: center; padding: 0;
+  background: var(--gx-circ); color: var(--hx-text); border: 1px solid var(--gx-circ-line); box-shadow: var(--gx-circ-shadow); cursor: pointer; }
+@media (min-width: 641px) {
+  .gx-s-scroll, .gx-s-bar { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+  .gx-drawer-foot, .gx-set-idx, .gx-set-back { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .gx-search { transition: none; transform: none; } }

@@ -353,7 +353,7 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=34"
+        "model-picker.js?v=35"
       ],
       "stylesheets": [
         "model-picker.css?v=19"
@@ -363,7 +363,7 @@
       "id": "composer-workspace",
       "name": "Workspace chip and menu (matches the model picker)",
       "scripts": [
-        "composer-workspace.js?v=4"
+        "composer-workspace.js?v=5"
       ],
       "stylesheets": [
         "composer-workspace.css?v=5"
@@ -561,6 +561,16 @@
       ],
       "stylesheets": [
         "setup-news.css?v=1"
+      ]
+    },
+    {
+      "id": "gpt-look",
+      "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
+      "scripts": [
+        "gpt-look.js?v=1"
+      ],
+      "stylesheets": [
+        "gpt-look.css?v=1"
       ]
     }
   ]

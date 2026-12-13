@@ -98,50 +98,24 @@ def run(tag, w, h, mobile):
     check(st["afterWrap"], f"{tag}: chip stays straight after the workspace control after upstream reorders the row", st["row"])
     check(not st["divider"], f"{tag}: no divider splits the model chip off", st["row"])
     ids = [b["id"] for b in st["row"]]
-    if not mobile:
-        check(ids.index("hxModelChip") == ids.index("composer-ws-wrap") + 1, f"{tag}: model chip comes straight after the workspace chip: {ids}")
-        wsr = st["wsChip"]["r"]; gap = round(st["chip"]["l"] - wsr, 1)
-        check(abs(gap - st["rowGap"]) < 0.6, f"{tag}: workspace -> model gap ({gap}px) is the row gap ({st['rowGap']}px)", st["row"])
-        gaps = [round(b["l"] - a["r"], 1) for a, b in zip(st["row"], st["row"][1:])]
-        check(all(abs(g - st["rowGap"]) < 0.6 for g in gaps), f"{tag}: every gap in the row is the same ({gaps})", st["row"])
-    else:
-        check("composerMobileConfigBtn" in ids and ids.index("hxModelChip") == ids.index("composerMobileConfigBtn") + 1,
-              f"{tag}: phone: model chip right after the workspace pill: {ids}")
-        lk = js("""(() => { const a=document.getElementById('btnAttach'), r=a.getBoundingClientRect(), p=getComputedStyle(a,'::before');
-          const bg=(id)=>getComputedStyle(document.getElementById(id)).backgroundColor;
-          const ac=getComputedStyle(a), mc=getComputedStyle(document.getElementById('hxModelChip'));
-          const bars=(p.backgroundSize||'').match(/[\d.]+px/g)||[];
-          return {w:r.width, h:r.height, plus: p.display!=='none' && p.content!=='none' && parseFloat(p.width)>0,
-            pill: bg('composerMobileConfigBtn'), chip: bg('hxModelChip'), attach: bg('btnAttach'), border: ac.borderTopWidth, shadow: ac.boxShadow,
-            color: ac.color, chipColor: mc.color, opacity: ac.opacity, chipOpacity: mc.opacity, bars: bars.map(parseFloat)}; })()""")
-        check(abs(lk["w"] - lk["h"]) < 0.5, f"{tag}: phone: + button is a circle ({lk['w']}x{lk['h']})", lk)
-        check(lk["plus"], f"{tag}: phone: + button shows its plus", lk)
-        clear = lambda c: c in ("transparent", "rgba(0, 0, 0, 0)")
-        check(clear(lk["pill"]) and clear(lk["chip"]), f"{tag}: phone: workspace and model have no pill behind them", lk)
-        check(clear(lk["attach"]) and lk["border"] == "0px" and lk["shadow"] == "none", f"{tag}: phone: + has no background behind it", lk)
-        check(lk["color"] == lk["chipColor"] and lk["opacity"] == lk["chipOpacity"], f"{tag}: phone: + is the same colour as Opus Latest", lk)
-        check(lk["bars"][1:2] == [1.6] and lk["bars"][2:3] == [1.6], f"{tag}: phone: plus strokes are text weight (1.6px, the stem of the 14px/500 text)", lk)
-        # General and Opus Latest: identical type, colour, size, icon and chevron
-        same = js("""(() => { const g=document.getElementById('composerMobileConfigBtn'), m=document.getElementById('hxModelChip');
-          const P=['color','fontSize','fontWeight','fontFamily','letterSpacing','lineHeight','opacity','backgroundColor','height','paddingLeft','paddingRight','columnGap'];
-          const st=(el)=>{ if(!el) return null; const c=getComputedStyle(el), r=el.getBoundingClientRect(), o={h: Math.round(r.height*10)/10, mid: Math.round((r.top+r.height/2)*10)/10};
-            P.forEach(k=>o[k]=c[k]); return o; };
-          const pairs={button:[g,m], label:[g.querySelector('.hx-ws-label'), m.querySelector('.hx-mp-chip-label')],
-            icon:[g.querySelector('.hx-wsc-ic svg'), m.querySelector('.hx-mp-chip-ic svg')], chevron:[g.querySelector('.hx-wsc-chev'), m.querySelector('.hx-mp-chip-chev')],
-            chevronSvg:[g.querySelector('.hx-wsc-chev svg'), m.querySelector('.hx-mp-chip-chev svg')]};
-          const out={}; for (const [k,[a,b]] of Object.entries(pairs)) { const A=st(a), B=st(b);
-            out[k] = !A||!B ? {missing: [!!A, !!B]} : Object.fromEntries(Object.keys(A).filter(p=>p!=='paddingLeft'&&p!=='paddingRight'||k==='button').filter(p=>A[p]!==B[p]).map(p=>[p,[A[p],B[p]]])); }
-          out.text=(g.querySelector('.hx-ws-label')||{}).textContent; out.oldIcon=getComputedStyle(g.querySelector('.hx-ws-label'),'::before').display; return out; })()""")
-        for part in ("button", "label", "icon", "chevron", "chevronSvg"):
-            check(same[part] == {}, f"{tag}: phone: General's {part} matches Opus Latest's exactly", same[part])
-        check(same["oldIcon"] == "none", f"{tag}: phone: General shows one folder icon, not apple-skin's mask as well", same)
-        # the + -> General gap reads the same as General -> Opus Latest (the plus glyph to the folder icon,
-        # vs the end of General's chevron to the model icon; the + has no fill, so its 36px circle isn't seen)
-        sp = js("""(() => { const R=(s)=>document.querySelector(s).getBoundingClientRect();
-          const plus=R('#btnAttach'), fold=R('#composerMobileConfigBtn .hx-wsc-ic svg'), chev=R('#composerMobileConfigBtn .hx-wsc-chev svg'), brain=R('#hxModelChip .hx-mp-chip-ic svg');
-          const glyph=parseFloat(getComputedStyle(document.getElementById('btnAttach'),'::before').backgroundSize);
-          return {plusToGeneral: Math.round((fold.left-(plus.left+plus.width/2+glyph/2))*10)/10, generalToModel: Math.round((brain.left-chev.right)*10)/10}; })()""")
-        check(abs(sp["plusToGeneral"] - sp["generalToModel"]) < 1, f"{tag}: phone: + -> General gap ({sp['plusToGeneral']}px) matches General -> Opus Latest ({sp['generalToModel']}px)", sp)
+    # ChatGPT-style bar (gpt-look.css): the workspace moved into the + menu, so the row is + then the model
+    check(st["wsChip"] is None and "composerMobileConfigBtn" not in ids and "composer-ws-wrap" not in ids,
+          f"{tag}: no workspace chip in the bar (it's in the + menu): {ids}", st["row"])
+    check("btnAttach" in ids and ids.index("hxModelChip") == ids.index("btnAttach") + 1, f"{tag}: model chip comes straight after the +: {ids}")
+    gaps = [round(b["l"] - a["r"], 1) for a, b in zip(st["row"], st["row"][1:])]
+    check(all(abs(g - st["rowGap"]) < 0.6 for g in gaps), f"{tag}: every gap in the row is the same ({gaps})", st["row"])
+    lk = js("""(() => { const a=document.getElementById('btnAttach'), r=a.getBoundingClientRect(), p=getComputedStyle(a,'::before');
+      const m=document.getElementById('hxModelChip'), ac=getComputedStyle(a), mc=getComputedStyle(m), lc=getComputedStyle(m.querySelector('.hx-mp-chip-label'));
+      const shown=(s)=>{ const e=m.querySelector(s); return !!e && e.getClientRects().length>0; };
+      return {w:r.width, h:r.height, plus: p.display!=='none' && p.content!=='none' && parseFloat(p.width)>0, svg: [...a.querySelectorAll('svg')].some(s=>s.getClientRects().length),
+        attach: ac.backgroundColor, chip: mc.backgroundColor, border: ac.borderTopWidth, shadow: ac.boxShadow,
+        color: ac.color, labelColor: lc.color, icon: shown('.hx-mp-chip-ic'), chev: shown('.hx-mp-chip-chev')}; })()""")
+    clear = lambda c: c in ("transparent", "rgba(0, 0, 0, 0)")
+    check(abs(lk["w"] - lk["h"]) < 0.5, f"{tag}: + button is a circle ({lk['w']}x{lk['h']})", lk)
+    check(lk["plus"] and not lk["svg"], f"{tag}: + shows a plain plus (no paperclip)", lk)
+    check(clear(lk["attach"]) and lk["border"] == "0px" and lk["shadow"] == "none", f"{tag}: + has no background behind it", lk)
+    check(clear(lk["chip"]) and not lk["icon"] and not lk["chev"], f"{tag}: model is plain text: no pill, icon or chevron", lk)
+    check(lk["color"] == lk["labelColor"], f"{tag}: + is the same colour as the model name", lk)
     box = js("(() => { const r=document.querySelector('.composer-footer').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
     capture_screenshot(os.path.join(SHOTS, f"mp-row-{tag}.png"))
     print("FOOTER", tag, json.dumps(box))

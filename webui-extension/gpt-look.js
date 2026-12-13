@@ -1,0 +1,314 @@
+/* Tabbie: the ChatGPT-app look (plain JS, no build step). Pairs with gpt-look.css, loaded last.
+ * Shapes and layout only; upstream and the other extensions keep every action and all the data.
+ *   composer   html.gx-empty while there's nothing to send: one slim pill (+ · "Ask anything" · mic).
+ *              With text it grows into the card: + · model and effort ("Opus Latest Medium") · mic · send.
+ *   + menu     Take photo (phones) · Choose files · Workspace (the chip's own picker) · Files panel.
+ *              The workspace chip itself is gone from the bar.
+ *   drawer     (phones) big top rows, a plain list, and floating "New" + search / settings buttons.
+ *   search     (phones) a full-screen sheet: recent chats, then title and message matches as you type
+ *              (upstream's /api/sessions/search), with the search field and a round close at the bottom.
+ *   settings   (phones) an index of grouped rows with chevrons; a row opens that section, its round
+ *              back button returns to the index.
+ *   home       a centred two-line greeting.
+ */
+(() => {
+  'use strict';
+  if (window.__gxLook) return;
+  window.__gxLook = true;
+
+  const root = document.documentElement;
+  root.classList.add('hx-gpt');
+  const $ = (s, r) => (r || document).querySelector(s);
+  const icon = (n, s) => (typeof window.hxIcon === 'function' ? window.hxIcon(n, s) : '');
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const phone = () => matchMedia('(max-width: 640px)').matches;
+  const panelNow = () => { try { return typeof _currentPanel !== 'undefined' ? _currentPanel : 'chat'; } catch (_) { return 'chat'; } };
+  const PLACEHOLDER = 'Ask anything';
+
+  // ── composer: empty pill vs card ────────────────────────────────────────
+  function pending() { try { return !!(typeof S !== 'undefined' && S && S.pendingFiles && S.pendingFiles.length); } catch (_) { return false; } }
+  function syncEmpty() {
+    const msg = $('#msg');
+    if (!msg) return;
+    const empty = !msg.value.trim() && !pending();
+    if (root.classList.contains('gx-empty') !== empty) root.classList.toggle('gx-empty', empty);
+    if (msg.placeholder !== PLACEHOLDER && !/^(Queue|Reply|Answer)/i.test(msg.placeholder)) msg.placeholder = PLACEHOLDER;
+  }
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'msg') syncEmpty(); }, true);
+
+  // ── + menu ──────────────────────────────────────────────────────────────
+  let menu = null;
+  function closeMenu() {
+    if (!menu) return;
+    const m = menu; menu = null;
+    const a = $('#btnAttach'); if (a) a.setAttribute('aria-expanded', 'false');
+    if (window.hxPop && window.hxPop.close) window.hxPop.close(m, () => m.remove()); else m.remove();
+  }
+  function wsName() {
+    const el = $('#composerWorkspaceLabel') || $('#composerMobileWorkspaceLabel');
+    return ((el && el.textContent) || '').replace(/\s*\(chat\)\s*$/i, '').trim() || 'General';
+  }
+  function camera() {
+    try { return typeof _shouldOfferCameraChoice === 'function' ? _shouldOfferCameraChoice() : phone(); } catch (_) { return phone(); }
+  }
+  function openWorkspace() {
+    if (typeof window.toggleComposerWsDropdown === 'function') { window.toggleComposerWsDropdown(); return; }
+    const chip = $('#composerWorkspaceChip'); if (chip) chip.click();
+  }
+  function pick(input) {
+    const i = $(input);
+    if (!i) return;
+    i.value = '';
+    i.click();
+  }
+  function openMenu(btn) {
+    closeMenu();
+    const items = [];
+    if (camera()) items.push({ ic: 'Camera01Icon', label: 'Take photo', go: () => pick('#cameraFileInput') });
+    items.push({ ic: 'Attachment01Icon', label: camera() ? 'Choose files' : 'Add files', go: () => pick('#fileInput') });
+    items.push({ ic: 'Folder01Icon', label: 'Workspace', value: wsName(), sep: true, go: openWorkspace });
+    const files = $('#btnWorkspacePanelToggle');
+    if (files) items.push({ ic: 'File01Icon', label: 'Workspace files', go: () => files.click() });
+    menu = document.createElement('div');
+    menu.className = 'hx-more-menu gx-plus-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Add');
+    items.forEach((x) => {
+      const it = document.createElement('button');
+      it.type = 'button';
+      it.className = 'hx-more-item' + (x.sep ? ' hx-sep' : '');
+      it.setAttribute('role', 'menuitem');
+      it.dataset.gx = x.label;
+      it.innerHTML = `<span class="hx-more-ic">${icon(x.ic, 18)}</span><span>${esc(x.label)}</span>`
+        + (x.value ? `<span class="gx-menu-val">${esc(x.value)}</span><span class="gx-menu-chev">${icon('ArrowRight01Icon', 14)}</span>` : '');
+      it.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); setTimeout(x.go, 0); });
+      menu.appendChild(it);
+    });
+    document.body.appendChild(menu);
+    if (phone()) menu.classList.add('is-sheet');
+    else {
+      const r = btn.getBoundingClientRect();
+      menu.style.left = `${Math.round(Math.max(8, r.left))}px`;
+      menu.style.top = 'auto';
+      menu.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`;
+      menu.style.minWidth = '240px';
+      menu.style.transformOrigin = 'bottom left';
+    }
+    btn.setAttribute('aria-expanded', 'true');
+    const first = menu.querySelector('.hx-more-item');
+    if (first) first.focus({ preventScroll: true });
+  }
+  // capture on the document: runs before upstream's own onclick on the button
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('#btnAttach');
+    if (!a) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (typeof window._dismissAttachChoice === 'function') window._dismissAttachChoice();
+    if (menu) closeMenu(); else openMenu(a);
+  }, true);
+  document.addEventListener('pointerdown', (e) => {
+    if (menu && !menu.contains(e.target) && !(e.target.closest && e.target.closest('#btnAttach'))) closeMenu();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { e.stopPropagation(); closeMenu(); const a = $('#btnAttach'); if (a) a.focus(); } }, true);
+
+  // ── home: two-line greeting ─────────────────────────────────────────────
+  function greet() {
+    const h = $('#emptyState h2');
+    if (!h) return;
+    let sub = $('#emptyState .gx-sub');
+    if (!sub) { sub = document.createElement('div'); sub.className = 'gx-sub'; sub.textContent = 'What are you up to?'; h.after(sub); }
+    else if (sub.previousElementSibling !== h) h.after(sub);
+  }
+
+  // ── drawer (phones): floating New + search / settings ────────────────────
+  function drawer() {
+    const sb = $('aside.sidebar');
+    if (!sb) return;
+    let f = sb.querySelector(':scope > .gx-drawer-foot');
+    if (!f) {
+      f = document.createElement('div');
+      f.className = 'gx-drawer-foot';
+      f.innerHTML = `<button type="button" class="gx-new" data-gx="new">${icon('Edit02Icon', 20)}<span>New</span></button>
+        <div class="gx-pair"><button type="button" class="gx-circ" data-gx="search" aria-label="Search chats">${icon('Search01Icon', 22)}</button>
+        <button type="button" class="gx-circ" data-gx="settings" aria-label="Settings and more" aria-haspopup="menu">${icon('Settings02Icon', 22)}</button></div>`;
+      f.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-gx]');
+        if (!b) return;
+        e.stopPropagation();
+        const act = b.dataset.gx;
+        if (act === 'new') { const n = $('.hx-side-frame-top [data-act="new"]') || $('#btnNewChat'); if (n) n.click(); return; }
+        if (act === 'search') { openSearch(); return; }
+        if (act === 'settings') { const acct = $('.hx-side-acct'); if (acct) acct.click(); }
+      });
+      sb.appendChild(f);
+    }
+  }
+
+  // ── search sheet ────────────────────────────────────────────────────────
+  let sheet = null, seq = 0, recents = null;
+  const ST = () => window.hxSessionTitles || null;
+  const isWorker = (s) => (ST() ? ST().isWorker(s) : /^(COMMAND CENTRE REQUEST\b|You are (the execution worker|taking over from Claude Code|the PLANNER))/.test(String(s.title || '').trim()));
+  const titleOf = (s) => (ST() ? ST().title(s) : String(s.title || '')) || 'Untitled chat';
+  const ago = (sec) => {
+    if (!sec) return '';
+    const d = Date.now() / 1000 - sec;
+    if (d < 3600) return `${Math.max(1, Math.round(d / 60))} min ago`;
+    if (d < 86400) return `${Math.round(d / 3600)} h ago`;
+    if (d < 172800) return 'Yesterday';
+    return new Date(sec * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  };
+  const keep = (s) => s && s.session_id && !s.archived && !isWorker(s) && !(window.hxMotion && window.hxMotion.hides && window.hxMotion.hides(s));
+  async function getJSON(u) { const r = await fetch(u, { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status); return r.json(); }
+  function rows(list, q) {
+    const box = sheet.querySelector('.gx-s-list');
+    const head = sheet.querySelector('.gx-s-head');
+    head.textContent = q ? 'Results' : 'Recents';
+    if (!list.length) { box.innerHTML = `<p class="gx-s-none">${q ? 'No chats match' : 'No chats yet'}</p>`; return; }
+    box.innerHTML = list.slice(0, 40).map((s) => {
+      const sub = (s.match_preview || '').replace(/\s+/g, ' ').trim() || ago(s.last_message_at || s.updated_at);
+      return `<button type="button" class="gx-s-row" data-sid="${esc(s.session_id)}"><span class="gx-s-ic">${icon('BubbleChatIcon', 22)}</span>
+        <span class="gx-s-txt"><b>${esc(titleOf(s))}</b><small>${esc(sub)}</small></span></button>`;
+    }).join('');
+  }
+  async function runSearch(q) {
+    const my = ++seq;
+    try {
+      if (!q) {
+        if (!recents) { const d = await getJSON('api/sessions'); recents = (d.sessions || d || []).filter(keep).sort((a, b) => (b.last_message_at || b.updated_at || 0) - (a.last_message_at || a.updated_at || 0)); }
+        if (my === seq && sheet) rows(recents, '');
+        return;
+      }
+      const d = await getJSON(`api/sessions/search?q=${encodeURIComponent(q)}&content=1&depth=5`);
+      if (my === seq && sheet) rows((d.sessions || []).filter(keep), q);
+    } catch (_) { if (my === seq && sheet) sheet.querySelector('.gx-s-list').innerHTML = '<p class="gx-s-none">Couldn\'t search right now</p>'; }
+  }
+  let tmr = 0;
+  function openSearch() {
+    if (sheet) return;
+    recents = null;
+    sheet = document.createElement('div');
+    sheet.className = 'gx-search';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-label', 'Search chats');
+    sheet.innerHTML = `<div class="gx-s-scroll"><h2 class="gx-s-head">Recents</h2><div class="gx-s-list"><p class="gx-s-none">Loading…</p></div></div>
+      <div class="gx-s-bar"><label class="gx-s-field">${icon('Search01Icon', 20)}<input type="search" placeholder="Search" aria-label="Search chats" autocomplete="off" enterkeyhint="search"></label>
+      <button type="button" class="gx-circ gx-s-x" aria-label="Close search">${icon('Cancel01Icon', 22)}</button></div>`;
+    document.body.appendChild(sheet);
+    root.classList.add('gx-search-open');
+    const input = sheet.querySelector('input');
+    input.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => runSearch(input.value.trim()), 220); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeSearch(); } });
+    sheet.querySelector('.gx-s-x').addEventListener('click', closeSearch);
+    sheet.addEventListener('click', (e) => {
+      const r = e.target.closest('.gx-s-row');
+      if (!r) return;
+      const sid = r.dataset.sid;
+      closeSearch();
+      if (typeof window.dismissMobileSidebar === 'function') { try { window.dismissMobileSidebar(); } catch (_) {} }
+      const go = () => { try { if (typeof loadSession === 'function') loadSession(sid); } catch (_) {} };
+      if (panelNow() !== 'chat' && window.switchPanel) Promise.resolve(window.switchPanel('chat', { fromRailClick: true })).then(go, go); else go();
+    });
+    setTimeout(() => { if (sheet) sheet.classList.add('is-in'); input.focus({ preventScroll: true }); }, 16);
+    runSearch('');
+  }
+  function closeSearch() {
+    if (!sheet) return;
+    const s = sheet; sheet = null; seq++;
+    root.classList.remove('gx-search-open');
+    s.classList.remove('is-in');
+    setTimeout(() => s.remove(), 220);
+  }
+  window.gxSearch = { open: openSearch, close: closeSearch };
+  // the drawer's own search icon (sidebar.js) opens the sheet on phones
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.hx-side-frame-top [data-act="search"]');
+    if (!b || !phone()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    openSearch();
+  }, true);
+
+  // ── settings index (phones) ─────────────────────────────────────────────
+  const GROUPS = [['conversation', 'appearance', 'preferences'], ['providers', 'plugins', 'extensions'], ['system', 'help']];
+  let setIndex = true, lastPanel = '';
+  function settings() {
+    const host = $('#mainSettings');
+    const p = panelNow();
+    if (p !== lastPanel) { if (p === 'settings') setIndex = true; lastPanel = p; }
+    const on = p === 'settings' && phone();
+    root.classList.toggle('gx-set-index', on && setIndex);
+    root.classList.toggle('gx-set-pane', on && !setIndex);
+    if (!host || !on) return;
+    let idx = host.querySelector(':scope > .gx-set-idx');
+    const items = [...document.querySelectorAll('.side-menu-item[data-settings-section]')]
+      .filter((b) => b.style.display !== 'none' && !b.hidden);
+    const sig = items.map((b) => b.dataset.settingsSection + ':' + b.textContent.trim()).join('|');
+    if (!idx) {
+      idx = document.createElement('div');
+      idx.className = 'gx-set-idx';
+      idx.addEventListener('click', (e) => {
+        const r = e.target.closest('[data-sec]');
+        if (!r) return;
+        setIndex = false;
+        if (typeof window.switchSettingsSection === 'function') window.switchSettingsSection(r.dataset.sec, { fromSidebarItem: true });
+        settings();
+        const m = host.querySelector('.settings-main'); if (m) m.scrollTop = 0;
+      });
+      host.prepend(idx);
+    }
+    if (idx.__sig !== sig) {
+      idx.__sig = sig;
+      const by = new Map(items.map((b) => [b.dataset.settingsSection, b]));
+      const row = (b) => {
+        const svg = b.querySelector('svg');
+        return `<button type="button" class="gx-set-row" data-sec="${esc(b.dataset.settingsSection)}"><span class="gx-set-ic">${svg ? svg.outerHTML : ''}</span>
+          <span class="gx-set-lb">${esc(b.textContent.trim())}</span><span class="gx-set-chev">${icon('ArrowRight01Icon', 16)}</span></button>`;
+      };
+      const used = new Set();
+      const groups = GROUPS.map((g) => g.filter((k) => by.has(k)).map((k) => { used.add(k); return row(by.get(k)); }).join('')).filter(Boolean);
+      const rest = items.filter((b) => !used.has(b.dataset.settingsSection)).map(row).join('');
+      if (rest) groups.push(rest);
+      idx.innerHTML = `<h1 class="gx-set-title">Settings</h1>` + groups.map((g) => `<div class="gx-set-group">${g}</div>`).join('');
+    }
+    // inside a section: a round back button to the index, with the section's name
+    let back = host.querySelector(':scope > .gx-set-back');
+    if (!back) {
+      back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'gx-set-back gx-circ';
+      back.setAttribute('aria-label', 'All settings');
+      back.innerHTML = icon('ArrowLeft01Icon', 22);
+      back.addEventListener('click', () => { setIndex = true; settings(); });
+      host.prepend(back);
+    }
+    // sits in the title bar row, right of the menu button (where Back to chats sits on the index)
+    const hb = $('#btnHamburger');
+    if (hb && hb.getClientRects().length) {
+      const r = hb.getBoundingClientRect();
+      back.style.setProperty('--gx-back-top', `${Math.round(r.top + (r.height - 48) / 2)}px`);
+      back.style.setProperty('--gx-back-left', `${Math.round(r.right + 10)}px`);
+    }
+  }
+
+  // ── keep it all in place (upstream re-renders freely) ───────────────────
+  // the search field rides above the on-screen keyboard
+  const vv = window.visualViewport;
+  if (vv) {
+    const kb = () => root.style.setProperty('--gx-kb', `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px`);
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
+  }
+
+  function tick() {
+    root.classList.toggle('gx-chat', panelNow() === 'chat');
+    syncEmpty();
+    greet();
+    if (phone()) drawer();
+    settings();
+  }
+  tick();
+  setInterval(tick, 500);
+  // the keyboard opening or closing resizes the page on phones: keep the menu; only a switch between the
+  // phone and desktop layouts (sheet vs popover) closes it
+  let wasPhone = phone();
+  addEventListener('resize', () => { tick(); if (phone() !== wasPhone) { wasPhone = phone(); if (menu) closeMenu(); } });
+})();
