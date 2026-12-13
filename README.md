@@ -215,7 +215,7 @@ never use up the ChatGPT allowance the hub shares. If usage can't be read, it st
   - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** with a Claude subscription: provides `claude`;
   - **[Codex CLI](https://github.com/openai/codex)** with a ChatGPT subscription: provides `codex`.
 - **[Caddy](https://caddyserver.com)**: **required.** Tabbie is always opened through Caddy at
-  `https://hermes.local`. Caddy serves Tabbie's icons, page addresses (`/kanban`, `/projects` …),
+  `https://hermes.local`. Caddy serves Tabbie's icons, page addresses (`/projects`, `/settings` …),
   the Motion studio and phone access. Without it you get the plain Hermes WebUI on port 8787, with
   the wrong icons and missing pages. Setup installs it (`bin/install-tool caddy`); no Homebrew.
 - **[uv](https://docs.astral.sh/uv/)**: **required.** Runs Tabbie's helper service (the agents panel, Stop,
@@ -721,7 +721,7 @@ Every page has its own address, so a refresh (or a bookmark) lands you back on i
 | `/` or `/session/<id>` | Chat |
 | `/projects` | Projects |
 | `/motion`, `/motion/<id>` | Motion studio |
-| `/tasks`, `/kanban`, `/todos`, `/skills`, `/memory`, `/workspaces`, `/profiles`, `/insights`, `/logs`, `/settings` | That page |
+| `/tasks`, `/todos`, `/skills`, `/memory`, `/workspaces`, `/profiles`, `/insights`, `/logs`, `/settings` | That page |
 | `/settings#appearance`, `/settings#preferences`, `/settings#providers` … | That part of Settings |
 
 Reloading a chat shows a skeleton of the chat (its title and message shapes) until the messages arrive,
@@ -734,7 +734,7 @@ These go through Caddy (`https://hermes.local` or your Tailscale address).
 | Route | When | Flow |
 |---|---|---|
 | **Hub** | General chat with no project selected | The hub answers directly |
-| **Hub tools** | Your own kanban board, todos and scheduled tasks: "add 'call the bank' to my todos", "move the login card to done", "remind me every Monday at 9 to send the report" | The hub does it with its own tools; it shows up in the Kanban, Todo and Tasks panels |
+| **Hub tools** | Your own todos and scheduled tasks: "add 'call the bank' to my todos", "remind me every Monday at 9 to send the report" | The hub does it with its own tools; it shows up in the Todos and Scheduled pages |
 | **Claude** (default) | Clear, scoped work: "fix this error", "run the tests", "make the button black" | Claude Code runs in the project; follow-ups resume the same Claude session (≤ 2 h) |
 | **Planner → approval → Claude** | Broad or ambiguous work: features, migrations, architecture, several deliverables | The planner asks material questions or proposes a plan. You approve, it writes a brief, and Claude executes with the brief, your original prompt and the original attachments |
 
@@ -944,14 +944,25 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   ("Opus Latest Medium"); a round gradient send slides in once you type. Leave it empty and it goes back to the
   pill. The **+** menu holds Take photo, Choose files and **Workspace** (the workspace chip left the bar). On a
   phone: a round two-line menu button and one **⋯** button instead of a title bar (⋯ holds New chat, Files,
-  Agents, Pin, Archive, the full chat menu and Delete), a drawer with big rows and floating
-  gradient **New**, search and settings buttons, a full-screen chat search (titles and message text), and Settings
-  opens on an index of grouped rows.
+  Pin, Rename, Add to project, Duplicate, Archive and Delete), a drawer with big rows and floating
+  gradient **New**, search and settings buttons (settings opens Settings), a full-screen chat search (titles and
+  message text), and Settings opens on an index of grouped rows (with a Tools group: Skills, Memory, Spaces,
+  Agent profiles, Insights, Logs).
+- **Sidebar** (desktop and phone alike): New chat (Home on a phone), **Projects**, **More**, then your chats. On
+  desktop Projects is a dropdown: pick a project and your next chat starts in it (for this visit only; a reload
+  starts on All), or open the Projects page. **More** is a page of tiles (Motion, Scheduled, Connections, Skills,
+  Memory, Spaces, Agent profiles, Todos, Insights). List pages (Scheduled, Skills, Memory, Spaces, Profiles, Logs)
+  show their list in the page itself: beside the item on desktop, and on a phone the list first, then the item.
+- **Chat menus** are short: no copy link, share, export or regenerate title. The agents of a reply open from
+  its Agents line ("Every step, sub-agent and hand-off"); there is no Agents button in the top bar.
+- **Composer**: hover animations on **+**, the model chip, mic and send; while a reply is still coming and
+  nothing is typed, send turns into a stop button (a rounded square). The model picker opens as grouped cards
+  with an **Effort** slider (Auto, Low, Medium, High) and, on a phone, a floating sheet with **Done**.
 - **Liquid glass**: menus, sheets, file cards, the file viewer and the cards on every page
   and sub-page (Insights, Settings, Projects and their detail sheets, Motion, Spaces, Profiles …) are
   frosted glass over a slow-drifting colour glow (Projects, Motion and the chat). The backdrop bends through the edges of a few floating
   controls in Chrome and Edge; elsewhere it's plain frost. Documents, logs, editors and inputs stay
-  solid. On by default; turn it off in **Settings › Appearance › Liquid glass** (stored per browser).
+  solid. Always on (it's the standard look; there is no setting for it).
 - **Font size** (Settings › Appearance) scales the whole sidebar and chat.
 - **Dropdowns** across the app (workspace, project, Settings) share the model picker's look. The
   workspace menu (composer **+** › Workspace) lists **General** and your projects by name.
