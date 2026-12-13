@@ -42,7 +42,7 @@
     if (a && a.id === 'msg') return true;
     // a tap on the +, the model or the mic blurs the text box first: hold the card until that tap lands,
     // so the button doesn't move away under the finger
-    return Date.now() - boxTouch < 450 || !!(a && a !== document.body && b.contains(a));
+    return Date.now() - boxTouch < 450;
   }
   const MORPH = ['#msg', '#btnAttach', '#btnMic', '#hxModelChip'];
   const RIGHT = new Set(['#btnMic']);
@@ -80,6 +80,9 @@
       }
     });
     morphing = anims;
+    // a page that draws no frames (backgrounded, or a hidden test tab) never advances the animations: end them
+    // on a timer so the composer can't stay stuck on its first frame
+    setTimeout(() => { if (morphing === anims) anims.forEach((x) => { try { x.finish(); } catch (_) {} }); }, dur + 260);
     Promise.all(anims.map((x) => x.finished)).catch(() => {}).then(() => {
       if (morphing !== anims) return;
       morphing = null;

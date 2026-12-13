@@ -80,6 +80,7 @@ def typed(text):
 def phone(theme):
     tag = f"iphone-{theme}"
     new_tab("about:blank"); cdp("Page.bringToFront"); iphone()  # front tab: background tabs freeze CSS transitions
+    cdp("Page.setWebLifecycleState", state="active")  # and animations: the composer's morph must run to its end
     goto_url(BASE + "/"); wait_for_load(); time.sleep(1)
     js("localStorage.setItem('hermes-theme',%r); return 1" % theme)
     goto_url(BASE + "/"); wait_for_load(); wait("document.querySelector('#msg') && document.documentElement.classList.contains('hx-gpt')", 15); time.sleep(3)
@@ -89,8 +90,8 @@ def phone(theme):
     want_bg = "rgb(8, 9, 14)" if theme == "dark" else "rgb(255, 255, 255)"
     check(js("return getComputedStyle(document.body).backgroundColor") == want_bg, f"{tag}: page is {want_bg}", js("return getComputedStyle(document.body).backgroundColor"))
     # title bar
-    hb, nc = rect("#btnHamburger"), rect("#btnTitlebarNewChat")
-    check(abs(hb["w"] - 48) < 1 and abs(hb["h"] - 48) < 1 and abs(nc["w"] - 48) < 1, f"{tag}: menu and new chat are 48px round buttons", [hb, nc])
+    hb, nc = rect("#btnHamburger"), rect("#gxChatMore")
+    check(abs(hb["w"] - 48) < 1 and abs(hb["h"] - 48) < 1 and abs(nc["w"] - 48) < 1, f"{tag}: menu and ⋯ are 48px round buttons", [hb, nc])
     check(bg("#btnHamburger") not in CLEAR and js("return getComputedStyle(document.querySelector('#btnHamburger')).borderRadius") == "50%", f"{tag}: round buttons have a fill", bg("#btnHamburger"))
     check(bg(".app-titlebar") in CLEAR and not vis("#appTitlebarTitle"), f"{tag}: no title bar behind them, no title in the chat", bg(".app-titlebar"))
     # greeting
@@ -101,12 +102,14 @@ def phone(theme):
           f"{tag}: the name is painted in the wing gradient", img("#emptyState .hx-name"))
     glow = js("const s=getComputedStyle(document.querySelector('#mainChat'),'::before'); return {d:s.display, i:s.backgroundImage}")
     check(glow["d"] != "none" and "radial-gradient" in glow["i"] and ("124, 92, 255" in glow["i"] or "48, 84, 253" in glow["i"]), f"{tag}: the brand glow is behind the chat", glow)
-    # empty composer: one pill
+    # empty, unfocused composer: one pill
+    js("document.activeElement && document.activeElement.blur && document.activeElement.blur(); return 1")
+    wait("document.documentElement.classList.contains('gx-pill') && !document.documentElement.classList.contains('gx-morph')", 6); time.sleep(0.3)
     check(js("return document.documentElement.classList.contains('gx-empty')"), f"{tag}: empty draft marks the composer empty")
     box, msg, plus, mic = rect("#composerBox"), rect("#msg"), rect("#btnAttach"), rect("#btnMic")
     row = lambda a: a["t"] + a["h"] / 2
     check(box["h"] <= 60 and abs(row(plus) - row(msg)) < 2 and abs(row(mic) - row(msg)) < 2 and plus["r"] <= msg["l"] + 1 and msg["r"] <= mic["l"] + 1,
-          f"{tag}: empty composer is one slim pill: + · text · mic", [box, plus, msg, mic])
+          f"{tag}: empty composer is one slim pill: + · text · mic", [box, plus, msg, mic, js("return [document.documentElement.className, document.activeElement && (document.activeElement.id || document.activeElement.className), document.querySelector('#msg').value]")])
     check(js("return document.querySelector('#msg').placeholder") == "Ask anything", f"{tag}: placeholder reads Ask anything")
     check(not vis("#hxModelChip") and not vis("#composerMobileConfigBtn"), f"{tag}: pill shows no model or workspace chip")
     cdp("Emulation.setFocusEmulationEnabled", enabled=True)  # headless: let :focus-within match like a focused window
