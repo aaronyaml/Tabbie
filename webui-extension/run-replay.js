@@ -44,7 +44,6 @@
 
   const clock = (t) => { try { return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (_) { return ''; } };
   const stateLine = (d) => d.paused ? 'Paused' : ({ executing: 'Still working', planning: 'Still planning', done: 'Finished', failed: 'Interrupted', stopped: 'Stopped', awaiting_answer: 'Waiting for your answer', awaiting_answers: 'Waiting for your answer', awaiting_approval: 'Waiting for your approval' }[d.status] || d.status || '');
-  const ICON = { started: 'PlayIcon', artifact: 'Image01Icon', tool: 'Wrench01Icon', tool_failed: 'InformationCircleIcon', ask: 'HelpCircleIcon', steer: 'ArrowRight01Icon', paused: 'PauseIcon', pausing: 'PauseIcon', resumed: 'PlayIcon', question: 'HelpCircleIcon', interrupted: 'InformationCircleIcon', done: 'CheckmarkCircle02Icon', failed: 'CancelCircleIcon', cancel: 'StopIcon', stopped: 'StopIcon' };
 
   function host() {
     const fly = document.querySelector('#composerWrap .composer-flyout');
@@ -78,15 +77,29 @@
       const extra = [];
       if (d.artifacts && d.artifacts.length) extra.push(`${d.artifacts.length} picture${d.artifacts.length === 1 ? '' : 's'} attached`);
       if (d.question) extra.push('a question is waiting for you');
-      body = `<div class="hx-replay-head">${icon('Clock01Icon', 15)}<b>While you were away</b><span class="hx-replay-count">${n} update${n === 1 ? '' : 's'}</span><button type="button" class="hx-replay-x" data-act="close" aria-label="Dismiss">${icon('Cancel01Icon', 14)}</button></div>
-        <p class="hx-replay-sub">${esc(stateLine(d))}${d.prompt ? ` · ${esc(d.prompt)}` : ''}${extra.length ? ` · ${esc(extra.join(', '))}` : ''}</p>
-        <ol class="hx-replay-list">${evs.map((e) => `<li data-kind="${esc(e.kind)}"><span class="hx-replay-ic">${icon(ICON[e.kind] || 'ArrowRight01Icon', 12)}</span><time>${esc(clock(e.at))}</time><span class="hx-replay-t">${esc(e.text)}</span></li>`).join('')}</ol>
-        <div class="hx-replay-actions"><button type="button" class="hx-replay-btn is-primary" data-act="close">Got it</button></div>`;
+      const live = /^(executing|planning)$/.test(d.status || '') && !d.paused;
+      const latest = evs.length ? evs[evs.length - 1].text : '';
+      const sub = [stateLine(d), extra.join(', ') || latest || d.prompt || ''].filter(Boolean).join(' · ');
+      // one slim glass strip; tap it for the list of updates, × dismisses
+      body = `<button type="button" class="hx-replay-head" data-act="toggle" aria-expanded="false">
+          <span class="hx-replay-dot${live ? ' is-live' : ''}" aria-hidden="true"></span>
+          <span class="hx-replay-txt"><b>${n} update${n === 1 ? '' : 's'} while you were away</b><span class="hx-replay-sub">${esc(sub)}</span></span>
+          <span class="hx-replay-chev" aria-hidden="true">${icon('ArrowUp01Icon', 16)}</span>
+        </button><button type="button" class="hx-replay-x" data-act="close" aria-label="Dismiss">${icon('Cancel01Icon', 14)}</button>
+        <div class="hx-replay-more">${d.prompt ? `<p class="hx-replay-prompt">${esc(d.prompt)}</p>` : ''}
+        <ol class="hx-replay-list">${evs.map((e) => `<li data-kind="${esc(e.kind)}"><time>${esc(clock(e.at))}</time><span class="hx-replay-t" title="${esc(e.text)}">${esc(e.text)}</span></li>`).join('')}</ol></div>`;
     }
-    card.innerHTML = `<div class="hx-replay-inner">${body}</div>`;
+    card.innerHTML = `<div class="hx-replay-inner${mode === 'recovery' ? ' is-recovery' : ''}">${body}</div>`;
     card.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
+      if (b.dataset.act === 'toggle') {
+        const open = card.classList.toggle('is-open');
+        b.setAttribute('aria-expanded', String(open));
+        const l = card.querySelector('.hx-replay-list');
+        if (open && l) l.scrollTop = l.scrollHeight;
+        return;
+      }
       if (b.dataset.act === 'retry') {
         store.set(SEEN_RECOVERY + d.request_id, 1);
         close(true);
@@ -98,8 +111,6 @@
     });
     shownFor = { rid: d.request_id, seq: d.last_seq, sid: sid() };
     h.appendChild(card);
-    const list = card.querySelector('.hx-replay-list');
-    if (list) list.scrollTop = list.scrollHeight;
   }
 
   // reason: 'return' (this device was away: show what it missed) | 'live' (on screen: follow along)
