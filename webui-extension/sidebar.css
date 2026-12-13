@@ -290,7 +290,20 @@ html.pwa-standalone.hx-more-open #hxMore { padding-top: calc(env(safe-area-inset
 .hx-more-ti { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--t);
   background: color-mix(in srgb, var(--t) 14%, transparent); }
 .hx-more-ti svg { width: 26px !important; height: 26px !important; stroke-width: 1.8; }
-.hx-more-search { display: flex; align-items: center; gap: 10px; flex: none; height: 52px; margin-top: auto; padding: 0 18px; border-radius: 26px;
+/* the search bar floats on frosted glass: tiles scrolling under it blur, most at the screen edge, fading to clear above the bar */
+.hx-more-foot { --hx-foot-pad: calc(env(safe-area-inset-bottom, 0px) + 16px); position: sticky; bottom: calc(-1 * var(--hx-foot-pad)); z-index: 2;
+  flex: none; margin: auto -16px calc(-1 * var(--hx-foot-pad)); padding: 40px 16px var(--hx-foot-pad); isolation: isolate; }
+.hx-more-glass { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--hx-bg, #fff) 0%, transparent) 0%, color-mix(in srgb, var(--hx-bg, #fff) 55%, transparent) 45%, color-mix(in srgb, var(--hx-bg, #fff) 78%, transparent) 100%); }
+.hx-more-glass > i { position: absolute; inset: 0; }
+.hx-more-glass > i:nth-child(1) { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%); mask-image: linear-gradient(to bottom, transparent 0%, #000 22%); }
+.hx-more-glass > i:nth-child(2) { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 12%, #000 38%); mask-image: linear-gradient(to bottom, transparent 12%, #000 38%); }
+.hx-more-glass > i:nth-child(3) { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 26%, #000 56%); mask-image: linear-gradient(to bottom, transparent 26%, #000 56%); }
+.hx-more-glass > i:nth-child(4) { -webkit-backdrop-filter: blur(26px) saturate(1.15); backdrop-filter: blur(26px) saturate(1.15);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 40%, #000 72%); mask-image: linear-gradient(to bottom, transparent 40%, #000 72%); }
+.hx-more-search { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 18px; border-radius: 26px;
   background: var(--gx-circ, var(--hx-fill)); border: 1px solid var(--gx-circ-line, transparent); color: var(--hx-text-2, #6B6B70) !important;
-  font-size: 17px !important; position: sticky; bottom: 0; z-index: 2;
-  box-shadow: 0 -22px 20px 4px var(--hx-bg, #fff), var(--gx-circ-shadow, 0 0 0 transparent); }
+  font-size: 17px !important; box-shadow: var(--gx-circ-shadow, none); }

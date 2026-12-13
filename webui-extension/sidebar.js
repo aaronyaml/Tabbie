@@ -470,7 +470,8 @@
         <button type="button" class="hx-more-circ" data-more="settings" aria-label="Settings">${icon('Settings02Icon', 22)}</button></div>
       <div class="hx-more-grid">${items.map((x, i) => `<button type="button" class="hx-more-tile" data-more="tile" data-i="${i}" style="--t:${TINTS[i % TINTS.length]}">
         <span class="hx-more-tl">${esc(x.label)}</span><span class="hx-more-ti" aria-hidden="true">${x.ic}</span></button>`).join('')}</div>
-      <button type="button" class="hx-more-search" data-more="search">${icon('Search01Icon', 20)}<span>Search chats</span></button>`;
+      <div class="hx-more-foot"><span class="hx-more-glass" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <button type="button" class="hx-more-search" data-more="search">${icon('Search01Icon', 20)}<span>Search chats</span></button></div>`;
     if (moreEl.__html !== html) { moreEl.innerHTML = html; moreEl.__html = html; }
   }
   function openMore() {
