@@ -282,13 +282,10 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   html.hx-glass .hx-mp-root.is-sheet .hx-mp-panel, html.hx-glass #composerWsDropdown.is-sheet {
     background: var(--glass-menu-surface, var(--hx-bg)) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
-  /* the installed app is shorter than the screen (gpt-look.js vgap): stretch the app, the dimming and the
-     sheets over the blank band at the bottom */
-  html.gx-vgap body { position: fixed; top: 0; left: 0; right: 0; height: calc(100dvh + var(--gx-vgap, 0px)) !important; }
-  html.gx-vgap .hx-pop-scrim, html.gx-vgap .hx-mp-scrim, html.gx-vgap .mobile-overlay, html.gx-vgap .hx-cc-scrim,
-  html.gx-vgap .gx-search, html.gx-vgap aside.sidebar,
-  html.gx-vgap .hx-pop-managed.is-sheet, html.gx-vgap .hx-more-menu.is-sheet, html.gx-vgap .hx-mp-root.is-sheet .hx-mp-panel,
-  html.gx-vgap #composerWsDropdown.is-sheet, html.gx-vgap .hx-cc-pop.is-sheet { bottom: calc(-1 * var(--gx-vgap, 0px)) !important; }
+  /* the installed app is shorter than the screen (gpt-look.js vgap): iOS doesn't draw below the page, so nothing
+     may be pushed down there (stretching the app over that band cut the composer off). The page's bottom is then
+     clear of the home indicator, so the composer drops its home-indicator padding and sits right at the bottom. */
+  html.gx-vgap:not(.hx-kb) .composer-wrap { padding-bottom: 8px !important; }
 
   /* settings: an index of grouped rows; a section shows with a round back button */
   html:not(.gx-set-pane) main.showing-settings #mainSettings > .settings-main { display: none !important; }

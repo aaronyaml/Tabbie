@@ -475,10 +475,10 @@
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
   }
 
-  // ── iOS home-screen app: use the whole screen ──────────────────────────
-  // iOS can size the installed app's page one status-bar height short of the screen (a blank band under the
-  // composer that even the dimming and sheets stop above). When the page is that much shorter than the screen
-  // with no keyboard up, html.gx-vgap stretches the app and its sheets / dimming down by --gx-vgap.
+  // ── iOS home-screen app: a page shorter than the screen ─────────────────
+  // iOS can size the installed app's page one status-bar height short of the screen and draws nothing below it.
+  // When the page is that much shorter than the screen with no keyboard up, html.gx-vgap tells the CSS the page's
+  // bottom isn't the screen's bottom (no home-indicator padding under the composer). Nothing is moved below it.
   // localStorage gx-vgap-test=1 lets the acceptance test try it outside an iPhone.
   function vgap() {
     let test = false; try { test = localStorage.getItem('gx-vgap-test') === '1'; } catch (_) {}

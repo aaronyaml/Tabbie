@@ -567,10 +567,10 @@
       "id": "gpt-look",
       "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
       "scripts": [
-        "gpt-look.js?v=2"
+        "gpt-look.js?v=3"
       ],
       "stylesheets": [
-        "gpt-look.css?v=3"
+        "gpt-look.css?v=4"
       ]
     }
   ]

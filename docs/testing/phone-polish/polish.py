@@ -2,8 +2,8 @@
   settings  opening Settings on a phone lands on the index: the Appearance section never paints first, not even for a frame
   sheets    the + menu, model picker and workspace sheets are solid: the dimming sits behind them, not through them
   layout    in the installed app the floating buttons sit 12px lower (clear of iOS's status bar blur); no dead band between
-            the last reply and the composer; when iOS leaves the page one status-bar height short of the screen, the app,
-            its sheets and the dimming stretch over that band (emulated: 872px page on a 932px screen)
+            the last reply and the composer; when iOS leaves the page one status-bar height short of the screen, the
+            composer stays whole on the page (emulated: 872px page on a 932px screen)
   mascot    the Safari/iOS idle clips (.mov) carry premultiplied colour, so Apple's decoder draws no white rim
 Run:  docs/testing/headless-chrome && python3 docs/testing/phone-polish/polish.py [shots_dir]
 """
@@ -153,7 +153,8 @@ def phone(theme):
     cdp("Page.close")
 
 def short_page():
-    """iOS leaving the page 60px short of a 932px screen: everything stretches to the real bottom."""
+    """iOS leaving the page 60px short of a 932px screen. iOS draws nothing below the page, so nothing may be pushed
+    there (the old stretch cut the composer off): the whole composer stays on the page, without home-indicator padding."""
     tag = "iphone-short-page"
     new_tab("about:blank"); front()
     def emu(h): cdp("Emulation.setDeviceMetricsOverride", width=430, height=h, deviceScaleFactor=3, mobile=True, screenWidth=430, screenHeight=932)
@@ -162,22 +163,19 @@ def short_page():
     js("localStorage.setItem('gx-vgap-test','1'); localStorage.setItem('hermes-theme','light'); return 1")
     boot("/", standalone=True)
     st = js("return {on:document.documentElement.classList.contains('gx-vgap'), gap:getComputedStyle(document.documentElement).getPropertyValue('--gx-vgap').trim(), body:Math.round(document.body.getBoundingClientRect().height), ih:innerHeight}")
-    check(st["on"] and st["gap"] == "60px" and st["body"] == 932, f"{tag}: the app stretches over the 60px band", st)
-    wrap = rect(".composer-wrap")
-    check(abs(wrap["b"] - 932) < 1.5, f"{tag}: the composer area reaches the bottom of the screen", wrap)
+    check(st["on"] and st["gap"] == "60px" and st["body"] == 872, f"{tag}: the short page is noticed and the app stays on it (no stretch below)", st)
+    box, wrap = rect("#composerBox"), rect(".composer-wrap")
+    check(box["b"] <= 872 - 6 and wrap["b"] <= 872.5, f"{tag}: the whole composer is on the page, nothing cut off", [box, wrap])
+    check(box["b"] >= 872 - 14, f"{tag}: no home-indicator padding under the composer on a short page", box)
     js("document.querySelector('#btnAttach').click(); return 1"); wait("document.querySelector('.gx-plus-menu.is-sheet')", 3); time.sleep(0.6)
-    sh, sc = rect(".gx-plus-menu"), rect(".hx-pop-scrim")
-    check(abs(sh["b"] - 932) < 1.5 and sc and abs(sc["b"] - 932) < 1.5, f"{tag}: the + sheet and the dimming reach the bottom", [sh, sc])
+    sh = rect(".gx-plus-menu")
+    check(sh["b"] <= 872, f"{tag}: the + sheet sits on the page", sh)
     js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1"); time.sleep(0.5)
-    js("document.querySelector('#btnHamburger').click(); return 1"); time.sleep(0.9)
-    sb = rect("aside.sidebar")
-    check(sb and abs(sb["b"] - 932) < 1.5, f"{tag}: the drawer reaches the bottom", sb)
-    js("typeof dismissMobileSidebar==='function'&&dismissMobileSidebar(); return 1"); time.sleep(0.5)
     # a keyboard-sized difference is not the bug: no stretch
     emu(560); time.sleep(1.2)
     check(not js("return document.documentElement.classList.contains('gx-vgap')"), f"{tag}: a keyboard-sized shortfall leaves the layout alone")
     emu(872); time.sleep(1.2)
-    check(js("return document.documentElement.classList.contains('gx-vgap')"), f"{tag}: back to the short page, stretched again")
+    check(js("return document.documentElement.classList.contains('gx-vgap')"), f"{tag}: back to the short page, noticed again")
     js("localStorage.removeItem('gx-vgap-test'); return 1")
     cdp("Emulation.clearDeviceMetricsOverride")
     cdp("Page.close")
