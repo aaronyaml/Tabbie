@@ -428,7 +428,7 @@ html :is(#mainSettings, .settings-panel, .modal, dialog) :is(input, textarea, se
 /* light theme: white boxes on white need a fill once the frame is gone */
 :root:not(.dark) .settings-field, :root:not(.dark) .hx-st-card, :root:not(.dark) #hxUpdSettings, :root:not(.dark) .hx-support,
 :root:not(.dark) #shutdownServerBlock, :root:not(.dark) .extension-gallery-card,
-:root:not(.dark) #mainSettings :is(.theme-pick-btn, .font-size-pick-btn):not(.active) { background: var(--hx-fill) !important; }
+html:root:not(.dark) #mainSettings :is(.theme-pick-btn, .font-size-pick-btn):not(.active) { background: var(--hx-fill) !important; }
 
 /* ═══════════════════════════ composer: rounded box, a denser tint ═══════════════════════════ */
 /* One shape everywhere (empty pill, focused card, desktop card): a plain rounded rectangle, not a squircle
