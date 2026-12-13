@@ -911,8 +911,8 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   Codex job at its limit moves to Claude). `/takeover` keeps a chat on Codex until you toggle it off.
 - **Limits**: `/limit` or `bin/hub limits` shows % used and reset times for each signed-in subscription.
 - **Messages while it works**: anything you send while Claude Code is working is queued and handed
-  straight to Claude, which reads it at its next step (like typing ahead in Claude Code). **Send now**
-  (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
+  straight to Claude, which reads it at its next step (like typing ahead in Claude Code). A queued
+  message's **Send now** (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
   take messages mid-run, so for those the queue sends after the reply.
 - **Ask, steer, pause or cancel while it works**: a status question ("how's it going?", "what's left?") is
   answered by Tabbie from the run's own records (steps done, what it's on now, next steps, files changed,
@@ -939,10 +939,12 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   Tabbie's blue-black ink in dark, with the brand's wing gradient (blue, violet, peach) where it counts: the
   mascot over the "Afternoon, Aaron" greeting with the name in the gradient, a soft brand glow behind the
   chat, the gradient ring on the focused composer, and the mascot beside Tabbie at the top of the drawer.
-  The empty composer is one slim pill (**+** · Ask anything · mic) that grows into the card as you
-  type, showing the model and its effort in plain text ("Opus Latest Medium") and a round gradient send. The
-  **+** menu holds Take photo, Choose files and **Workspace** (the workspace chip left the bar). On a phone:
-  round floating menu and new-chat buttons instead of a title bar, a drawer with big rows and floating
+  The empty composer is one slim pill (**+** · Ask anything · mic). On a phone, tapping it morphs it into a
+  wider squircle card: Ask anything rises above the **+** and the model and its effort come in, in plain text
+  ("Opus Latest Medium"); a round gradient send slides in once you type. Leave it empty and it goes back to the
+  pill. The **+** menu holds Take photo, Choose files and **Workspace** (the workspace chip left the bar). On a
+  phone: a round two-line menu button and one **⋯** button instead of a title bar (⋯ holds New chat, Files,
+  Agents, Pin, Archive, the full chat menu and Delete), a drawer with big rows and floating
   gradient **New**, search and settings buttons, a full-screen chat search (titles and message text), and Settings
   opens on an index of grouped rows.
 - **Liquid glass**: menus, sheets, file cards, the file viewer and the cards on every page
