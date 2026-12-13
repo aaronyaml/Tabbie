@@ -2,6 +2,8 @@
  * Replaces the icon rail (desktop) and the drawer's icon row (phone). One left edge, one row height.
  *   Tabbie            [search]                 brand; search opens the chat filter
  *   New chat · Motion · Projects · Scheduled · Connections   (· Chats, when another panel is showing)
+ *   Phone drawer: no brand row, just Home (a new chat) · Projects · More; More is a page of tiles
+ *   (Motion, Scheduled, Connections and every other panel).
  *   Projects:  each project (tap filters the list to it, tap again for all) · New project
  *   Recents ⋯  the chats, title only. A dot only while a chat has something you haven't seen
  *              (upstream's unread / needs-attention state); "Needs you" when it waits on an answer.
@@ -198,6 +200,12 @@
   const studio = () => document.documentElement.classList.contains('hx-studio-open');
   const projOpen = () => document.documentElement.classList.contains('hx-proj-open');
   const connOpen = () => document.documentElement.classList.contains('hx-conn-open');
+  const moreOpen = () => document.documentElement.classList.contains('hx-more-open');
+  // phone drawer icons the bundled set lacks: a house (Home = a new chat) and four dots (More)
+  const SVG = {
+    home: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.6 12 3.8l8.5 6.8V19a1.6 1.6 0 0 1-1.6 1.6h-3.6v-5.4a1.2 1.2 0 0 0-1.2-1.2h-4.2a1.2 1.2 0 0 0-1.2 1.2v5.4H5.1A1.6 1.6 0 0 1 3.5 19z"/></svg>',
+    more: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7.2" cy="7.2" r="3.2"/><circle cx="16.8" cy="7.2" r="3.2"/><circle cx="7.2" cy="16.8" r="3.2"/><circle cx="16.8" cy="16.8" r="3.2"/></svg>',
+  };
   function ensureFrame() {
     const sb = $('aside.sidebar');
     if (!sb) return;
@@ -209,16 +217,20 @@
     const anchor = sb.querySelector(':scope > .panel-view');
     if (anchor && top.nextElementSibling !== anchor) anchor.before(top);
     const panel = currentPanel();
+    const more = moreOpen();
     const rows = [
+      ['home', SVG.home, 'Home', false, 'hx-ph-only'],
       ['new', 'Edit02Icon', 'New chat', false],
       !document.documentElement.classList.contains('hx-no-motion') && ['motion', 'Video01Icon', 'Motion', studio()],
-      ['projects', 'Briefcase01Icon', 'Projects', projOpen()],
-      ['panel:tasks', 'Clock01Icon', 'Scheduled', panel === 'tasks' && !connOpen()],
-      ['connections', 'Plug01Icon', 'Connections', connOpen()],
+      ['projects', 'Briefcase01Icon', 'Projects', projOpen() && !more],
+      ['panel:tasks', 'Clock01Icon', 'Scheduled', panel === 'tasks' && !connOpen() && !more, 'hx-ph-hide'],
+      ['connections', 'Plug01Icon', 'Connections', connOpen() && !more, 'hx-ph-hide'],
+      ['more', SVG.more, 'More', more, 'hx-ph-only'],
     ].filter(Boolean);
+    if (rows[2] && rows[2][0] === 'motion') rows[2][4] = 'hx-ph-hide';
     const html = `<div class="hx-side-brand"><span class="hx-side-name">Tabbie</span>
         <button type="button" class="hx-side-ic" data-act="search" aria-label="Search chats" title="Search chats">${icon('Search01Icon', 18)}</button></div>
-      <div class="hx-side-top">${rows.map(([act, ic, label, on]) => `<button type="button" class="hx-side-row${on ? ' is-on' : ''}" data-act="${act}"${on ? ' aria-current="page"' : ''}>${icon(ic, 18)}<span>${label}</span></button>`).join('')}</div>`;
+      <div class="hx-side-top">${rows.map(([act, ic, label, on, cls]) => `<button type="button" class="hx-side-row${on ? ' is-on' : ''}${cls ? ' ' + cls : ''}" data-act="${act}"${on ? ' aria-current="page"' : ''}>${ic.startsWith('<') ? ic : icon(ic, 18)}<span>${label}</span></button>`).join('')}</div>`;
     if (top.__html !== html) { top.innerHTML = html; top.__html = html; }
     // Another panel (Settings, Scheduled, Skills…): the same round Back button as Motion and Projects,
     // top left of the page.
@@ -314,10 +326,17 @@
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
+    if (act === 'more') { openMore(); afterNav(); return; }
+    if (moreOpen() && act !== 'search') closeMore();
     // Connections is an overlay (mcp-apps.js): its row opens it, every other row leaves it
     if (act === 'connections') { if (window.hxConnections) window.hxConnections.open(); afterNav(); return; }
     if (connOpen() && act !== 'search' && window.hxConnections) window.hxConnections.close();
-    if (act === 'new') {
+    if (act === 'home') {
+      // Home on the phone drawer: leave any page on top of the chat and start a new chat
+      if (projOpen() && window.hxProjects && window.hxProjects.close) window.hxProjects.close();
+      if (studio() && window.hxStudio && window.hxStudio.close) window.hxStudio.close({ keepChat: true });
+    }
+    if (act === 'new' || act === 'home') {
       // from another panel (Settings, Scheduled…) go back to the chat view first: upstream's new-chat
       // button only resets the chat, it doesn't switch panels
       const go = () => { const n = $('#btnNewChat'); if (n) n.click(); afterNav(); };
@@ -423,6 +442,79 @@
   document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target) && !(menuFor && menuFor.contains(e.target))) closeMenu(); }, true);
   document.addEventListener('keydown', (e) => { if (menu && e.key === 'Escape') { const f = menuFor; closeMenu(); if (f) f.focus(); } });
   addEventListener('resize', closeMenu);
+
+  // ── More (phone drawer): a page of tiles for everything the drawer no longer lists ─────────────
+  // Motion, Scheduled, Connections, then every other panel (Skills, Memory, Insights…). Menu (top left)
+  // opens the drawer over it, the gear opens Settings, the bar at the bottom searches chats.
+  let moreEl = null;
+  const TINTS = ['#3054FD', '#E06BFF', '#FF8A4C', '#7B5CFF', '#14A89A', '#F5A524', '#FF5C8A', '#2E9BFF'];
+  function moreItems() {
+    const items = [];
+    if (!document.documentElement.classList.contains('hx-no-motion')) items.push({ label: 'Motion', ic: icon('Video01Icon', 30), go: () => { const m = $('#hxMotionRail') || $('#hxMotionTab'); if (m) m.click(); } });
+    items.push({ label: 'Scheduled', ic: icon('Clock01Icon', 30), go: () => window.switchPanel && window.switchPanel('tasks', { fromRailClick: true }) });
+    items.push({ label: 'Connections', ic: icon('Plug01Icon', 30), go: () => window.hxConnections && window.hxConnections.open() });
+    railExtras().forEach((b) => {
+      const svg = b.querySelector('svg');
+      items.push({ label: b.getAttribute('aria-label') || b.dataset.tooltip || b.dataset.panel, ic: svg ? svg.outerHTML : '', go: () => b.click() });
+    });
+    return items;
+  }
+  function paintMore() {
+    if (!moreEl) return;
+    const items = moreItems();
+    moreEl.__items = items;
+    const html = `<div class="hx-more-top">
+        <button type="button" class="hx-more-circ" data-more="menu" aria-label="Open menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h10"/></svg></button>
+        <h1 class="hx-more-title">More</h1>
+        <button type="button" class="hx-more-circ" data-more="settings" aria-label="Settings">${icon('Settings02Icon', 22)}</button></div>
+      <div class="hx-more-grid">${items.map((x, i) => `<button type="button" class="hx-more-tile" data-more="tile" data-i="${i}" style="--t:${TINTS[i % TINTS.length]}">
+        <span class="hx-more-tl">${esc(x.label)}</span><span class="hx-more-ti" aria-hidden="true">${x.ic}</span></button>`).join('')}</div>
+      <button type="button" class="hx-more-search" data-more="search">${icon('Search01Icon', 20)}<span>Search chats</span></button>`;
+    if (moreEl.__html !== html) { moreEl.innerHTML = html; moreEl.__html = html; }
+  }
+  function openMore() {
+    if (!moreEl) {
+      moreEl = document.createElement('div');
+      moreEl.id = 'hxMore';
+      moreEl.setAttribute('role', 'region');
+      moreEl.setAttribute('aria-label', 'More');
+      moreEl.addEventListener('click', onMore);
+      document.body.appendChild(moreEl);
+    }
+    if (projOpen() && window.hxProjects && window.hxProjects.close) window.hxProjects.close();
+    if (connOpen() && window.hxConnections) window.hxConnections.close();
+    if (studio() && window.hxStudio && window.hxStudio.close) window.hxStudio.close({ keepChat: true });
+    document.documentElement.classList.add('hx-more-open');
+    paintMore();
+    moreEl.scrollTop = 0;
+  }
+  function closeMore() {
+    if (!moreOpen()) return;
+    document.documentElement.classList.remove('hx-more-open');
+    setTimeout(() => ensureFrame(), 0);
+  }
+  function onMore(e) {
+    const b = e.target.closest('[data-more]');
+    if (!b) return;
+    const k = b.dataset.more;
+    if (k === 'menu') { if (typeof toggleMobileSidebar === 'function') toggleMobileSidebar(); return; }
+    if (k === 'search') { const s = $('.gx-drawer-foot [data-gx="search"]'); if (s) s.click(); return; }
+    closeMore();
+    if (k === 'settings') { if (window.switchPanel) window.switchPanel('settings', { fromRailClick: true }); return; }
+    const x = (moreEl.__items || [])[+b.dataset.i];
+    if (x) x.go();
+  }
+  window.hxMore = { open: openMore, close: closeMore, isOpen: moreOpen };
+  // anything else taking the main area closes it: another page opening, or a chat / row picked in the drawer
+  new MutationObserver(() => {
+    const de = document.documentElement.classList;
+    if (moreOpen() && (de.contains('hx-proj-open') || de.contains('hx-studio-open') || de.contains('hx-conn-open'))) closeMore();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('click', (e) => {
+    if (moreOpen() && e.isTrusted && e.target.closest && e.target.closest('.session-item, .hx-proj-row, .gx-new, #btnNewChat, #btnTitlebarNewChat, .hx-more-item')) closeMore();
+  }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && moreOpen() && !$('.sidebar.mobile-open')) closeMore(); });
+  addEventListener('resize', () => { if (moreOpen() && innerWidth > 640) closeMore(); });
 
   // ── forks sit right under the chat they came from ────────────────────────
   // Each family (a chat, its forks, forks of those) is one block, placed where its most recently
@@ -595,7 +687,7 @@
     });
   }
 
-  function sync() { listLoading(); sidePage(); ensureFrame(); ensureNav(); searchLabel(); loadInbox(); tagRows(); loadMeta(); groupForks(); tidyKids(); }
+  function sync() { listLoading(); sidePage(); ensureFrame(); ensureNav(); searchLabel(); loadInbox(); tagRows(); loadMeta(); groupForks(); tidyKids(); if (moreOpen()) paintMore(); }
   // the filter closes again when it's emptied and loses focus
   document.addEventListener('focusout', (e) => {
     if (e.target && e.target.id === 'sessionSearch' && !e.target.value) setTimeout(() => { searchOpen = false; ensureNav(); }, 120);

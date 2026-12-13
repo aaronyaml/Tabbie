@@ -10,7 +10,7 @@ Checks, as a user would see them:
           drawer has big rows and floating New + search / settings; search sheet lists recents, finds by
           title and opens a chat; Settings is an index of grouped rows, a row opens its section, back returns;
           Tabbie's ink in dark mode, white in light; the mascot over the greeting, the name in the gradient,
-          the brand glow behind the chat, the wing ring on the focused composer, the drawer's mascot brand row;
+          the brand glow behind the chat, the wing ring on the focused composer, no brand row in the drawer;
           the pill state is right after a reload
   desktop + is a plain plus with a menu (Add files, Workspace), the workspace picker opens beside it, no
           workspace chip in the bar, the composer stays a card
@@ -150,8 +150,7 @@ def phone(theme):
     js("document.querySelector('#btnHamburger').click(); return 1"); time.sleep(1)
     check(vis(".gx-drawer-foot .gx-new") and vis(".gx-drawer-foot [data-gx=search]") and vis(".gx-drawer-foot [data-gx=settings]"), f"{tag}: drawer has floating New, search and settings")
     check("48, 84, 253" in img(".gx-drawer-foot .gx-new"), f"{tag}: New is the wing-gradient pill", img(".gx-drawer-foot .gx-new"))
-    check(vis(".sidebar .hx-side-brand") and "mascot" in img(".sidebar .hx-side-brand", "::before") and not vis(".sidebar .hx-side-brand .hx-side-ic"),
-          f"{tag}: drawer opens with the mascot and Tabbie", img(".sidebar .hx-side-brand", "::before"))
+    check(not vis(".sidebar .hx-side-brand"), f"{tag}: drawer has no brand row (Home / Projects / More, phone-drawer/drawer.py)")
     check(js("return getComputedStyle(document.querySelector('.hx-side-top .hx-side-row:not([data-act=new])')).fontSize") == "21px", f"{tag}: drawer rows are big")
     pshot(f"gx-{tag}-4-drawer")
     # search sheet

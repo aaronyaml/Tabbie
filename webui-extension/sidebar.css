@@ -253,3 +253,43 @@ html #sessionList .session-child-session-fork .session-actions-trigger:focus-vis
   html #sessionList .session-item.hx-has-kids-open > .session-actions { top: 22px; }
   html #sessionList .session-child-session-fork .session-actions-trigger { opacity: .7; }
 }
+
+/* ── phone drawer: Home · Projects · More (no brand row); More is a page of tiles (sidebar.js) ── */
+.hx-side-row.hx-ph-only { display: none !important; }
+@media (max-width: 640px) {
+  html .sidebar .hx-side-brand { display: none !important; }
+  html .sidebar .hx-side-row.hx-ph-hide { display: none !important; }
+  html .sidebar .hx-side-row.hx-ph-only { display: flex !important; }
+  html .sidebar .hx-side-frame-top { padding-top: 14px !important; }
+}
+#hxMore { display: none; }
+html.hx-more-open #hxMore { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 46; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--hx-bg, #fff); color: var(--hx-text, #141413);
+  padding: env(safe-area-inset-top, 0px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); box-sizing: border-box;
+  font-family: var(--font-ui, -apple-system, system-ui); animation: hx-more-in .24s var(--hx-ease, cubic-bezier(.2,.7,.3,1)); }
+@keyframes hx-more-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html.hx-more-open #hxMore { animation: none; } }
+html.pwa-standalone.hx-more-open #hxMore { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+#hxMore button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.hx-more-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; flex: none; }
+.hx-more-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.hx-more-circ { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; padding: 0;
+  background: var(--gx-circ, var(--hx-fill)); border: 1px solid var(--gx-circ-line, transparent); box-shadow: var(--gx-circ-shadow, none); }
+.hx-more-circ:active { transform: scale(.96); }
+.hx-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0 24px; }
+.hx-more-tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  min-height: 108px; padding: 16px 16px 14px; gap: 12px; border: 1px solid var(--gx-circ-line, transparent); border-radius: 26px; overflow: hidden;
+  background: var(--hx-bg-2, #F4F4F6); text-align: left; isolation: isolate; transition: transform .12s ease; }
+:root.dark .hx-more-tile { background: var(--gx-circ, #17181F); }
+/* Tabbie's glow: each tile's colour blooms softly from its bottom-right corner */
+.hx-more-tile::before { content: ''; position: absolute; right: -30%; bottom: -55%; width: 90%; height: 110%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--t) 22%, transparent), transparent); }
+.hx-more-tile:active { transform: scale(.97); }
+.hx-more-tl { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--hx-text, inherit); }
+.hx-more-ti { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--t);
+  background: color-mix(in srgb, var(--t) 14%, transparent); }
+.hx-more-ti svg { width: 26px !important; height: 26px !important; stroke-width: 1.8; }
+.hx-more-search { display: flex; align-items: center; gap: 10px; flex: none; height: 52px; margin-top: auto; padding: 0 18px; border-radius: 26px;
+  background: var(--gx-circ, var(--hx-fill)); border: 1px solid var(--gx-circ-line, transparent); color: var(--hx-text-2, #6B6B70) !important;
+  font-size: 17px !important; position: sticky; bottom: 0; z-index: 2;
+  box-shadow: 0 -22px 20px 4px var(--hx-bg, #fff), var(--gx-circ-shadow, 0 0 0 transparent); }
