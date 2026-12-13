@@ -379,3 +379,65 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   .gx-drawer-foot, .gx-set-idx, .gx-set-back { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .gx-search { transition: none; transform: none; } }
+
+/* ═══════════════════════════ replies: no name, no live activity rows ═══════════════════════════ */
+/* No "Tabbie" name above replies. While a reply runs, only the status line under it shows
+   ("Orchestrating… (9s)", status-words.js #hxLiveStatus) with the latest step below it: upstream's
+   "Working ›" group and its "Running a tool" / "Thinking" rows stay in the page (the status line reads its
+   steps from them) but take no room and can't be seen. */
+html #msgInner .msg-row.assistant-turn .msg-role.assistant { display: none !important; }
+html #msgInner [data-live-tool-call-group="1"], html #msgInner [data-live-tool-worklog-group="1"],
+html #msgInner [data-tool-worklog-running="1"], html #msgInner .live-worklog[data-live-worklog-shell="1"],
+html #msgInner .agent-activity-thinking[data-live-thinking="1"], html #msgInner .agent-activity-thinking[data-thinking-active="1"],
+html #msgInner [data-live-assistant-turn="1"] .tool-card-row[data-live-tid],
+html #msgInner [data-live-assistant-turn="1"] .transparent-event-row:is([data-event-type="tool"], [data-event-type="thinking"]) {
+  height: 0 !important; min-height: 0 !important; max-height: 0 !important; margin: 0 !important; padding: 0 !important;
+  border: 0 !important; overflow: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+
+/* ═══════════════════════════ no outlines ═══════════════════════════ */
+/* Surfaces are told apart by fill, not by lines: no borders round fields, the sidebar, cards, settings
+   boxes, round buttons, menus or the composer. A picked option keeps its accent ring (that is a state,
+   not an outline). */
+:root:root:root, :root:root:root.dark, html.hx-glass:root:root, html.hx-glass.dark:root:root { --gx-circ-line: transparent;
+  --hx-pop-line: transparent; --glass-border: transparent; --user-bubble-border: transparent; --glass-rim-hairline: transparent;
+  --glass-rim-top: transparent; }
+html #mainSettings :is(.theme-pick-btn, .font-size-pick-btn, .skin-pick-btn):not(.active):not([aria-pressed="true"]),
+html #mainSettings :is(.theme-pick-btn, .font-size-pick-btn) *, html #mainSettings .settings-field, html #mainSettings input, html #mainSettings select, html #mainSettings textarea {
+  border-color: transparent !important; }
+html aside.sidebar, html .sidebar { border-right: 0 !important; border-left: 0 !important; }
+html .hx-side-foot { border-top: 0 !important; }
+html .app-titlebar, html .titlebar, html .app-titlebar-hamburger, html .gx-circ, html .gx-pair,
+html #hxSidebarToggle, html .hx-agents-pill, html .hx-back, html .hx-panel-back, html #btnWorkspacePanelEdgeToggle,
+html .settings-field, html .hx-st-card, html #hxUpdSettings, html .hx-support, html #shutdownServerBlock,
+html .extension-gallery-card, html .extension-gallery-permission-list, html .extension-gallery-next-step,
+html .extension-gallery-install-btn, html .sm-btn, html .settings-action-btn, html .detail-badge, html #settingsAuthDisabledWarning,
+html .theme-pick-btn:not(.active), html .font-size-pick-btn:not(.active), html .extensions-tab-bar,
+html .hx-pop, html .hx-mp-panel, html .hx-more-menu, html .hx-cc-pop, html .gx-set-group, html .gx-s-ic, html .gx-s-field,
+html .gx-search .gx-circ, html .modal, html .modal-content, html .settings-panel, html .settings-card, html .file-card,
+html .msg-file, html .attach-card, html .msg-attachment, html .user-msg .msg-body, html .msg-row.user .msg-body {
+  border-color: transparent !important; }
+html .settings-field, html .hx-st-card, html #hxUpdSettings, html .hx-support, html #shutdownServerBlock,
+html .extension-gallery-card, html .hx-agents-pill, html #hxSidebarToggle, html .hx-back, html .settings-action-btn,
+html .gx-circ, html .app-titlebar-hamburger { box-shadow: none !important; }
+/* fields: no frame anywhere; in settings, panels and dialogs a soft fill shows where to type (focused, it deepens) */
+html input:is([type="text"], [type="search"], [type="password"], [type="email"], [type="url"], [type="number"], :not([type])),
+html textarea:not(#msg), html select { border-color: transparent !important; box-shadow: none !important; }
+html :is(#mainSettings, .settings-panel, .modal, dialog) :is(input:is([type="text"], [type="search"], [type="password"], [type="email"], [type="url"], [type="number"], :not([type])), textarea, select) {
+  background-color: var(--hx-fill) !important; }
+html :is(#mainSettings, .settings-panel, .modal, dialog) :is(input, textarea, select):focus { background-color: var(--hx-fill-2) !important; outline: none !important; }
+/* light theme: white boxes on white need a fill once the frame is gone */
+:root:not(.dark) .settings-field, :root:not(.dark) .hx-st-card, :root:not(.dark) #hxUpdSettings, :root:not(.dark) .hx-support,
+:root:not(.dark) #shutdownServerBlock, :root:not(.dark) .extension-gallery-card,
+:root:not(.dark) #mainSettings :is(.theme-pick-btn, .font-size-pick-btn):not(.active) { background: var(--hx-fill) !important; }
+
+/* ═══════════════════════════ composer: rounded box, a denser tint ═══════════════════════════ */
+/* One shape everywhere (empty pill, focused card, desktop card): a plain rounded rectangle, not a squircle
+   or a capsule. The glass is denser so it stands apart from the page; no frame. */
+:root:root:root:root { --gx-comp-glass: rgba(236,237,243,.88); --gx-comp-ring: rgba(240,240,246,.96); --gx-comp-edge: transparent; }
+:root:root:root:root.dark { --gx-comp-glass: rgba(27,29,39,.88); --gx-comp-ring: rgba(25,27,37,.96); --gx-comp-edge: transparent; }
+html:root #composerBox.composer-box, html:root.gx-pill #composerBox.composer-box { border-radius: 22px !important; border-color: transparent !important; }
+html:root #composerBox.composer-box, html:root #composerBox.composer-box::after, html:root #composerBox > .hx-neon,
+html:root #composerBox > .hx-neon i { corner-shape: round !important; }
+html:root #composerBox.composer-box::after, html:root #composerBox > .hx-neon, html:root #composerBox > .hx-neon i { border-radius: 22px !important; }
+html:root #composerBox.composer-box { box-shadow: 0 10px 30px -12px rgba(0,0,0,.5) !important; }
+:root:not(.dark) #composerBox.composer-box { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 10px 28px -10px rgba(20,20,60,.14) !important; }

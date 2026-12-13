@@ -6,7 +6,7 @@ checkout), drives it in the headless test Chrome as an iPhone 15 Pro Max (dark a
 Checks: a page opened from More (Settings gear, Scheduled, another panel tile, Connections) has no drawer left over it;
 its Back is what a tap hits and returns to More (not a new chat); Settings: a section's Back returns to the list (the
 title bar no longer swallows the tap), then Back returns to More; a page opened another way still goes Back to the
-chat; it all still works after a reload; the composer (pill and card) is see-through glass with a blur.
+chat; it all still works after a reload; the composer (pill and card) is a dense tint over a blur.
 Run:  docs/testing/headless-chrome && python3 docs/testing/phone-back/back.py [shots_dir]
 """
 import json
@@ -97,7 +97,7 @@ def run(theme):
     js(UNWRAP); spy(); later(); time.sleep(0.4)
     # glass composer, the pill on Home
     g = js("const s=getComputedStyle(document.querySelector('#composerBox')); const a=(s.backgroundColor.match(/rgba?\\(([^)]+)\\)/)||[])[1]; const al=a&&a.split(',').length>3?parseFloat(a.split(',')[3]):1; return {bf:s.backdropFilter||s.webkitBackdropFilter, alpha:al}")
-    check("blur" in (g["bf"] or "") and g["alpha"] < 0.8, f"{tag}: the composer pill is glass (see-through with a blur)", g)
+    check("blur" in (g["bf"] or "") and 0.8 <= g["alpha"] < 0.97, f"{tag}: the composer pill is a dense tint over a blur", g)
     pshot(f"pb-{tag}-1-glass-pill")
     sid = IDS["Three.js storm demo"]
     js("loadSession(%r); return 1" % sid); wait("S.session && S.session.session_id===%r" % sid, 8); time.sleep(1.2)
