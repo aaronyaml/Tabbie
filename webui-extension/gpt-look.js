@@ -216,11 +216,6 @@
       items.push({ head: (window.hxSessionTitles ? window.hxSessionTitles.title(snap) : snap.title) || 'This chat' });
       const files = $('.hx-files-pill');
       if (shown(files)) items.push({ ic: 'Image01Icon', label: 'Files', go: () => files.click() });
-      const ag = agentsPill();
-      if (shown(ag)) {
-        const n = ag.querySelector('.hx-pill-n');
-        items.push({ ic: 'UserMultiple02Icon', label: 'Agents', value: n ? n.textContent : '', go: () => ag.click() });
-      }
       items.push({ ic: 'PinIcon', label: snap.pinned ? 'Unpin' : 'Pin', go: async () => {
         const on = !snap.pinned;
         try {
@@ -229,8 +224,16 @@
           if (typeof renderSessionList === 'function') renderSessionList();
         } catch (e) { try { showToast('Couldn\'t pin: ' + (e && e.message || e)); } catch (_) {} }
       } });
+      // what used to sit behind More (copy link, share, export, new title…) is gone; the useful ones are here
+      items.push({ ic: 'Edit02Icon', label: 'Rename', go: () => { if (window.gxRename) window.gxRename(snap); } });
+      if (typeof _showProjectPicker === 'function') items.push({ ic: 'Folder01Icon', label: snap.project_id ? 'Move to project' : 'Add to project', go: () => _showProjectPicker(snap, moreBtn) });
+      items.push({ ic: 'Copy01Icon', label: 'Duplicate', go: async () => {
+        try {
+          const r = await api('/api/session/duplicate', { method: 'POST', body: JSON.stringify({ session_id: snap.session_id }) });
+          if (r && r.session) { await loadSession(r.session.session_id); if (typeof renderSessionList === 'function') renderSessionList(); }
+        } catch (e) { try { showToast('Couldn\'t duplicate: ' + (e && e.message || e)); } catch (_) {} }
+      } });
       items.push({ ic: 'Archive02Icon', label: snap.archived ? 'Unarchive' : 'Archive', go: () => { if (typeof _archiveSession === 'function') _archiveSession(snap, !snap.archived); } });
-      if (typeof _openSessionActionMenu === 'function') items.push({ svg: DOTS(18), label: 'More', go: () => _openSessionActionMenu(snap, moreBtn) });
       items.push({ ic: 'Delete02Icon', label: 'Delete', danger: true, sep: true, go: () => { if (typeof deleteSession === 'function') deleteSession(snap.session_id, () => Promise.resolve()); } });
     }
     more = document.createElement('div');
@@ -304,12 +307,14 @@
     const sb = $('aside.sidebar');
     if (!sb) return;
     let f = sb.querySelector(':scope > .gx-drawer-foot');
+    if (f && !f.dataset.v2) { f.remove(); f = null; }
     if (!f) {
       f = document.createElement('div');
       f.className = 'gx-drawer-foot';
+      f.dataset.v2 = '1';
       f.innerHTML = `<button type="button" class="gx-new" data-gx="new">${icon('Edit02Icon', 20)}<span>New</span></button>
         <div class="gx-pair"><button type="button" class="gx-circ" data-gx="search" aria-label="Search chats">${icon('Search01Icon', 22)}</button>
-        <button type="button" class="gx-circ" data-gx="settings" aria-label="Settings and more" aria-haspopup="menu">${icon('Settings02Icon', 22)}</button></div>`;
+        <button type="button" class="gx-circ" data-gx="settings" aria-label="Settings">${icon('Settings02Icon', 22)}</button></div>`;
       f.addEventListener('click', (e) => {
         const b = e.target.closest('[data-gx]');
         if (!b) return;
@@ -317,7 +322,12 @@
         const act = b.dataset.gx;
         if (act === 'new') { const n = $('.hx-side-frame-top [data-act="new"]') || $('#btnNewChat'); if (n) n.click(); return; }
         if (act === 'search') { openSearch(); return; }
-        if (act === 'settings') { const acct = $('.hx-side-acct'); if (acct) acct.click(); }
+        // straight to Settings (the other pages are on More)
+        if (act === 'settings') {
+          if (window.hxMore && window.hxMore.isOpen()) window.hxMore.close();
+          if (window.switchPanel) window.switchPanel('settings', { fromRailClick: true });
+          if (typeof window.dismissMobileSidebar === 'function') { try { window.dismissMobileSidebar(); } catch (_) {} }
+        }
       });
       sb.appendChild(f);
     }
@@ -418,7 +428,8 @@
   }, true);
 
   // ── settings index (phones) ─────────────────────────────────────────────
-  const GROUPS = [['conversation', 'appearance', 'preferences'], ['providers', 'plugins', 'extensions'], ['system', 'help']];
+  const GROUPS = [['conversation', 'appearance', 'preferences'], ['providers', 'plugins', 'extensions'],
+    ['page:skills', 'page:memory', 'page:workspaces', 'page:profiles', 'page:insights', 'page:logs'], ['system', 'help']];
   let setIndex = true, lastPanel = '';
   function settings() {
     const host = $('#mainSettings');
@@ -439,6 +450,7 @@
       idx.addEventListener('click', (e) => {
         const r = e.target.closest('[data-sec]');
         if (!r) return;
+        if (r.dataset.sec.startsWith('page:')) { if (window.switchPanel) window.switchPanel(r.dataset.sec.slice(5), { fromRailClick: true }); return; }
         setIndex = false;
         if (typeof window.switchSettingsSection === 'function') window.switchSettingsSection(r.dataset.sec, { fromSidebarItem: true });
         settings();
