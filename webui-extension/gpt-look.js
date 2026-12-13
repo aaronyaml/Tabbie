@@ -233,7 +233,8 @@
   let setIndex = true, lastPanel = '';
   function settings() {
     const host = $('#mainSettings');
-    const p = panelNow();
+    const mainEl = $('main.main');
+    const p = mainEl && mainEl.classList.contains('showing-settings') ? 'settings' : panelNow();
     if (p !== lastPanel) { if (p === 'settings') setIndex = true; lastPanel = p; }
     const on = p === 'settings' && phone();
     root.classList.toggle('gx-set-index', on && setIndex);
@@ -298,7 +299,27 @@
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
   }
 
+  // ── iOS home-screen app: use the whole screen ──────────────────────────
+  // iOS can size the installed app's page one status-bar height short of the screen (a blank band under the
+  // composer that even the dimming and sheets stop above). When the page is that much shorter than the screen
+  // with no keyboard up, html.gx-vgap stretches the app and its sheets / dimming down by --gx-vgap.
+  // localStorage gx-vgap-test=1 lets the acceptance test try it outside an iPhone.
+  function vgap() {
+    let test = false; try { test = localStorage.getItem('gx-vgap-test') === '1'; } catch (_) {}
+    const ios = /iP(hone|od|ad)/.test(navigator.userAgent) && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
+    let gap = 0;
+    if ((ios || test) && phone()) {
+      const portrait = innerHeight >= innerWidth;
+      const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+      const d = Math.round(full - innerHeight);
+      if (d >= 12 && d <= 90) gap = d;  // a keyboard or a real browser bar is far bigger: leave those alone
+    }
+    if (root.style.getPropertyValue('--gx-vgap') !== gap + 'px') root.style.setProperty('--gx-vgap', gap + 'px');
+    root.classList.toggle('gx-vgap', gap > 0);
+  }
+
   function tick() {
+    vgap();
     root.classList.toggle('gx-chat', panelNow() === 'chat');
     syncEmpty();
     greet();
@@ -307,6 +328,10 @@
   }
   tick();
   setInterval(tick, 500);
+  // Opening Settings must land on the index at once: upstream shows its default section (Appearance) the
+  // moment <main> gets showing-settings, so react to that class change before the next paint, not on the tick.
+  const mainEl = $('main.main');
+  if (mainEl) new MutationObserver(() => settings()).observe(mainEl, { attributes: true, attributeFilter: ['class'] });
   // the keyboard opening or closing resizes the page on phones: keep the menu; only a switch between the
   // phone and desktop layouts (sheet vs popover) closes it
   let wasPhone = phone();

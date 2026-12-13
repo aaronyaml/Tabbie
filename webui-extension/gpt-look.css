@@ -228,7 +228,29 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
     box-shadow: var(--gx-circ-shadow); padding: 2px; }
   .gx-pair .gx-circ { width: 52px !important; height: 52px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 
+  /* the installed app: iOS draws its own blur under the status bar, so the floating buttons (and the drawer's
+     brand row) sit a little lower, clear of it */
+  html.pwa-standalone .app-titlebar { padding-top: calc(var(--app-titlebar-safe-top, 0px) + 12px) !important; }
+  html.pwa-standalone .sidebar { padding-top: calc(env(safe-area-inset-top, 0px) + 12px) !important; }
+  /* no dead band between the last reply and the composer (the composer already clears the home indicator) */
+  html #msgInner.messages-inner { padding-bottom: 12px !important; }
+
+  /* sheets are solid: the dimming sits behind them, it never shows through the glass */
+  html .hx-more-menu.is-sheet, html .hx-pop.is-sheet, html .hx-mp-root.is-sheet .hx-mp-panel, html #composerWsDropdown.is-sheet,
+  html .hx-cc-pop.is-sheet, html.hx-glass .hx-more-menu.is-sheet, html.hx-glass .hx-pop.is-sheet,
+  html.hx-glass .hx-mp-root.is-sheet .hx-mp-panel, html.hx-glass #composerWsDropdown.is-sheet {
+    background: var(--glass-menu-surface, var(--hx-bg)) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+  /* the installed app is shorter than the screen (gpt-look.js vgap): stretch the app, the dimming and the
+     sheets over the blank band at the bottom */
+  html.gx-vgap body { position: fixed; top: 0; left: 0; right: 0; height: calc(100dvh + var(--gx-vgap, 0px)) !important; }
+  html.gx-vgap .hx-pop-scrim, html.gx-vgap .hx-mp-scrim, html.gx-vgap .mobile-overlay, html.gx-vgap .hx-cc-scrim,
+  html.gx-vgap .gx-search, html.gx-vgap aside.sidebar,
+  html.gx-vgap .hx-pop-managed.is-sheet, html.gx-vgap .hx-more-menu.is-sheet, html.gx-vgap .hx-mp-root.is-sheet .hx-mp-panel,
+  html.gx-vgap #composerWsDropdown.is-sheet, html.gx-vgap .hx-cc-pop.is-sheet { bottom: calc(-1 * var(--gx-vgap, 0px)) !important; }
+
   /* settings: an index of grouped rows; a section shows with a round back button */
+  html:not(.gx-set-pane) main.showing-settings #mainSettings > .settings-main { display: none !important; }
   html:not(.gx-set-index) .gx-set-idx, html:not(.gx-set-pane) .gx-set-back { display: none !important; }
   html.gx-set-index #mainSettings > .settings-main, html.gx-set-index #settingsSectionDropdown,
   html.gx-set-index #mainSettings .settings-mobile-nav { display: none !important; }
