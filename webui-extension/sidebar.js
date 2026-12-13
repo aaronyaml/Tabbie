@@ -117,12 +117,14 @@
         <button type="button" class="hx-filter-x" data-act="clearproj" aria-label="Show all chats">${icon('Cancel01Icon', 14)}<span>All chats</span></button>
       </div>` : '';
     const showing = cli ? cli.textContent.replace(/\s*\(\d+\)\s*$/, '') : noneOn ? 'Unassigned' : archOn ? 'With archived' : '';
-    const html = `
-      ${c.bar ? `<div class="hx-side-h hx-ph-noproj">Projects</div>${projects}
-      ${c.create ? `<button type="button" class="hx-side-row is-quiet hx-ph-noproj" data-act="newproj">${icon('FolderAddIcon', 18)}<span>New project</span></button>` : ''}` : ''}
-      <div class="hx-side-h hx-side-rec"><span>${act ? 'Chats' : showing ? `Recents · ${esc(showing)}` : 'Recents'}</span>
-        <button type="button" class="hx-side-more${showing ? ' is-on' : ''}" data-act="menu" aria-haspopup="menu" aria-label="List options: other sessions, unassigned, archived"><span aria-hidden="true">⋯</span></button></div>${filter}`;
+    void projects;
+    // no Projects list or Recents heading (as on the phone): projects sit in the Projects dropdown above, the
+    // list options (other sessions, unassigned, archived) behind the ⋯ in the brand row. What the list shows
+    // when it isn't the plain one is said in one quiet line.
+    listShowing = showing;
+    const html = `${showing && !act ? `<div class="hx-side-h hx-side-rec"><span>Showing ${esc(showing)}</span></div>` : ''}${filter}`;
     if (nav.__html !== html) { nav.innerHTML = html; nav.__html = html; }
+    ensureFrame();
     rememberProject();
     archRow(arch);
   }
@@ -153,6 +155,8 @@
   const activeProj = () => { try { return typeof _activeProject !== 'undefined' ? _activeProject : null; } catch (_) { return null; } };
   const allProjects = () => { try { return typeof _allProjects !== 'undefined' && Array.isArray(_allProjects) ? _allProjects : []; } catch (_) { return []; } };
   function rememberProject() {
+    // the project picked in the sidebar is for this visit only: a reload starts on All again
+    if (!restored) { restored = true; try { localStorage.removeItem(PF); } catch (_) {} }
     if (!restored) {
       let saved = null;
       try { saved = localStorage.getItem(PF); } catch (_) {}
@@ -169,7 +173,6 @@
       if (!restored) return;
     }
     const cur = activeProj();
-    try { if (cur) localStorage.setItem(PF, String(cur)); else localStorage.removeItem(PF); } catch (_) {}
     newChatWorkspace(cur);
   }
   function newChatWorkspace(cur) {
@@ -235,6 +238,21 @@
     home: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.6 12 3.8l8.5 6.8V19a1.6 1.6 0 0 1-1.6 1.6h-3.6v-5.4a1.2 1.2 0 0 0-1.2-1.2h-4.2a1.2 1.2 0 0 0-1.2 1.2v5.4H5.1A1.6 1.6 0 0 1 3.5 19z"/></svg>',
     more: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7.2" cy="7.2" r="3.2"/><circle cx="16.8" cy="7.2" r="3.2"/><circle cx="7.2" cy="16.8" r="3.2"/><circle cx="16.8" cy="16.8" r="3.2"/></svg>',
   };
+  const DOTS3 = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+  let projDrop = false, listShowing = '';
+  // desktop Projects dropdown: each project (a tick on the one your next chat starts in), then the Projects page
+  // and New project. Opens and closes by animating its height (CSS grid rows).
+  function projMenu(c, dotOf) {
+    const rows = c.list.map((ch, i) => {
+      const on = ch.classList.contains('active'), col = dotOf(ch);
+      return `<button type="button" class="hx-side-row hx-proj-row${on ? ' is-on' : ''}" data-act="proj" data-i="${i}" aria-pressed="${on}"${col ? ` style="--hx-proj:${esc(col)}"` : ''}>
+        <i class="hx-proj-dot" aria-hidden="true"></i><span>${esc(chipName(ch))}</span>${on ? `<i class="hx-proj-tick">${icon('Tick02Icon', 16)}</i>` : ''}</button>`;
+    }).join('');
+    return `<div class="hx-proj-dd${projDrop ? ' is-open' : ''}" role="group" aria-label="Projects"><div class="hx-proj-dd-in">${rows}
+      ${rows ? '' : '<p class="hx-proj-none">No projects yet</p>'}
+      <button type="button" class="hx-side-row is-quiet" data-act="projects">${icon('DashboardSquare02Icon', 18)}<span>All projects</span></button>
+      ${c.create || typeof _startProjectCreate === 'function' ? `<button type="button" class="hx-side-row is-quiet" data-act="newproj">${icon('FolderAddIcon', 18)}<span>New project</span></button>` : ''}</div></div>`;
+  }
   function ensureFrame() {
     const sb = $('aside.sidebar');
     if (!sb) return;
@@ -247,20 +265,35 @@
     if (anchor && top.nextElementSibling !== anchor) anchor.before(top);
     const panel = currentPanel();
     const more = moreOpen();
+    // Same rows as the phone drawer: Home (phone) / New chat (desktop), Projects, More. On desktop Projects is a
+    // dropdown of the projects: pick one and your next chat starts in it (for this visit only), or open the
+    // Projects page from its last row. Everything else (Motion, Scheduled, Connections, Skills…) is on More.
+    const c = chips();
+    const actCh = c.list.find((ch) => ch.classList.contains('active'));
     const rows = [
       ['home', SVG.home, 'Home', false, 'hx-ph-only'],
-      ['new', 'Edit02Icon', 'New chat', false],
-      !document.documentElement.classList.contains('hx-no-motion') && ['motion', 'Video01Icon', 'Motion', studio()],
-      ['projects', 'Briefcase01Icon', 'Projects', projOpen() && !more],
-      ['panel:tasks', 'Clock01Icon', 'Scheduled', panel === 'tasks' && !connOpen() && !more, 'hx-ph-hide'],
-      ['connections', 'Plug01Icon', 'Connections', connOpen() && !more, 'hx-ph-hide'],
-      ['more', SVG.more, 'More', more, 'hx-ph-only'],
-    ].filter(Boolean);
-    if (rows[2] && rows[2][0] === 'motion') rows[2][4] = 'hx-ph-hide';
+      ['new', 'Edit02Icon', 'New chat', false, 'hx-ph-hide'],
+      ['projects', 'Briefcase01Icon', 'Projects', projOpen() && !more, 'hx-ph-only'],
+      ['projdrop', 'Briefcase01Icon', 'Projects', projOpen() && !more, 'hx-ph-hide hx-proj-drop'],
+      ['more', SVG.more, 'More', more],
+    ];
+    const dotOf = (ch) => { const d = ch.querySelector('.color-dot'); return (d && d.style.background) || ''; };
+    const rowHtml = ([act, ic, label, on, cls]) => {
+      const drop = act === 'projdrop';
+      const extra = drop ? `${actCh ? `<em class="hx-proj-cur" style="--hx-proj:${esc(dotOf(actCh) || '#3054FD')}">${esc(chipName(actCh))}</em>` : ''}<i class="hx-proj-chev" aria-hidden="true">${icon('ArrowDown01Icon', 14)}</i>` : '';
+      return `<button type="button" class="hx-side-row${on ? ' is-on' : ''}${cls ? ' ' + cls : ''}" data-act="${act}"${on ? ' aria-current="page"' : ''}${drop ? ` aria-expanded="${projDrop}"` : ''}>${ic.startsWith('<') ? ic : icon(ic, 18)}<span>${label}</span>${extra}</button>`
+        + (drop ? projMenu(c, dotOf) : '');
+    };
     const html = `<div class="hx-side-brand"><span class="hx-side-name">Tabbie</span>
+        <button type="button" class="hx-side-ic hx-side-more${listShowing ? ' is-on' : ''}" data-act="menu" aria-haspopup="menu" aria-label="List options: other sessions, unassigned, archived" title="Which chats to list">${DOTS3}</button>
         <button type="button" class="hx-side-ic" data-act="search" aria-label="Search chats" title="Search chats">${icon('Search01Icon', 18)}</button></div>
-      <div class="hx-side-top">${rows.map(([act, ic, label, on, cls]) => `<button type="button" class="hx-side-row${on ? ' is-on' : ''}${cls ? ' ' + cls : ''}" data-act="${act}"${on ? ' aria-current="page"' : ''}>${ic.startsWith('<') ? ic : icon(ic, 18)}<span>${label}</span></button>`).join('')}</div>`;
-    if (top.__html !== html) { top.innerHTML = html; top.__html = html; }
+      <div class="hx-side-top">${rows.map(rowHtml).join('')}</div>`;
+    if (top.__html !== html) {
+      // keep a half-typed new project name across a repaint
+      const typing = top.querySelector('.project-create-input');
+      top.innerHTML = html; top.__html = html;
+      if (typing) { const at = top.querySelector('[data-act="newproj"]'); if (at) { at.after(typing); } }
+    }
     // Another panel (Settings, Scheduled, Skills…): the same round Back button as Motion and Projects,
     // top left of the page.
     let back = $('.hx-panel-back');
@@ -284,12 +317,13 @@
     if (!foot) {
       foot = document.createElement('div');
       foot.className = 'hx-side-foot';
-      foot.addEventListener('click', (e) => { const b = e.target.closest('[data-act="account"]'); if (b) { e.stopPropagation(); openAccount(b); } });
+      // the settings button opens Settings itself (the other pages are on More)
+      foot.addEventListener('click', (e) => { const b = e.target.closest('[data-act="account"]'); if (!b) return; e.stopPropagation(); closeMenu(); if (moreOpen()) closeMore(); if (window.switchPanel) window.switchPanel('settings', { fromRailClick: true }); afterNav(); });
     }
     const resize = sb.querySelector(':scope > .resize-handle');
     if (foot.parentNode !== sb || (resize ? foot.nextElementSibling !== resize : sb.lastElementChild !== foot)) (resize ? resize.before(foot) : sb.appendChild(foot));
     const settingsOn = panel === 'settings';
-    const fhtml = `<button type="button" class="hx-side-acct${settingsOn ? ' is-on' : ''}" data-act="account" aria-haspopup="menu" aria-label="Settings and more">
+    const fhtml = `<button type="button" class="hx-side-acct${settingsOn ? ' is-on' : ''}" data-act="account" aria-label="Settings">
         <span class="hx-side-av" aria-hidden="true">${esc((NAME || 'T').slice(0, 1).toUpperCase())}</span>
         <span class="hx-side-who"><b>${esc(NAME || 'Tabbie')}</b><small>Settings</small></span>${icon('Settings02Icon', 18)}</button>`;
     if (foot.__html !== fhtml) { foot.innerHTML = fhtml; foot.__html = fhtml; }
@@ -300,7 +334,7 @@
     if (!rail) return [];
     return [...rail.querySelectorAll(':scope > .nav-tab')].filter((b) => {
       if (/^hx(Motion|Proj|More)Rail$/.test(b.id)) return false;
-      if (['chat', 'settings', 'tasks'].includes(b.dataset.panel)) return false;
+      if (['chat', 'settings', 'tasks', 'kanban', 'logs'].includes(b.dataset.panel)) return false;
       if (!b.dataset.panel && !b.hasAttribute('data-dashboard-link')) return false;
       return !b.classList.contains('nav-tab-hidden') && b.style.display !== 'none';
     });
@@ -355,7 +389,8 @@
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
-    if (act === 'more') { openMore(); afterNav(); return; }
+    if (act === 'more') { if (moreOpen() && innerWidth > 640) closeMore(); else openMore(); afterNav(); return; }
+    if (act === 'projdrop') { projDrop = !projDrop; top.__html = ''; ensureFrame(); return; }
     if (moreOpen() && act !== 'search') closeMore();
     // Connections is an overlay (mcp-apps.js): its row opens it, every other row leaves it
     if (act === 'connections') { if (window.hxConnections) window.hxConnections.open(); afterNav(); return; }
@@ -388,13 +423,14 @@
       const ch = c.list[+b.dataset.i];
       if (!ch) return;
       (ch.classList.contains('active') && c.all ? c.all : ch).click();
-      setTimeout(paint, 50);
+      setTimeout(() => { top.__html = ''; paint(); }, 50);
       return;
     }
     if (act === 'clearproj') { if (c.all) c.all.click(); setTimeout(paint, 50); return; }
     if (act === 'newproj') {
       // upstream's own inline "Project name" field, placed in our row instead of its hidden chip bar
-      if (typeof _startProjectCreate === 'function') { _startProjectCreate(nav, b); const i = nav.querySelector('.project-create-input'); if (i) i.focus(); }
+      const box = b.closest('.hx-proj-dd-in') || nav;
+      if (typeof _startProjectCreate === 'function') { _startProjectCreate(box, b); const i = box.querySelector('.project-create-input'); if (i) { if (i.previousElementSibling !== b) b.after(i); i.focus(); } }
       else if (c.create) c.create.click();
       return;
     }
@@ -509,8 +545,11 @@
       moreEl.setAttribute('role', 'region');
       moreEl.setAttribute('aria-label', 'More');
       moreEl.addEventListener('click', onMore);
-      document.body.appendChild(moreEl);
     }
+    // phone: a full-screen page; desktop: the main area beside the sidebar
+    const host = innerWidth > 640 ? $('main.main') : document.body;
+    if (host && moreEl.parentNode !== host) host.appendChild(moreEl);
+    if (innerWidth > 640 && currentPanel() !== 'chat' && window.switchPanel) window.switchPanel('chat');
     if (projOpen() && window.hxProjects && window.hxProjects.close) window.hxProjects.close();
     if (connOpen() && window.hxConnections) window.hxConnections.close();
     if (studio() && window.hxStudio && window.hxStudio.close) window.hxStudio.close({ keepChat: true });
@@ -570,7 +609,7 @@
     if (moreOpen() && e.isTrusted && e.target.closest && e.target.closest('.session-item, .hx-proj-row, .gx-new, #btnNewChat, #btnTitlebarNewChat, .hx-more-item')) closeMore();
   }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && moreOpen() && !$('.sidebar.mobile-open')) closeMore(); });
-  addEventListener('resize', () => { if (moreOpen() && innerWidth > 640) closeMore(); });
+  addEventListener('resize', () => { if (!moreOpen() || !moreEl) return; const host = innerWidth > 640 ? $('main.main') : document.body; if (host && moreEl.parentNode !== host) host.appendChild(moreEl); });
 
   // ── forks sit right under the chat they came from ────────────────────────
   // Each family (a chat, its forks, forks of those) is one block, placed where its most recently
@@ -683,6 +722,80 @@
     }
     document.documentElement.classList.toggle('hx-side-page', !!moved);
   }
+  // ── list pages (Scheduled, Skills, Memory, Spaces, Profiles, Logs): upstream keeps the list in the sidebar and
+  // the chosen item in the main area, so on a phone the page was an empty "pick one from the sidebar" and the
+  // list only showed by opening the drawer. The list moves into the page itself (the node moves, so upstream's
+  // ids and handlers keep working; it goes back when another page opens):
+  //   desktop: list column on the left of the page, the item on the right; the sidebar keeps the chats
+  //   phone:   the list fills the page; picking an item shows it, Back returns to the list
+  const LIST = { tasks: 'Scheduled', skills: 'Skills', memory: 'Memory', workspaces: 'Spaces', profiles: 'Agent profiles', logs: 'Logs' };
+  let il = null;  // {panel, list, main, slot, mo}
+  let ilDetail = false;
+  function listPage() {
+    const p = currentPanel();
+    const root = document.documentElement;
+    const list = LIST[p] ? document.getElementById('panel' + cap(p)) : null;
+    const main = LIST[p] ? document.getElementById('main' + cap(p)) : null;
+    const want = list && main ? p : '';
+    if (il && il.panel !== want) {
+      if (il.slot && il.slot.parentNode) il.slot.replaceWith(il.list);
+      il.list.classList.remove('hx-il-list'); il.main.classList.remove('hx-il', 'hx-il-detail', 'hx-il-stack');
+      if (il.mo) il.mo.disconnect();
+      il = null;
+    }
+    if (want && !il) {
+      const slot = document.createComment('hx-list-page');
+      list.replaceWith(slot);
+      main.prepend(list);
+      list.classList.add('hx-il-list');
+      main.classList.add('hx-il');
+      main.classList.toggle('hx-il-stack', p === 'logs');
+      main.dataset.hxTitle = LIST[p];
+      ilDetail = false;
+      // the item side changing (an item opened, a form shown) means "show the item" on phones
+      const mo = new MutationObserver((recs) => {
+        if (!il || recs.every((r) => il.list.contains(r.target))) return;
+        const body = main.querySelector(':scope > .main-view-body');
+        const empty = main.querySelector(':scope > .main-view-empty');
+        const open = !!(body && body.style.display !== 'none' && (!empty || empty.style.display === 'none'));
+        if (open && !ilDetail) { ilDetail = true; main.classList.add('hx-il-detail'); main.scrollTop = 0; }
+        if (!open && ilDetail) { ilDetail = false; main.classList.remove('hx-il-detail'); }
+      });
+      mo.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+      il = { panel: p, list, main, slot, mo };
+    }
+    root.classList.toggle('hx-il-on', !!il);
+    if (il) {
+      il.main.classList.toggle('hx-il-detail', ilDetail);
+      // the empty side's hint pointed at the sidebar; the list is right beside it now
+      il.main.querySelectorAll(':scope > .main-view-empty p, :scope > .main-view-empty div').forEach((t) => {
+        if (t.children.length || !/from the sidebar/.test(t.textContent)) return;
+        t.textContent = t.textContent.replace(/from the sidebar/, innerWidth > 640 ? 'from the list' : 'from the list above');
+      });
+    }
+  }
+  // phone: Back on an opened item goes to the list first (before the page's own Back, which leaves the page)
+  addEventListener('click', (e) => {
+    if (!il || !ilDetail || innerWidth > 640 || !e.target.closest) return;
+    if (!e.target.closest('.hx-panel-back, [aria-label="Back to chats"]')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ilDetail = false; il.main.classList.remove('hx-il-detail'); il.main.scrollTop = 0;
+  }, true);
+  // switchPanel is async: the panel name changes after the classes the watcher sees, so run once it has settled
+  (function hookSwitch() {
+    const sp = window.switchPanel;
+    if (typeof sp !== 'function') return setTimeout(hookSwitch, 300);
+    if (sp.__hxList) return;
+    const wrapped = function () {
+      const r = sp.apply(this, arguments);
+      Promise.resolve(r).then(() => { listPage(); setTimeout(listPage, 120); }, () => {});
+      return r;
+    };
+    wrapped.__hxList = true;
+    window.switchPanel = wrapped;
+  })();
+  window.hxListPage = { isDetail: () => !!(il && ilDetail), panel: () => (il ? il.panel : '') };
+
   // panel switches only flip classes, which the shared page watcher ignores
   (function watchPanels() {
     const sb = $('aside.sidebar');
@@ -743,7 +856,7 @@
     });
   }
 
-  function sync() { listLoading(); sidePage(); ensureFrame(); ensureNav(); searchLabel(); loadInbox(); tagRows(); loadMeta(); groupForks(); tidyKids(); if (moreOpen()) paintMore(); }
+  function sync() { if (moreOpen() && innerWidth > 640 && currentPanel() !== 'chat') closeMore(); listLoading(); sidePage(); listPage(); ensureFrame(); ensureNav(); searchLabel(); loadInbox(); tagRows(); loadMeta(); groupForks(); tidyKids(); if (moreOpen()) paintMore(); }
   // the filter closes again when it's emptied and loses focus
   document.addEventListener('focusout', (e) => {
     if (e.target && e.target.id === 'sessionSearch' && !e.target.value) setTimeout(() => { searchOpen = false; ensureNav(); }, 120);

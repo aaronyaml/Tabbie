@@ -123,7 +123,8 @@ def run(theme):
     check(len(blurs) == 4 and all("blur" in b for b in blurs), f"{tag}: stacked blur layers sit behind the search bar", blurs)
     check(js("return getComputedStyle(document.querySelector('#hxMore .hx-more-search')).boxShadow.indexOf('-22px')<0"), f"{tag}: no solid fade box above the bar")
     under = js("const r=document.querySelector('#hxMore .hx-more-foot').getBoundingClientRect();return [...document.querySelectorAll('#hxMore .hx-more-tile')].some(t=>{const q=t.getBoundingClientRect();return q.bottom>r.top&&q.top<r.bottom})")
-    check(under, f"{tag}: tiles scroll under the glass")
+    tall = js("const t=[...document.querySelectorAll('#hxMore .hx-more-tile')].pop().getBoundingClientRect(); const f=document.querySelector('#hxMore .hx-more-foot').getBoundingClientRect(); return t.bottom+document.querySelector('#hxMore').scrollTop>f.top")
+    check(under or not tall, f"{tag}: tiles scroll under the glass (when there are enough to reach it)")
     pshot(f"pd-{tag}-2b-search-glass")
     js("const m=document.getElementById('hxMore'); m.scrollTop = m.scrollHeight; return 1"); time.sleep(0.2)
     s2, f2 = rect("#hxMore .hx-more-search"), rect("#hxMore .hx-more-foot")
@@ -214,7 +215,7 @@ if __name__ == "__main__":
                 time.sleep(0.5)
         else:
             sys.exit("test WebUI didn't start: see " + str(tmp / "server.log"))
-        henv = dict(os.environ, BU_NAME="headless", BU_CDP_URL=os.environ.get("BU_CDP_URL", "http://127.0.0.1:9333"),
+        henv = dict(os.environ, BU_NAME=os.environ.get("BU_NAME", "headless"), BU_CDP_URL=os.environ.get("BU_CDP_URL", "http://127.0.0.1:9333"),
                     GX_URL=url, GX_SHOTS=str(SHOTS), GX_IDS=json.dumps(ids), GX_HELPERS=str(ROOT / "docs/testing/ui_helpers.py"),
                     TABBIE_UI=url)
         out = subprocess.run(["browser-harness"], input=DRIVER, text=True, env=henv, capture_output=True, timeout=600)
