@@ -14,7 +14,9 @@
   const enc = encodeURIComponent;
   const MARKER = /\[Attached files: ([^\]]+)\]\s*$/;
   const MEDIA = /MEDIA:\s*(\/[^\s)\]`'"<>]+)/g;
-  const IMG = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
+  const IMG = /\.(png|jpe?g|gif|webp|bmp|avif|svg|heic|heif)$/i;
+  const VID = /\.(mp4|m4v|mov|webm|ogv)$/i;
+  const HEIC = /\.(heic|heif)$/i;
   const sid = () => { try { return (S.session && S.session.session_id) || ''; } catch (_) { return ''; } };
   const base = (p) => p.split('/').pop() || p;
   const ext = (p) => ((/\.([a-z0-9]{1,6})$/i.exec(p) || [])[1] || 'file').toUpperCase();
@@ -55,6 +57,12 @@
     return items.reverse();
   }
   const url = (p, id) => `api/media?path=${enc(p)}&session_id=${enc(id)}`;
+  // what the browser can draw: a HEIC photo as its JPEG preview where HEIC isn't supported (attach-tray.js)
+  const drawable = (u) => (window.hxHeic ? window.hxHeic.url(u) : u);
+  const KIND_IC = [[/\.pdf$/i, 'Pdf02Icon', 'pdf'], [/\.(mp3|m4a|wav|aac|ogg|oga|opus|flac)$/i, 'FileAudioIcon', 'audio'],
+    [/\.(zip|7z|rar|tar|gz|tgz|bz2|xz)$/i, 'FileZipIcon', 'zip'], [/\.(csv|tsv|xlsx?|numbers)$/i, 'FileSpreadsheetIcon', 'sheet'],
+    [/\.(json|ya?ml|toml|xml|html?|css|m?js|jsx|tsx?|py|rb|go|rs|sh|swift|kt|java|c|h|cpp|sql|diff|patch)$/i, 'FileCodeIcon', 'code']];
+  const kindIc = (n) => { for (const [rx, ic, k] of KIND_IC) if (rx.test(n)) return [ic, k]; return ['FileTextIcon', 'doc']; };
 
   // ── button ──────────────────────────────────────────────────────────────
   let btn = null;
@@ -110,6 +118,17 @@
         const o = e.target.closest('[data-open]');
         if (!o || e.target.closest('a')) return;
         const p = o.getAttribute('data-open');
+        // a picture opens the image viewer over every picture here (swipe between them)
+        const img = o.hasAttribute('data-pic') && o.querySelector('img');
+        if (img && img.naturalWidth && typeof window._openImgLightboxWithNav === 'function') {
+          const all = [...sheet.querySelectorAll('.hx-fs-tile[data-pic] img')].filter((x) => x.naturalWidth);
+          openSheet(false);
+          const before = new Set(document.querySelectorAll('.img-lightbox'));
+          window._openImgLightboxWithNav(img.currentSrc || img.src, img.alt, all.length > 1 ? all : [], Math.max(0, all.indexOf(img)));
+          const lb = [...document.querySelectorAll('.img-lightbox')].find((x) => !before.has(x));
+          if (lb && window.hxGallery && window.hxGallery.dress) window.hxGallery.dress(lb);
+          return;
+        }
         openSheet(false);
         if (typeof window.hxOpenFile === 'function') window.hxOpenFile(p, sid());
       });
@@ -151,26 +170,31 @@
       body.innerHTML = '<div class="hx-as-empty"><p>No files in this chat yet. Pictures and files you or Tabbie attach show up here.</p></div>';
       return;
     }
-    const pics = items.filter((x) => IMG.test(x.name));
-    const rest = items.filter((x) => !IMG.test(x.name));
+    const pics = items.filter((x) => IMG.test(x.name) || VID.test(x.name));
+    const rest = items.filter((x) => !IMG.test(x.name) && !VID.test(x.name));
     let html = '';
     if (pics.length) {
-      html += `<section class="hx-ad-sec"><h3 class="hx-ad-h">Pictures<span>${pics.length}</span></h3><div class="hx-fs-grid">`
-        + pics.map((x) => `<button type="button" class="hx-fs-tile" data-open="${esc(x.path)}" aria-label="${esc(x.name)}" title="${esc(x.name)}"><img alt="" loading="lazy" src="${esc(url(x.path, id))}"></button>`).join('')
+      html += `<section class="hx-ad-sec"><h3 class="hx-ad-h">Photos &amp; videos<span>${pics.length}</span></h3><div class="hx-fs-grid">`
+        + pics.map((x) => (VID.test(x.name)
+          ? `<button type="button" class="hx-fs-tile is-video" data-open="${esc(x.path)}" aria-label="${esc(x.name)}" title="${esc(x.name)}"><video muted playsinline preload="metadata" src="${esc(url(x.path, id))}&inline=1#t=0.1"></video><span class="hx-fs-play" aria-hidden="true">${icon('PlayIcon', 12)}</span></button>`
+          : `<button type="button" class="hx-fs-tile" data-pic data-open="${esc(x.path)}" aria-label="${esc(x.name)}" title="${esc(x.name)}"><img alt="${esc(x.name)}" loading="lazy" draggable="false" src="${esc(drawable(url(x.path, id)))}"></button>`)).join('')
         + '</div></section>';
     }
     if (rest.length) {
       html += `<section class="hx-ad-sec"><h3 class="hx-ad-h">Files<span>${rest.length}</span></h3><div class="hx-fs-list">`
-        + rest.map((x) => `<div class="hx-fs-row" role="button" tabindex="0" data-open="${esc(x.path)}"><span class="hx-fs-ic">${icon('File01Icon', 18)}</span>`
+        + rest.map((x) => { const [ic, k] = kindIc(x.name); return `<div class="hx-fs-row" role="button" tabindex="0" data-open="${esc(x.path)}"><span class="hx-fs-ic" data-k="${k}">${icon(ic, 20)}</span>`
           + `<span class="hx-fs-tx"><span class="hx-fs-nm" title="${esc(x.name)}">${esc(x.name)}</span><span class="hx-fs-mt">${esc(ext(x.name))} · ${esc(x.who)}</span></span>`
-          + `<a class="hx-fs-dl" href="${esc(url(x.path, id))}" download="${esc(x.name)}" aria-label="Download ${esc(x.name)}" title="Download">${icon('Download04Icon', 16)}</a></div>`).join('')
+          + `<a class="hx-fs-dl" href="${esc(url(x.path, id))}" download="${esc(x.name)}" aria-label="Download ${esc(x.name)}" title="Download">${icon('Download04Icon', 16)}</a></div>`; }).join('')
         + '</div></section>';
     }
     body.innerHTML = html;
     body.querySelectorAll('.hx-fs-tile img').forEach((img) => img.addEventListener('error', () => {
+      // a HEIC the browser can't decode gets one retry as its JPEG preview (attach-tray.js swaps the src)
+      if (HEIC.test(img.alt) && !img.__hxRetried && window.hxHeic) { img.__hxRetried = true; return; }
+      if (!img.isConnected) return;
       img.closest('.hx-fs-tile').classList.add('is-missing');
       img.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Unavailable' }));
-    }, { once: true }));
+    }));
   }
 
   // ── wiring ──────────────────────────────────────────────────────────────

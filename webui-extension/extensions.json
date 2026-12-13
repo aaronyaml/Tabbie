@@ -212,10 +212,10 @@
       "id": "chat-files",
       "name": "Files in this chat",
       "scripts": [
-        "chat-files.js?v=1"
+        "chat-files.js?v=2"
       ],
       "stylesheets": [
-        "chat-files.css?v=2"
+        "chat-files.css?v=3"
       ]
     },
     {
