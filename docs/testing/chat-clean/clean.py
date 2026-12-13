@@ -5,8 +5,8 @@ Starts a throwaway WebUI (temp HOME and state, demo chats, a free 127.0.0.1 port
 checkout), drives it in the headless test Chrome on desktop (dark and light) and as an iPhone 15 Pro Max, then stops it.
 Checks: no "Tabbie" name above replies; a live reply shows only its status line (no "Working" group, no "Running a
 tool" / "Thinking" rows); no edge line on the sidebar or its footer, no outlines on the round buttons, settings boxes
-and option tiles (the picked one keeps its ring); the composer is a 22px rounded box with a dense tint, empty (pill)
-and focused (card); a new chat starts in the default workspace with no project, even after a project chat or with a
+and option tiles (the picked one keeps its ring); the composer is a capsule when empty (pill) and the 23px squircle
+when focused (card), a see-through tint; a new chat starts in the default workspace with no project, even after a project chat or with a
 stale last-workspace default, and goes into a project only when it is picked in the sidebar.
 Run:  docs/testing/headless-chrome && python3 docs/testing/chat-clean/clean.py [shots_dir]
 """
@@ -84,9 +84,10 @@ def desktop(tag):
     for sel in (".hx-agents-pill", "#hxSidebarToggle"):
         b = css(sel, ["border-top-color"])
         check(b is None or clear(b[0]), f"{tag}: {sel} has no outline", b)
-    # composer: rounded box, denser tint, no frame
-    c = css("#composerBox", ["border-top-left-radius", "background-color", "border-top-color"])
-    check(c[0] == "22px" and alpha(c[1]) >= 0.85 and clear(c[2]), f"{tag}: composer is a 22px rounded box, a dense tint, no frame", c)
+    # composer: the 23px squircle, a see-through tint (on its glass layer), no frame (composer-shape/shape.py covers the shape)
+    c = css("#composerBox", ["border-top-left-radius", "border-top-color"])
+    g = js("return getComputedStyle(document.querySelector('#composerBox'),'::before').backgroundColor")
+    check(c[0] == "23px" and 0.5 <= alpha(g) <= 0.75 and clear(c[1]), f"{tag}: composer is the 23px squircle, a tint, no frame", [c, g])
     pshot(f"cc-{tag}-1-chat")
     # a live reply: only the status line, no 'Working' group or its rows
     js("const t=_createAssistantTurn();t.id='liveAssistantTurn';t.setAttribute('data-live-assistant-turn','1');document.getElementById('msgInner').appendChild(t);"
@@ -141,16 +142,24 @@ new_tab(BASE + "/session/" + SID); time.sleep(2); iphone(); js("location.reload(
 js("const m=document.getElementById('msg');m.value='';m.dispatchEvent(new Event('input',{bubbles:true}));m.blur();return 1"); time.sleep(1)
 for theme in ("dark", "light"):
     if theme == "light": js("document.documentElement.classList.remove('dark');return 1"); time.sleep(0.6)
-    p = css("#composerBox", ["border-top-left-radius", "corner-shape", "background-color"])
+    for _ in range(20):
+        if js("return document.documentElement.classList.contains('gx-sq')"): break
+        time.sleep(0.2)
+    time.sleep(0.5)
+    p = css("#composerBox", ["--gx-sq-r", "height"])
+    g = js("return getComputedStyle(document.querySelector('#composerBox'),'::before').backgroundColor")
     pill = js("return document.documentElement.classList.contains('gx-pill')")
-    check(pill and p[0] == "22px" and "squircle" not in (p[1] or "") and alpha(p[2]) >= 0.85, f"phone-{theme}: the empty pill is the rounded box, dense tint", p)
+    check(pill and abs(float(p[0].rstrip("px")) - float(p[1].rstrip("px")) / 2) < 0.6 and 0.5 <= alpha(g) <= 0.75, f"phone-{theme}: the empty pill is a capsule, a tint", [p, g])
     for sel in ("#btnHamburger", "#gxChatMore"):
         b = css(sel, ["border-top-color"])
         check(b is None or clear(b[0]), f"phone-{theme}: {sel} has no outline", b)
     pshot(f"cc-phone-{theme}-1-pill")
     js("const m=document.getElementById('msg');m.focus();m.value='Make the storm darker';m.dispatchEvent(new Event('input',{bubbles:true}));return 1"); time.sleep(1.2)
-    c = css("#composerBox", ["border-top-left-radius", "corner-shape"])
-    check(c[0] == "22px" and "squircle" not in (c[1] or ""), f"phone-{theme}: the focused card is the same rounded box", c)
+    for _ in range(20):
+        if not js("return document.documentElement.classList.contains('gx-pill')"): break
+        time.sleep(0.2)
+    c = css("#composerBox", ["--gx-sq-r"])
+    check(c[0] == "23px", f"phone-{theme}: the focused card is the 23px squircle", c)
     pshot(f"cc-phone-{theme}-2-card")
     js("const m=document.getElementById('msg');m.value='';m.dispatchEvent(new Event('input',{bubbles:true}));m.blur();return 1"); time.sleep(1)
 cdp("Page.close")

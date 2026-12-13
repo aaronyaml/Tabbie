@@ -430,14 +430,35 @@ html :is(#mainSettings, .settings-panel, .modal, dialog) :is(input, textarea, se
 :root:not(.dark) #shutdownServerBlock, :root:not(.dark) .extension-gallery-card,
 html:root:not(.dark) #mainSettings :is(.theme-pick-btn, .font-size-pick-btn):not(.active) { background: var(--hx-fill) !important; }
 
-/* ═══════════════════════════ composer: rounded box, a denser tint ═══════════════════════════ */
-/* One shape everywhere (empty pill, focused card, desktop card): a plain rounded rectangle, not a squircle
-   or a capsule. The glass is denser so it stands apart from the page; no frame. */
-:root:root:root:root { --gx-comp-glass: rgba(236,237,243,.88); --gx-comp-ring: rgba(240,240,246,.96); --gx-comp-edge: transparent; }
-:root:root:root:root.dark { --gx-comp-glass: rgba(27,29,39,.88); --gx-comp-ring: rgba(25,27,37,.96); --gx-comp-edge: transparent; }
-html:root #composerBox.composer-box, html:root.gx-pill #composerBox.composer-box { border-radius: 22px !important; border-color: transparent !important; }
+/* ═══════════════════════════ composer: shape and tint ═══════════════════════════ */
+/* Empty and resting (phone pill): a true capsule. Card (focused, holding text, desktop): a continuous-corner
+   squircle, radius 23 with 0.6 smoothing. composer-shape.js draws both as clip paths sized to the box
+   (html.gx-sq), since iPhone Safari has no corner-shape; without it the box falls back to plain rounding.
+   The glass is a tint over a strong blur, not a fill: the glow and chat stay visible through it; no frame. */
+:root:root:root:root { --gx-comp-glass: rgba(240,239,248,.6); --gx-comp-ring: rgba(246,245,252,.74); --gx-comp-edge: transparent; }
+:root:root:root:root.dark { --gx-comp-glass: rgba(30,31,46,.58); --gx-comp-ring: rgba(24,25,38,.72); --gx-comp-edge: transparent; }
+html:root #composerBox.composer-box { border-radius: 26px !important; border-color: transparent !important; }
+html:root.gx-pill #composerBox.composer-box { border-radius: 999px !important; }
 html:root #composerBox.composer-box, html:root #composerBox.composer-box::after, html:root #composerBox > .hx-neon,
 html:root #composerBox > .hx-neon i { corner-shape: round !important; }
-html:root #composerBox.composer-box::after, html:root #composerBox > .hx-neon, html:root #composerBox > .hx-neon i { border-radius: 22px !important; }
+html:root #composerBox.composer-box::after, html:root #composerBox > .hx-neon, html:root #composerBox > .hx-neon i { border-radius: inherit !important; }
 html:root #composerBox.composer-box { box-shadow: 0 10px 30px -12px rgba(0,0,0,.5) !important; }
 :root:not(.dark) #composerBox.composer-box { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 10px 28px -10px rgba(20,20,60,.14) !important; }
+
+/* the drawn shape: the box itself goes clear (its shadow stays, at the matching radius); ::before is the glass,
+   clipped to the squircle; ::after is the wing ring, the 1px band around it; the bloom sits behind both */
+html.gx-sq:root #composerBox.composer-box { isolation: isolate; background: transparent !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: var(--gx-sq-r, 23px) !important; }
+html.gx-sq:root:not(.dark) #composerBox.composer-box { box-shadow: 0 10px 28px -12px rgba(20,20,60,.16) !important; }
+html.gx-sq:root #composerBox.composer-box::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  border-radius: 0; clip-path: var(--gx-sq-fill);
+  background: linear-gradient(rgba(255,255,255,.09), rgba(255,255,255,0) 1.5px), var(--gx-comp-glass);
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  transition: background-color .3s ease; }
+html.gx-sq:root:not(.dark) #composerBox.composer-box::before { background: linear-gradient(rgba(255,255,255,.9), rgba(255,255,255,0) 1.5px), var(--gx-comp-glass); }
+html.gx-sq:root #composerBox.composer-box:focus-within::before { background: linear-gradient(rgba(255,255,255,.09), rgba(255,255,255,0) 1.5px), var(--gx-comp-ring); }
+html.gx-sq:root:not(.dark) #composerBox.composer-box:focus-within::before { background: linear-gradient(rgba(255,255,255,.9), rgba(255,255,255,0) 1.5px), var(--gx-comp-ring); }
+html.gx-sq:root #composerBox.composer-box::after { border: 0 !important; border-radius: 0 !important; clip-path: var(--gx-sq-ring);
+  background: var(--hx-wing) !important; }
+html.gx-sq:root #composerBox > .hx-neon { z-index: -3; border-radius: var(--gx-sq-r, 23px) !important; }
+html.gx-sq:root #composerBox > .hx-neon i { border-radius: inherit !important; }
