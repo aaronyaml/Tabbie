@@ -1,0 +1,44 @@
+/* Hermes — composer mic (composer-mic.js): the mic takes the send button's place, drawn like the "+":
+   no fill, the chips' grey, light highlight only while pressed. The send button only shows when there's
+   something to send, sliding in from the right and nudging the mic left. Ids + !important: beats upstream
+   style.css and apple-skin.css (which hides the mic on phones). */
+
+.composer-footer .composer-right { --hx-cr-gap: 8px; gap: var(--hx-cr-gap) !important; }
+@media (max-width: 640px) { .composer-footer .composer-right { --hx-cr-gap: 6px; } }
+
+/* ── mic ── */
+.composer-footer .composer-right button#btnMic.mic-btn:not(.composer-control-hidden):not([style*="display: none"]) {
+  display: inline-flex !important;
+}
+.composer-footer .composer-right button#btnMic.mic-btn {
+  align-items: center; justify-content: center; position: relative;
+  width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; max-height: 36px !important;
+  flex: 0 0 36px !important; padding: 0 !important; margin: 0 !important; border-radius: 50% !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; opacity: 1 !important;
+  color: var(--hx-text-2) !important; cursor: pointer;
+  transition: background-color .18s var(--hx-ease, ease), color .18s var(--hx-ease, ease) !important;
+}
+.composer-footer .composer-right button#btnMic.mic-btn svg { width: 20px !important; height: 20px !important; }
+@media (hover: hover) { .composer-footer .composer-right button#btnMic.mic-btn:hover { background: var(--hover-bg) !important; color: var(--hx-text) !important; } }
+.composer-footer .composer-right button#btnMic.mic-btn:active { background: var(--hover-bg) !important; }
+.composer-footer .composer-right button#btnMic.mic-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+/* recording: the mic turns red with a soft pulsing tint, so it's clear it's listening */
+.composer-footer .composer-right button#btnMic.mic-btn.recording {
+  color: var(--error, #ef5350) !important; background: rgba(239, 83, 80, .12) !important; animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+/* ── send: hidden until there's something to send, then slides in from the right ── */
+.composer-footer .composer-right button#btnSend.send-btn {
+  max-width: 36px; overflow: hidden; animation: none !important;
+  transition: max-width .28s cubic-bezier(.32, .72, 0, 1), margin-left .28s cubic-bezier(.32, .72, 0, 1),
+              opacity .2s ease, transform .3s cubic-bezier(.34, 1.4, .64, 1), background-color .18s ease !important;
+}
+.composer-footer .composer-right button#btnSend.send-btn:disabled {
+  max-width: 0 !important; min-width: 0 !important; padding: 0 !important; margin-left: calc(-1 * var(--hx-cr-gap)) !important;
+  opacity: 0 !important; transform: translateX(14px) scale(.6) !important; pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-footer .composer-right button#btnSend.send-btn { transition: opacity .12s linear !important; }
+  .composer-footer .composer-right button#btnSend.send-btn:disabled { transform: none !important; }
+  .composer-footer .composer-right button#btnMic.mic-btn.recording { animation: none; }
+}

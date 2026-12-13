@@ -370,6 +370,16 @@
       ]
     },
     {
+      "id": "composer-mic",
+      "name": "Mic where send was; send slides in once there's text",
+      "scripts": [
+        "composer-mic.js?v=1"
+      ],
+      "stylesheets": [
+        "composer-mic.css?v=1"
+      ]
+    },
+    {
       "id": "fast-switch",
       "name": "Fast session switch",
       "scripts": [
