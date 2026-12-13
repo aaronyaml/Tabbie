@@ -96,6 +96,7 @@
     renderBlocks();
     return expanded.has(el.dataset.key);
   };
+  window.hxAgentsSheet = { open: (rid) => { openSheet(true); if (rid) navPush({ type: 'req', rid }); }, close: () => openSheet(false) };
   window.hxAgentsData = () => (data && dataSid === sid() ? data : null); // cc-narration.js reads the same payload
   // A finished request has nothing running, whatever a row it never closed says ("Working" beside a
   // finished result, TB-HO-9). The helper closes them too (agents.close_leftovers); this covers an older one.
@@ -245,7 +246,7 @@
       if (!live && (open || w.recent)) rids.forEach(loadFiles);
       const html = `<div class="hx-agents-bar"><button type="button" class="hx-agents-head" aria-expanded="${open}">
           ${icon(live && list.some((a) => a.paused) ? 'PauseIcon' : (OUTCOME_ICON[outcome(list)] || 'UserMultiple02Icon'), 14)}<span>${esc((live && list.some((a) => a.paused) ? 'Paused · ' : '') + headText(list, live ? 0 : filesCount(rids)))}</span><span class="hx-agents-caret">${icon('ArrowRight01Icon', 12)}</span>
-        </button>${live && stoppable(list) ? pauseHtml(key, list) + stopHtml(key, list) : ''}</div>${open ? `<div class="hx-agents-list"><div class="hx-agents-sum">${esc(summaryText(list).split(' · ').slice(1).join(' · '))}</div>${list.map((a) => agentRow(a, list)).join('')}</div>${live ? '' : extraHtml(rids)}` : ''}`;
+        </button>${live && stoppable(list) ? pauseHtml(key, list) + stopHtml(key, list) : ''}</div>${open ? `<div class="hx-agents-list"><div class="hx-agents-sum">${esc(summaryText(list).split(' · ').slice(1).join(' · '))}</div>${list.map((a) => agentRow(a, list)).join('')}<button type="button" class="hx-agents-details" data-rid="${esc(rids[rids.length - 1])}">${icon('ArrowRight01Icon', 12)}<span>Every step, sub-agent and hand-off</span></button></div>${live ? '' : extraHtml(rids)}` : ''}`;
       el.classList.toggle('is-live', live);
       el.classList.toggle('is-paused', live && list.some((a) => a.paused));
       el.classList.toggle('is-open', open);
@@ -384,6 +385,9 @@
 
   function onBlockClick(e, el) {
     const key = el.dataset.key;
+    // the agents pages (request -> agent -> sub-agents) open from the reply they belong to (no Agents button now)
+    const det = e.target.closest('.hx-agents-details');
+    if (det) { openSheet(true); if (det.dataset.rid) navPush({ type: 'req', rid: det.dataset.rid }); return; }
     const pz = e.target.closest('[data-pause]');
     if (pz) { pauseWorker(key, pz.dataset.pause); return; }
     const stop = e.target.closest('[data-stop]');
