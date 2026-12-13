@@ -71,14 +71,25 @@ SHAPE = ("const b=document.querySelector('#composerBox'); const s=getComputedSty
          "const al=(c)=>{const m=(c.match(/rgba?\\(([^)]+)\\)/)||[])[1]; if(!m) return null; const p=m.split(/[ ,\\/]+/).filter(Boolean); return p.length>3?parseFloat(p[3]):1};"
          "return {sq:document.documentElement.classList.contains('gx-sq'), h:b.offsetHeight, w:b.offsetWidth, r:b.style.getPropertyValue('--gx-sq-r'),"
          " clip:f.clipPath, ring:a.clipPath, bf:f.backdropFilter||f.webkitBackdropFilter, alpha:al(f.backgroundColor), boxbg:s.backgroundColor}")
+FIT = ("const b=document.querySelector('#composerBox'); const f=getComputedStyle(b,'::before'), a=getComputedStyle(b,'::after');"
+       "return {w:b.offsetWidth, h:b.offsetHeight, fw:parseFloat(f.width), fh:parseFloat(f.height), aw:parseFloat(a.width), ah:parseFloat(a.height)}")
+def fit_check(tag, what):
+    # the clip paths are drawn for the box's outer size: the glass layer must be exactly that size (the ring 1px
+    # larger all round), or the shape's right and bottom ends fall outside it and get cut flat
+    g = js(FIT)
+    check(abs(g["fw"] - g["w"]) < 0.6 and abs(g["fh"] - g["h"]) < 0.6 and abs(g["aw"] - g["w"] - 2) < 0.6 and abs(g["ah"] - g["h"] - 2) < 0.6,
+          f"{tag}: {what}, the glass and ring are the drawn shape's size (no ends cut flat)", g)
+
 def shape_checks(tag):
     g = js(SHAPE)
+    fit_check(tag, "resting")
     check(g["sq"] and g["clip"].startswith("path(") and abs(float(g["r"].rstrip("px")) - g["h"] / 2) < 0.6,
           f"{tag}: resting, the composer is a capsule (radius = half its height)", g)
     check("blur" in (g["bf"] or "") and g["alpha"] is not None and 0.5 <= g["alpha"] <= 0.75, f"{tag}: the glass is a tint over a blur, not a fill", g)
     pshot(f"cs-{tag}-1-pill")
     js("const e=document.querySelector('#msg'); e.focus(); e.value='Make the storm darker'; e.dispatchEvent(new Event('input',{bubbles:true})); return 1"); time.sleep(1.2)
     g = js(SHAPE)
+    fit_check(tag, "focused")
     check(g["r"] == "23px" and g["clip"].startswith("path(") and g["ring"].startswith("path(evenodd"), f"{tag}: focused with text, the card is the 23px squircle with its ring around the same shape", g)
     # continuous corners: the curve starts ~1.6r from the corner (a plain circle arc would start at r)
     first = g["clip"].split('"')[1].split("c")[0]
@@ -143,6 +154,7 @@ def run(theme, phone=True):
         g = js(SHAPE)
         check(g["sq"] and g["r"] == "23px" and g["clip"].startswith("path(") and "blur" in (g["bf"] or "") and 0.5 <= (g["alpha"] or 0) <= 0.75,
               f"{tag}: the desktop card is the squircle, a tint over a blur", g)
+        fit_check(tag, "desktop")
         pshot(f"cs-{tag}-1-card")
     replay_checks(tag, phone)
     reload(4); js(UNWRAP); later(); time.sleep(1.5)

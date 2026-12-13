@@ -66,7 +66,8 @@
     if (!w || !h) return;
     const pill = root.classList.contains('gx-pill');
     const r = pill ? h / 2 : R, s = pill ? 0 : SMOOTH;
-    const key = `${w}x${h}:${pill ? 1 : 0}`;
+    const bw = el.clientLeft || 0; // the box keeps a (transparent) border; the pseudo layers are offset over it
+    const key = `${w}x${h}:${pill ? 1 : 0}:${bw}`;
     if (key === last) return;
     last = key;
     // the ring sits on ::after (inset -1px): its own box is 2px larger, the inner hole is the glass's edge
@@ -75,6 +76,7 @@
     el.style.setProperty('--gx-sq-fill', `path("${fill}")`);
     el.style.setProperty('--gx-sq-ring', `path(evenodd, "${ring}")`);
     el.style.setProperty('--gx-sq-r', `${f(r)}px`);
+    el.style.setProperty('--gx-sq-bw', `${bw}px`);
     if (!root.classList.contains('gx-sq')) root.classList.add('gx-sq');
   }
   function attach() {
