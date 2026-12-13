@@ -321,6 +321,16 @@
       });
       sb.appendChild(f);
     }
+    // the drawer is glass: the chat behind shows through, blurred most at the left and fading to clear at the
+    // right edge (no edge line). One backdrop blur can't vary across an element, so stacked layers each blur
+    // a little more and are masked to a narrower band from the left.
+    if (!sb.querySelector(':scope > .gx-drawer-glass')) {
+      const g = document.createElement('div');
+      g.className = 'gx-drawer-glass';
+      g.setAttribute('aria-hidden', 'true');
+      g.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+      sb.prepend(g);
+    }
   }
 
   // ── search sheet ────────────────────────────────────────────────────────

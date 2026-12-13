@@ -235,7 +235,29 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   html .app-titlebar-hamburger svg, html .app-titlebar-new-chat svg { width: 22px !important; height: 22px !important; }
 
   /* drawer: big top rows, plain list, floating buttons at the bottom */
-  html aside.sidebar { background: var(--hx-bg) !important; }
+  /* the drawer is glass (gpt-look.js .gx-drawer-glass): no edge line or shadow, the chat behind blurred most at
+     the left and fading out towards the right edge, under a tint that thins the same way */
+  html aside.sidebar { background: transparent !important; border-right: 0 !important; box-shadow: none !important; isolation: isolate; }
+  html aside.sidebar > .resize-handle { display: none !important; }
+  /* no rounded clip here: a clipped box hides the page from the blur layers inside it */
+  .gx-drawer-glass { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to right, rgba(8, 9, 14, .86) 0%, rgba(8, 9, 14, .74) 50%, rgba(8, 9, 14, .3) 82%, rgba(8, 9, 14, 0) 100%); }
+  :root:not(.dark) .gx-drawer-glass { background: linear-gradient(to right, rgba(255, 255, 255, .88) 0%, rgba(255, 255, 255, .76) 50%, rgba(255, 255, 255, .32) 82%, rgba(255, 255, 255, 0) 100%); }
+  .gx-drawer-glass > i { position: absolute; inset: 0; }
+  .gx-drawer-glass > i:nth-child(1) { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    -webkit-mask-image: linear-gradient(to left, transparent 0%, #000 14%); mask-image: linear-gradient(to left, transparent 0%, #000 14%); }
+  .gx-drawer-glass > i:nth-child(2) { -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+    -webkit-mask-image: linear-gradient(to left, transparent 10%, #000 32%); mask-image: linear-gradient(to left, transparent 10%, #000 32%); }
+  .gx-drawer-glass > i:nth-child(3) { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(to left, transparent 26%, #000 52%); mask-image: linear-gradient(to left, transparent 26%, #000 52%); }
+  .gx-drawer-glass > i:nth-child(4) { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+    -webkit-mask-image: linear-gradient(to left, transparent 44%, #000 72%); mask-image: linear-gradient(to left, transparent 44%, #000 72%); }
+  .gx-drawer-glass > i:nth-child(5) { -webkit-backdrop-filter: blur(40px) saturate(1.2); backdrop-filter: blur(40px) saturate(1.2);
+    -webkit-mask-image: linear-gradient(to left, transparent 62%, #000 90%); mask-image: linear-gradient(to left, transparent 62%, #000 90%); }
+  /* no Recents heading or its ⋯ (hold a chat for its actions); a project filter keeps its own bar */
+  html .sidebar .hx-side-rec { display: none !important; }
+  html .sidebar .hx-side-frame-top, html .sidebar .hx-side { background: transparent !important; }
+  html .sidebar .hx-side { padding-top: 14px; }
   html .sidebar .panel-head-btn.mobile-sidebar-close { display: none !important; }
   /* brand row: the mascot and Tabbie, so the drawer is clearly ours */
   html .sidebar .hx-side-brand { height: 52px; padding: 0 14px !important; justify-content: flex-start; gap: 10px; }
@@ -258,7 +280,12 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   html .sidebar .hx-side-foot { display: none !important; }
   .gx-drawer-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;
     padding: 28px 16px calc(env(safe-area-inset-bottom, 0px) + 12px); pointer-events: none;
-    background: linear-gradient(to bottom, transparent, var(--hx-bg) 45%); }
+    background: none; }
+  /* its tint fades in from the top and out towards the right edge, like the drawer's glass */
+  .gx-drawer-foot::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, rgba(8, 9, 14, .72) 50%);
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 30%); mask-image: linear-gradient(to left, transparent, #000 30%); }
+  :root:not(.dark) .gx-drawer-foot::before { background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, .74) 50%); }
   .gx-drawer-foot > * { pointer-events: auto; }
   .gx-new { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px 0 20px; border: 0; border-radius: 26px;
     background: var(--gx-grad); color: #fff; font: 600 18px/1 var(--font-ui, -apple-system, system-ui); cursor: pointer;
