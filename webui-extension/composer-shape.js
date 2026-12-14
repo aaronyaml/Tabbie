@@ -61,6 +61,9 @@
   }
 
   let el = null, ro = null, last = '', fitR = 0;
+  // the measured radius is remembered, so a reload (or a moment when the send button is mid-animation or
+  // hidden) draws the same corners straight away instead of the 23px fallback
+  try { const v = parseFloat(localStorage.getItem('gx-sq-r')); if (v >= R && v <= 34) fitR = v; } catch (_) {}
   // the card's corners all match the bottom-right one as the eye reads it: concentric with the round send
   // button tucked into that corner (its radius + its gap to the edge), so no corner looks tighter than another
   function cardR(w, h) {
@@ -68,7 +71,10 @@
     if (b && b.offsetWidth && el.contains(b) && getComputedStyle(b).visibility !== 'hidden') {
       const br = b.getBoundingClientRect(), er = el.getBoundingClientRect();
       const gap = Math.min(er.right - br.right, er.bottom - br.bottom);
-      if (gap >= 0 && gap < 24 && Math.abs(br.width - br.height) < 2 && br.width >= 30 && b.offsetWidth === Math.round(br.width)) fitR = Math.max(R, Math.min(34, br.width / 2 + gap));
+      if (gap >= 0 && gap < 24 && Math.abs(br.width - br.height) < 2 && br.width >= 30 && b.offsetWidth === Math.round(br.width)) {
+        const v = Math.max(R, Math.min(34, br.width / 2 + gap));
+        if (v !== fitR) { fitR = v; try { localStorage.setItem('gx-sq-r', String(v)); } catch (_) {} }
+      }
     }
     return fitR || R;
   }
@@ -100,6 +106,14 @@
     ro = new ResizeObserver(draw);
     ro.observe(el);
     draw();
+    // the send button scales/fades in as text arrives: measure again once it has settled
+    if (!el.__gxSendHook) {
+      el.__gxSendHook = 1;
+      const again = (e) => { if (e.target && e.target.id === 'btnSend') draw(); };
+      el.addEventListener('transitionend', again);
+      el.addEventListener('animationend', again);
+      el.addEventListener('input', () => setTimeout(draw, 260), true);
+    }
   }
   // pill <-> card flips a class on <html> (part of the key, so a same-size flip still redraws)
   new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ['class'] });

@@ -578,7 +578,7 @@
       "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
       "scripts": [
         "gpt-look.js?v=6",
-        "composer-shape.js?v=2"
+        "composer-shape.js?v=3"
       ],
       "stylesheets": [
         "gpt-look.css?v=10"

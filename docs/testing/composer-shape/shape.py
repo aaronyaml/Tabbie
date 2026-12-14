@@ -81,6 +81,15 @@ def fit_check(tag, what):
     check(abs(g["fw"] - g["w"]) < 0.6 and abs(g["fh"] - g["h"]) < 0.6 and abs(g["aw"] - g["w"] - 2) < 0.6 and abs(g["ah"] - g["h"] - 2) < 0.6,
           f"{tag}: {what}, the glass and ring are the drawn shape's size (no ends cut flat)", g)
 
+def settle(t=8):
+    # the pill-to-card change animates; on a slow machine 1.2s can still be mid-way, so wait for the
+    # card's size and glass to stop changing before measuring
+    end, prev = time.time() + t, None
+    while time.time() < end:
+        cur = js("const b=document.querySelector('#composerBox'); return [b.offsetWidth, b.offsetHeight, getComputedStyle(b,'::before').backgroundColor, b.style.getPropertyValue('--gx-sq-r')]")
+        if cur == prev: return
+        prev = cur; time.sleep(0.4)
+
 def shape_checks(tag):
     g = js(SHAPE)
     fit_check(tag, "resting")
@@ -89,6 +98,7 @@ def shape_checks(tag):
     check("blur" in (g["bf"] or "") and g["alpha"] is not None and 0.5 <= g["alpha"] <= 0.75, f"{tag}: the glass is a tint over a blur, not a fill", g)
     pshot(f"cs-{tag}-1-pill")
     js("const e=document.querySelector('#msg'); e.focus(); e.value='Make the storm darker'; e.dispatchEvent(new Event('input',{bubbles:true})); return 1"); time.sleep(1.2)
+    settle()
     g = js(SHAPE)
     fit_check(tag, "focused")
     R = float(g["r"].rstrip("px"))
@@ -193,7 +203,7 @@ if __name__ == "__main__":
                 time.sleep(0.5)
         else:
             sys.exit("test WebUI didn't start: see " + str(tmp / "server.log"))
-        henv = dict(os.environ, BU_NAME="headless", BU_CDP_URL=os.environ.get("BU_CDP_URL", "http://127.0.0.1:9333"),
+        henv = dict(os.environ, BU_NAME=os.environ.get("BU_NAME", "headless"), BU_CDP_URL=os.environ.get("BU_CDP_URL", "http://127.0.0.1:9333"),
                     GX_URL=url, GX_SHOTS=str(SHOTS), GX_IDS=json.dumps(ids), GX_HELPERS=str(ROOT / "docs/testing/ui_helpers.py"),
                     TABBIE_UI=url)
         out = subprocess.run(["browser-harness"], input=DRIVER, text=True, env=henv, capture_output=True, timeout=600)
