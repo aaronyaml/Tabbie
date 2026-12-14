@@ -328,3 +328,25 @@ html body #appDialog .app-dialog-btn:focus-visible { outline: none; box-shadow: 
 html .session-item :is(.session-text, .session-title-row, .session-title-group) { height: auto !important; max-height: none !important; min-height: 0; overflow: visible; }
 html .session-item .session-title-group { min-width: 0; }
 html .session-item .session-title { line-height: 1.35 !important; padding-block: 1px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ═══════════ Add to project (a chat's menu → project picker): the chat menus' glass ═══════════ */
+html .project-picker:not(.batch-project-picker) { min-width: 220px !important; max-width: 280px !important; padding: 6px !important; border: 0 !important; border-radius: 18px !important;
+  background: var(--tb-glass-2) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur);
+  box-shadow: 0 18px 44px -16px rgba(0,0,0,.45) !important; font-family: var(--font-ui, system-ui); animation: tb-pop-in .18s var(--tb-ease) both; transform-origin: top left; }
+html .project-picker:not(.batch-project-picker)::before { content: 'Add to project'; display: block; padding: 6px 10px 6px; font: 500 12px/1.2 var(--font-ui, system-ui); color: var(--hx-text-2, var(--muted)); }
+html .project-picker:not(.batch-project-picker) .project-picker-item { min-height: 38px; padding: 0 10px !important; gap: 10px; border-radius: 12px; font-size: 14px; color: var(--hx-text, var(--text)); }
+html .project-picker:not(.batch-project-picker) .project-picker-item:hover,
+html .project-picker:not(.batch-project-picker) .project-picker-item:focus-visible { background: var(--tb-card-hover) !important; color: var(--hx-text, var(--text)); outline: none; }
+html .project-picker:not(.batch-project-picker) .project-picker-item .color-dot { width: 10px !important; height: 10px !important; margin: 0 2px; }
+html .project-picker:not(.batch-project-picker) .project-picker-item[data-project-id=""]::before { content: ''; flex: none; width: 10px; height: 10px; margin: 0 2px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--hx-text-2, rgba(127,127,127,.6)); }
+html .project-picker:not(.batch-project-picker) .project-picker-item.active { color: var(--hx-text, var(--text)); font-weight: 600; }
+html .project-picker:not(.batch-project-picker) .project-picker-item.active::after { content: ''; margin-left: auto; width: 16px; height: 16px; flex: none; background: #7B5CFF;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+html .project-picker:not(.batch-project-picker) .project-picker-create { margin-top: 4px; border-top: 0 !important; background: transparent !important; position: static;
+  color: #8F72FF !important; font-weight: 600; }
+html.dark .project-picker:not(.batch-project-picker) .project-picker-create { color: #A58CFF !important; }
+html .project-picker:not(.batch-project-picker) .project-picker-create:hover { background-color: var(--tb-card-hover) !important; }
+@keyframes tb-pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html .project-picker { animation: none; } }
