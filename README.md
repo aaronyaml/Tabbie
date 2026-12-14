@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/home.png" alt="The new-chat home: two-line greeting, the composer, recent chats, and the sidebar" width="900">
+  <img src="docs/images/home.png" alt="The new-chat home: the Tabbie mascot over a two-line greeting with the name in the brand gradient, the glass composer (+, Ask anything, the Opus model chip, mic), recent chats, and the sidebar with New chat, Projects and More" width="900">
 </p>
 
 > **Having an AI agent install this?** Tell it: *"Install Tabbie by following the
@@ -170,7 +170,7 @@ Hand-offs go one level deep; the helper can't hand off again.
 </p>
 
 <p align="center">
-  <img src="docs/images/model-picker.png" alt="The model picker (Anthropic, OpenAI, More models, Agents &amp; behaviour) and its Agents &amp; behaviour page: Claude Code, Codex, Hand-offs, Takeover, Small commits and Test before done" width="740">
+  <img src="docs/images/model-picker.png" alt="The model picker under the composer: Anthropic and OpenAI cards, the Effort slider (Auto, Low, Medium, High), More models and Agents &amp; behaviour" width="600">
 </p>
 
 On by default. Turn it off with the **Hand-offs** switch on the model picker's **Agents & behaviour** page, or
@@ -913,7 +913,8 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
 - **Messages while it works**: anything you send while Claude Code is working is queued and handed
   straight to Claude, which reads it at its next step (like typing ahead in Claude Code). A queued
   message's **Send now** (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
-  take messages mid-run, so for those the queue sends after the reply.
+  take messages mid-run, so for those the queue sends after the reply. Queued messages survive a reload, and
+  each one can be edited or cancelled before it goes.
 - **Ask, steer, pause or cancel while it works**: a status question ("how's it going?", "what's left?") is
   answered by Tabbie from the run's own records (steps done, what it's on now, next steps, files changed,
   pictures) and never reaches the worker, so nothing pauses, restarts or spends extra context. "pause" freezes
@@ -921,8 +922,8 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   it. Anything else is a steer for the running job, as above. Start with `ask:` or `steer:` to force either.
   The Agents block has **Pause** / **Resume** next to **Stop**. Works for Codex runs too (ask, pause, cancel).
 - **While you were away**: workers run on your Mac, so closing the app or losing signal never stops them.
-  When a phone or another browser comes back, a card above the composer lists the updates it missed, in
-  order with their times, plus pictures and any question waiting for you.
+  When a phone or another browser comes back, a small centred pill above the composer (dot, count) expands
+  into the updates it missed, in order with their times, plus pictures and any question waiting for you.
 - **Recovery after a restart**: each Claude run keeps a checkpoint (its session, every step and whether it
   finished). If Tabbie restarts mid-run, the chat resumes that same session, once, and the worker is told
   which actions started but never reported back so it checks them before redoing anything. A run that
@@ -937,7 +938,7 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
 
 - **Clean app layout, Tabbie's identity** (`gpt-look.*`): calm neutral surfaces, white in light mode and
   Tabbie's blue-black ink in dark, with the brand's wing gradient (blue, violet, peach) where it counts: the
-  mascot over the "Afternoon, Aaron" greeting with the name in the gradient, a soft brand glow behind the
+  mascot over the "Afternoon, Alex" greeting with the name in the gradient, a soft brand glow behind the
   chat, the gradient ring on the focused composer, and the mascot beside Tabbie at the top of the drawer.
   The empty composer is one slim pill (**+** · Ask anything · mic). On a phone, tapping it morphs it into a
   wider squircle card: Ask anything rises above the **+** and the model and its effort come in, in plain text
@@ -948,6 +949,19 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   gradient **New**, search and settings buttons (settings opens Settings), a full-screen chat search (titles and
   message text), and Settings opens on an index of grouped rows (with a Tools group: Skills, Memory, Spaces,
   Agent profiles, Insights, Logs).
+
+<p align="center">
+  <img src="docs/images/phone-chat.png" alt="On an iPhone: the new-chat home with the mascot and the slim composer pill, the drawer with Home, Projects, More, chats and the floating gradient New, search and settings buttons, and an open chat" width="900">
+</p>
+
+- **Swipe to reply**: swipe a message left on a phone (or use its **Reply** button on desktop) to pin it above the
+  composer. The sent message carries a quote of it that jumps back to the original when tapped; the whole chat
+  still goes to the model.
+- **Pictures and files** open in a viewer you swipe off in any direction (the backdrop fades as it goes); sideways
+  pages through the chat's pictures. The **Files** button shows only while a chat is on screen.
+- **Dialogs and pickers** share the glass look: confirm dialogs put the question as the title with a pill
+  Cancel and a gradient action button; **Add to project** (a chat's menu on desktop) lists projects with
+  colour dots and a tick on the current one.
 - **Sidebar** (desktop and phone alike): New chat (Home on a phone), **Projects**, **More**, then your chats. On
   desktop Projects is a dropdown: pick a project and your next chat starts in it (for this visit only; a reload
   starts on All), or open the Projects page. **More** is a page of tiles (Motion, Scheduled, Connections, Skills,
@@ -980,7 +994,7 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   and Settings' version badges are cached instead of running git on every call (patch `0003`).
 
 <p align="center">
-  <img src="docs/images/settings.png" alt="Settings › Preferences with the Model and Hub model rows" width="900">
+  <img src="docs/images/settings.png" alt="Settings: the grouped sidebar (Appearance, Preferences, Accounts, Extensions, then a Tools group) and the Appearance page in glass cards" width="900">
 </p>
 
 ### Choosing Claude Code, Codex or both
