@@ -22,10 +22,15 @@
 A personal command centre for coding agents on your Mac. You type a request in a web app (desktop
 or phone) and Tabbie routes it:
 
-- **Small, clear jobs** go straight to **Claude Code**, running in the right project folder.
-- **Big or ambiguous jobs** go to a **planner** first (Codex, "Astra"). It asks the questions that
-  matter, you approve the plan, and Claude Code carries it out.
+- **Small, clear jobs** go straight to a coding agent (Claude Code or Codex), running in the right project folder.
+- **Big or ambiguous jobs** go to a **planner** first. It asks the questions that matter, you approve the
+  plan, and a coding agent carries it out.
 - **Chat** stays with the hub model.
+
+No agent has a fixed role. For planning and for the work itself, Tabbie looks at the models you have signed
+in to and picks the **best value**: the cheapest per token (API list price) among the top-tier ones, so the
+work stays high level. With both subscriptions that is often GPT Sol (half Opus's price per token); with only
+Claude it is Opus. Picking a model for a chat always wins (see [Routing rules](#routing-rules)).
 
 Use **Claude Code only, Codex only, or both**. `bin/setup` asks which, and you can switch any time in
 the WebUI (see [Choosing Claude Code, Codex or both](#choosing-claude-code-codex-or-both)).
@@ -142,12 +147,16 @@ Both are on by default, for Claude Code and Codex workers alike:
   models, and the planner tags writing steps in its brief. A model you picked for the chat always wins, and
   it never moves to a bigger model. The reply's model label shows what ran.
 
-**Routing rules** (`routing:` in `config/router.yaml`, your own in `config/router.local.yaml`): each request gets a
+<a id="routing-rules"></a>**Routing rules** (`routing:` in `config/router.yaml`, your own in `config/router.local.yaml`): each request gets a
 task class (chat, note, doc, routine, frontend, coding, hard, long, ambiguous) and runs on, in this order, a
 model named at the start of the message (`@sonnet …`, `@sol:high …`, `@gpt-astra …`, `@model=<id> …`, that
 message only), the model you picked for the chat, your rule for that class (e.g. `frontend: {model:
-claude-opus-5-5}`, `hard: {model: gpt-6-astra, effort: high}`), then the profile: `balanced` (default),
-`claude-first`, `claude-only` or `openai-only`. The single-provider profiles never hand work to the other
+claude-opus-5-5}`, `hard: {model: gpt-6-astra, effort: high}`), then the profile: `best-value` (default),
+`balanced`, `claude-first`, `claude-only` or `openai-only`. `best-value` ranks every signed-in model by capability
+(Fable / GPT Astra above Opus / Sol, above Sonnet / Terra, above Haiku / Luna) and price per token, and runs the
+cheapest one that is top tier; only writing-only notes and documents may go lower, when Cheaper model for writing
+is on (`plugin/command-centre/model_value.py`). Linked pay-per-use providers never take part. `balanced` runs
+the chat's default model instead. The single-provider profiles never hand work to the other
 side (no takeover, busy fallback, hand-off or review): at a limit the run pauses. A rule for a login you don't
 have is skipped. Effort is the lightest that fits (high only when you ask or a rule says so), and the route
 line shows the model, effort and why: `Route: Claude Opus 5.5 (medium) — scoped implementation · front-end work`.
@@ -194,10 +203,11 @@ on from where it stopped; if a Codex job hits its limit, its Claude equivalent p
 work already done stays in the folder). If both are out, the reply says so with both reset times.
 Off by default, since it spends the other subscription's quota: the **Takeover** pill in the model picker's Agents row turns it on (`takeover:` in
 `config/agents.yaml`). While it's off a limit just stops the job and says when it resets.
-New chats start on the subscription picked in setup (ChatGPT or Claude) until you pick another model.
+New chats run on the best-value model (above) until you pick a model for the chat; with the `balanced`
+profile they start on the default from Settings › Preferences.
 If Claude can't sign in (logged out, expired token), or every Claude slot is busy with other chats
 (`busy_fallback`), the job also goes to its GPT equivalent instead of failing or queueing.
-A planner at its limit falls back to the other planner. Hand-offs to Codex stop at 90%, so they
+A planner at its limit falls back to the best-value model on the other agent. Hand-offs to Codex stop at 90%, so they
 never use up the ChatGPT allowance the hub shares. If usage can't be read, it starts anyway (logged). `bin/limit-gate` runs the same check (it's also used as a hook).
 
 ---
@@ -410,8 +420,8 @@ The sections below explain each part in more detail, if you'd rather do things b
 | Provider | Needed for | Command |
 |---|---|---|
 | Hermes hub model | chat + routing | Your **ChatGPT** login (`hermes auth add openai-codex --type oauth`) or your **Claude** login (`hermes auth add anthropic --type oauth`). `bin/setup` picks the one matching your agents and asks when you have both. Never an API key |
-| Claude Code (if enabled) | executing work | `claude auth login` (must show `claude.ai` in `claude auth status`) |
-| Codex (if enabled) | planner, takeover, or executing work in a Codex-only setup | `codex login` |
+| Claude Code (if enabled) | planning and executing work | `claude auth login` (must show `claude.ai` in `claude auth status`) |
+| Codex (if enabled) | planning and executing work | `codex login` |
 | Higgsfield (optional) | image/video generation | `higgsfield auth login` |
 | ElevenLabs (optional) | voice/audio | add the hosted MCP below, then `hermes mcp login elevenlabs`. Motion's music generation uses an API key instead ([Motion studio](#motion-studio)) |
 
@@ -735,8 +745,8 @@ These go through Caddy (`https://hermes.local` or your Tailscale address).
 |---|---|---|
 | **Hub** | General chat with no project selected | The hub answers directly |
 | **Hub tools** | Your own todos and scheduled tasks: "add 'call the bank' to my todos", "remind me every Monday at 9 to send the report" | The hub does it with its own tools; it shows up in the Todos and Scheduled pages |
-| **Claude** (default) | Clear, scoped work: "fix this error", "run the tests", "make the button black" | Claude Code runs in the project; follow-ups resume the same Claude session (≤ 2 h) |
-| **Planner → approval → Claude** | Broad or ambiguous work: features, migrations, architecture, several deliverables | The planner asks material questions or proposes a plan. You approve, it writes a brief, and Claude executes with the brief, your original prompt and the original attachments |
+| **Worker** (default) | Clear, scoped work: "fix this error", "run the tests", "make the button black" | The best-value model (or the chat's pick) runs in the project, in Claude Code or Codex; follow-ups resume the same session (≤ 2 h) |
+| **Planner → approval → worker** | Broad or ambiguous work: features, migrations, architecture, several deliverables | The planner (`planner.model: auto` = the best-value top-tier model you have signed in) asks material questions or proposes a plan. You approve, it writes a brief, and the worker executes with the brief, your original prompt and the original attachments |
 
 - Message prefixes:
   - `@claude …` runs Claude now.
