@@ -176,8 +176,8 @@ def test_runs_outside_the_window_no_longer_count(capped_env, monkeypatch):
 
 
 def test_shipped_config_keeps_frontier_off_automatic_picks():
-    import yaml
+    from ruamel.yaml import YAML
     from pathlib import Path
-    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "router.yaml").read_text())
+    cfg = YAML(typ="safe").load((Path(__file__).resolve().parents[1] / "config" / "router.yaml").read_text())
     g = mv.guard(cfg)
     assert g["auto_frontier"] is False and g["frontier_subagents"] is False and g["frontier_max_runs"] > 0

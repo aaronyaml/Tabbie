@@ -110,8 +110,8 @@ def test_a_linked_pay_per_use_default_is_never_swapped():
 
 
 def test_shipped_config_uses_best_value_for_planning_and_execution():
-    import yaml
-    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "router.yaml").read_text())
+    from ruamel.yaml import YAML
+    cfg = YAML(typ="safe").load((Path(__file__).resolve().parents[1] / "config" / "router.yaml").read_text())
     assert cfg["routing"]["profile"] == "best-value"
     assert cfg["planner"]["model"] == "auto"
 
