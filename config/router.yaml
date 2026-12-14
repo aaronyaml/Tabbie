@@ -87,6 +87,20 @@ routing:
   rules: {}
 
 # ---------------------------------------------------------------------------
+# Frontier guardrails (model_value.py): Fable and GPT Astra burn usage fastest, so Tabbie never reaches for
+# them on its own. Best value, the planner, limit switches, busy fallbacks, takeovers and hand-offs stay on
+# Opus / Sol; a frontier model runs only when you ask (@fable / @gpt-astra on a message, a chat pinned to it,
+# a rule above). A Fable worker's own subagents run on Opus. A chat pinned to a frontier model gets at most
+# frontier_max_runs frontier runs in frontier_window_hours (all chats together), then steps down to Opus / Sol
+# until the window frees up; "@fable" on a message always runs it. frontier_max_runs: 0 = no cap.
+# ---------------------------------------------------------------------------
+model_guard:
+  auto_frontier: false        # true = automatic picks and fallbacks may use Fable / Astra too
+  frontier_max_runs: 6
+  frontier_window_hours: 5
+  frontier_subagents: false   # true = a Fable worker's subagents run on Fable as well
+
+# ---------------------------------------------------------------------------
 # Router heuristics. Score >= plan_threshold goes to the planner.
 # When unsure the router defaults to Claude.
 # ---------------------------------------------------------------------------

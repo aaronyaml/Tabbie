@@ -59,7 +59,7 @@ def test_latest_rows_follow_the_newest_and_versions_stay_pinned(tmp_path, monkey
     assert ec.claude_args("claude-fable-latest", None) == ["--model", "claude-fable-5-2"]
     assert ec.claude_args("fable-latest", None) == ["--model", "claude-fable-5-2"]   # short alias works too
     assert ec.claude_args("claude-fable-5-1", None) == ["--model", "claude-fable-5-1"]  # a pin is never upgraded
-    assert ec.peer_model("openai", "gpt-6-astra")["model"] == "claude-fable-latest"
+    assert ec.peer_model("openai", "gpt-6-astra")["model"] == "claude-opus-latest"  # frontier steps down
 
 
 def test_alias_names_and_resolution(tmp_path, monkeypatch):

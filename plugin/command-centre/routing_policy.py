@@ -12,6 +12,7 @@ Order, first match wins:
   4. profile            best-value | balanced | claude-first | claude-only | openai-only
                         best-value: the cheapest model that is capable enough for the task, from any signed-in
                         subscription (model_value); balanced: the chat's default model
+                        Frontier models (Fable, Astra) are never an automatic pick (model_value guardrails)
 Then the lightest permitted mode: writing-only requests drop to the mid / fast model (never up), effort is low
 for chores and questions, medium otherwise, high only when the user asks for it or a rule says so.
 
@@ -214,19 +215,23 @@ def peer(provider: str, model: str, catalog: dict, peers: dict) -> str | None:
         return want
     tier = _tier(provider, model, catalog)
     ms = (catalog.get(other) or {}).get("models", [])
-    pick = next((m for m in ms if m.get("tier") == tier), ms[0] if ms else None)
+    # by tier: never land on a frontier model (Fable / Astra) the user did not pick
+    plain = [m for m in ms if family_of(m["id"]) not in ("fable", "astra")] or ms
+    pick = next((m for m in plain if m.get("tier") == tier), plain[0] if plain else None)
     return pick["id"] if pick else None
 
 
 def resolve(text: str, choice: dict, *, policy: dict | None, enabled: list[str], catalog: dict,
             usable: dict[str, list[str]] | None = None, override: dict | None = None,
-            writing: str | None = None, writing_on: bool = True, peers: dict | None = None) -> Route:
+            writing: str | None = None, writing_on: bool = True, peers: dict | None = None,
+            guard: dict | None = None) -> Route:
     """The route for one request.
 
     choice   executor_choice.get_choice(): {provider, model, effort, default}; default False = the chat is pinned
     policy   config/routing.yaml: {profile, rules: {class: {model, effort}}}
     enabled  subscriptions this user enabled and signed in to (anthropic / openai; linked endpoints by id)
     usable   models each login exposes ({"openai": codex_models()}); empty = unknown, not checked
+    guard    router.yaml model_guard (model_value.guard()); None = the defaults (no automatic frontier picks)
     """
     policy = policy or {}
     profile = str(policy.get("profile") or "balanced").strip().lower()
@@ -280,7 +285,9 @@ def resolve(text: str, choice: dict, *, policy: dict | None, enabled: list[str],
     source, reason = "default", why
     if profile == "best-value" and prov in ("anthropic", "openai"):
         from . import model_value
-        pick = model_value.best(model_value.candidates(enabled, catalog, usable), model_value.need_for(cls, writing_on))
+        g = {**model_value.GUARD_DEFAULTS, **(guard or {})}
+        pick = model_value.best(model_value.candidates(enabled, catalog, usable), model_value.need_for(cls, writing_on),
+                                allow_frontier=bool(g.get("auto_frontier")))
         if pick:
             note = cls if cls in ("note", "doc") and pick["rank"] < model_value.RANK["top"] else None
             return done(pick["provider"], pick["model"], effort_auto, "profile",

@@ -77,8 +77,9 @@ def test_peer_model_same_tier():
     assert ec.peer_model("anthropic", "claude-opus-5-5")["model"] == "gpt-sol-latest"
     assert ec.peer_model("anthropic", "claude-opus-latest")["model"] == "gpt-sol-latest"
     assert ec.peer_model("openai", "gpt-6.1-sol")["model"] == "claude-opus-latest"
-    assert ec.peer_model("anthropic", "claude-fable-5-1")["model"] == "gpt-astra-latest"
-    assert ec.peer_model("openai", "gpt-6-astra")["model"] == "claude-fable-latest"
+    # frontier never hands off to the other side's frontier unasked (model_guard): Fable -> Sol, Astra -> Opus
+    assert ec.peer_model("anthropic", "claude-fable-5-1")["model"] == "gpt-sol-latest"
+    assert ec.peer_model("openai", "gpt-6-astra")["model"] == "claude-opus-latest"
     for a, b in ec.PEER.items():
         assert ec.PEER[b] == a  # every pair goes both ways
     # Luna isn't offered by this login: the first row it can run (Astra latest resolves to gpt-6-astra here)

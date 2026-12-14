@@ -63,7 +63,7 @@ def test_models_this_codex_login_lacks_are_left_out():
 def test_never_drops_below_the_capability_the_job_needs():
     cands = mv.candidates(BOTH, CAT)
     assert mv.best(cands, "top")["rank"] >= mv.RANK["top"]
-    assert mv.best(cands, "frontier")["runs"] == "claude-fable-5-2"  # cheaper of Fable and Astra
+    assert mv.best(cands, "frontier", allow_frontier=True)["runs"] == "claude-fable-5-2"  # cheaper of the two
     assert mv.best(cands, "mid")["runs"] == "gpt-6.1-terra"
 
 

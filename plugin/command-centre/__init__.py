@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import executor_choice, limits_gate, prep, projects, providers, questions, review, routing_policy, runctl, worker_profile
+from . import executor_choice, limits_gate, model_value, prep, projects, providers, questions, review, routing_policy, runctl, worker_profile
 from .agents import AgentRun, attach_docs, strip_attach
 from .attachments import Manifest, find_candidates, kind_of
 from .common import REQUESTS_DIR, STATE_DIR, load_config, log_decision, read_json, write_json
@@ -140,18 +140,45 @@ def _route_for(r: Request, choice: dict | None = None) -> dict | None:
             _brief_text(r), choice, policy=load_config().get("routing") or {},
             enabled=executor_choice.providers_on(), catalog=catalog, usable={"openai": _codex_models_safe()},
             override=r.data.get("run_override"), writing=writing_task(r.data.get("raw_message") or r["original_prompt"] or ""),
-            writing_on=agents().writing_model_enabled(), peers=executor_choice.PEER)
+            writing_on=agents().writing_model_enabled(), peers=executor_choice.PEER, guard=model_value.guard(load_config()))
     except Exception as exc:  # the policy must never stop work
         log_decision(event="routing_error", request=r.id, error=repr(exc)[:200])
         return None
     d = route.as_dict()
     d["runs"] = executor_choice.run_model(d["model"])  # a "latest" pick: the concrete model it runs today
+    _frontier_guard(r, d)
     r["routing"] = d
     r.save()
     log_decision(event="routing", request=r.id, provider=d["provider"], model=d["runs"] or d["model"], effort=d["effort"],
                  task_class=d["task_class"], source=d["source"], reason=d["reason"], cross_provider=d["cross_provider"],
                  skipped=d["skipped"] or None)
     return d
+
+
+def _frontier_guard(r: Request, d: dict) -> None:
+    """A chat pinned to Fable / Astra: past model_guard.frontier_max_runs frontier runs in the window (all chats),
+    this run steps down to Opus / Sol. "@fable" on the message (an override) always runs it. Counts the run."""
+    try:
+        runs = d.get("runs") or d["model"]
+        if not model_value.is_frontier(runs):
+            return
+        cfg = load_config()
+        if d.get("source") != "override":
+            capped, n, cap = model_value.frontier_capped(cfg=cfg)
+            lower = model_value.step_down(d["model"])
+            lower_runs = executor_choice.run_model(lower) if lower else None
+            if capped and lower and (d["provider"] != "openai" or not _codex_models_safe()
+                                     or lower_runs in _codex_models_safe()):
+                hours = model_value.guard(cfg).get("frontier_window_hours")
+                big, small = executor_choice.run_name(d["provider"], d["model"]), executor_choice.run_name(d["provider"], lower)
+                d.update(model=lower, runs=lower_runs, source="guard",
+                         reason=f"{big} cap reached ({n} of {cap} runs in {hours} h), so {small} took this one; "
+                                f"start a message with @{model_value.family_name(runs)} to use {big} anyway")
+                log_decision(event="frontier_capped", request=r.id, runs=n, cap=cap, to=lower_runs)
+                return
+        model_value.frontier_record(runs, cfg=cfg)
+    except Exception as exc:  # the guard must never stop work
+        log_decision(event="frontier_guard_error", request=r.id, error=repr(exc)[:200])
 
 
 def _apply_route(r: Request, choice: dict) -> dict:
@@ -532,7 +559,7 @@ def _limit_block(r: Request, agent: str, model: str | None, *, offer: bool = Tru
     if agents().has(other) and providers.linked(other):
         prov = "anthropic" if agent == "claude" else "openai"
         peer = executor_choice.peer_model(prov, model or (executor_choice.DEFAULT["model"] if agent == "claude"
-                                                           else "gpt-6-astra"),
+                                                           else "gpt-sol-latest"),
                                           (load_config().get("dynamic_agents") or {}).get("models") or {},
                                           _codex_models_safe())
         og = limits_gate.check(other, peer["model"], purpose="work")
@@ -1730,8 +1757,7 @@ def _astra_takeover(r: Request, reason: str, choice: dict | None = None, feed=No
     cwd = _cwd(r)
     answer = r.data.get("pending_answer")
     thread = (r.data.get("executor") or {}).get("thread_id") if answer else None
-    model = choice["model"] if choice else ((cfg.get("takeover", {}) or {}).get("model")
-                                            or _takeover_peer(r) or (cfg.get("planner", {}) or {}).get("model"))
+    model = choice["model"] if choice else providers.takeover_model(cfg, _takeover_peer(r))
     endpoint = choice["provider"] if choice and executor_choice.is_endpoint(choice.get("provider")) else None
     # a takeover exists because Claude is out: only a picked-Codex run may offer Claude instead
     blocked = None if endpoint else _limit_block(r, "codex", model, offer=bool(choice) and offer)
@@ -1864,7 +1890,7 @@ def _tool_takeover(params, **kwargs):
         log_decision(event="limit_switch_accepted", request=r.id, to=to, model=offer.get("model"))
         if to == "codex":
             ch = executor_choice.get_choice(r["session_id"])
-            want = offer.get("model") or "gpt-astra-latest"
+            want = offer.get("model") or "gpt-sol-latest"
             pick = {"provider": "openai", "model": want, "name": executor_choice.run_name("openai", want),
                     "effort": ch.get("effort")}
             return json.dumps(_astra_takeover(r, reason="Claude was near its limit; you chose GPT", choice=pick,
@@ -1982,7 +2008,8 @@ def _planner_cfg(r: Request, cfg: dict) -> tuple[dict, str, str | None]:
         elif other == "claude":
             planner.update(provider="claude-cli", model=planner.get("claude_model") or None, label="Claude")
         else:
-            planner.update(provider="codex-cli", model=planner.get("codex_model") or "gpt-astra-latest", label="GPT Astra Latest")
+            want = planner.get("codex_model") or "gpt-sol-latest"
+            planner.update(provider="codex-cli", model=want, label=executor_choice.run_name("openai", want))
         if not limits_gate.check(other, planner.get("model"), purpose="work").blocked:
             return {**cfg, "planner": planner}, f"Note: planned with {planner['label']} because {g.message}.", None
     return cfg, "", f"{g.message}. Planning was not started."

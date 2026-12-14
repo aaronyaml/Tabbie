@@ -506,7 +506,7 @@ def planner_config(cfg: dict) -> dict:
     if pcfg.get("provider", "codex-cli") == "codex-cli" and "codex" not in on:
         pcfg.update(provider="claude-cli", model=pcfg.get("claude_model") or None)
     elif pcfg.get("provider") == "claude-cli" and "claude" not in on:
-        pcfg.update(provider="codex-cli", model=pcfg.get("codex_model") or "gpt-astra-latest")
+        pcfg.update(provider="codex-cli", model=pcfg.get("codex_model") or "gpt-sol-latest")
     # router.yaml: "astra-latest" (any family) runs that family's newest model; a full id pins that version
     from . import model_latest
     if pcfg.get("model"):
@@ -514,6 +514,23 @@ def planner_config(cfg: dict) -> dict:
         if new != pcfg["model"]:
             pcfg.update(model=new, label=model_latest.display_name(new) if model_latest.parse(new) else new)
     return pcfg
+
+
+def takeover_model(cfg: dict, peer: str | None = None) -> str:
+    """The GPT model a takeover runs (Claude is out): router.yaml takeover.model (your explicit choice), else the
+    Claude model's GPT peer, else Sol. The peer is automatic, so Astra steps down to Sol unless model_guard allows it."""
+    from . import model_value
+    return ((cfg.get("takeover", {}) or {}).get("model") or model_value.tame(peer, cfg) or "gpt-sol-latest")
+
+
+def subagent_env(model: str | None, cfg: dict | None = None) -> dict:
+    """A Claude worker on Fable: its own subagents run on Opus (model_guard.frontier_subagents: false), so one
+    request does not fan out into several Fable runs."""
+    from . import executor_choice, model_value
+    g = model_value.guard(cfg)
+    if not model_value.is_frontier(executor_choice.run_model(model)) or g.get("frontier_subagents") or g.get("auto_frontier"):
+        return {}
+    return {"CLAUDE_CODE_SUBAGENT_MODEL": executor_choice.run_model("claude-opus-latest") or "opus"}
 
 
 PLANNER_CLI = {"anthropic": "claude-cli", "openai": "codex-cli"}
@@ -530,7 +547,8 @@ def best_planner(on: list[str], only: str | None = None) -> dict | None:
         usable = {"openai": codex_models()}
     except Exception:
         usable = {}
-    pick = model_value.best(model_value.candidates(provs, catalog, usable), model_value.need_for("plan"))
+    pick = model_value.best(model_value.candidates(provs, catalog, usable), model_value.need_for("plan"),
+                            allow_frontier=bool(model_value.guard().get("auto_frontier")))
     if not pick:
         return None
     from . import model_latest
@@ -1027,6 +1045,8 @@ def run_claude(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict, resume_
             timings["slot"] = time.time()
             run_env, run_timeout = _clean_env(_ANTHROPIC_BILLING_VARS), run_limit(ecfg)
             run_env["TABBIE_WORKER_MODEL"] = model or str(ecfg.get("model") or "")
+            if not endpoint:
+                run_env.update(subagent_env(model or ecfg.get("model")))
             run_env.update(endpoint_env)
             run_env.update(apps["env"])
             if delegate:
@@ -1195,9 +1215,11 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
     OpenAI model the user picked for this conversation (model/effort given; effort None = Codex default).
     resume_thread continues an earlier run (e.g. after the user answered its questions)."""
     pcfg = cfg.get("planner", {}) or {}
-    if not model:  # takeover: the configured Astra model at the planner's effort
-        model = (cfg.get("takeover", {}) or {}).get("model") or pcfg.get("model")
+    if not model:  # takeover: takeover.model (Sol by default, never an unasked frontier model) at the planner's effort
+        model = takeover_model(cfg)
         effort = effort or pcfg.get("reasoning_effort", "medium")
+    from . import executor_choice
+    model = executor_choice.run_model(model) or model  # "gpt-sol-latest" -> the Sol this login runs
     launch_args, launch_env = [], {}
     if endpoint:  # a linked provider run in Codex (OpenAI API key, or a Responses API endpoint)
         from . import model_providers

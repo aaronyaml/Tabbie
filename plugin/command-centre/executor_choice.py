@@ -399,13 +399,16 @@ def peer_model(provider: str, model: str | None, overrides: dict | None = None,
             if pid == "openai" and available_openai:
                 ms = [m for m in ms if model_offered(m, available_openai)] or ms
             if ms:
+                ms = [m for m in ms if m.get("family") not in ("fable", "astra")] or ms  # never an unasked frontier
                 pick = next((m for m in ms if m.get("tier") == tier), ms[0])
                 return {"provider": pid, "model": pick["id"], "name": run_name(pid, pick["id"]) if pid in CATALOG
                         else pick.get("name") or pick["id"]}
         if provider not in CATALOG:  # nothing else is on: the subscriptions' defaults
             other = "anthropic"
     model = model_latest.canonical(model) or model
-    want = (overrides or {}).get(model or "") or PEER.get(model or "") or _peer_by_family(model)
+    from . import model_value
+    pinned = (overrides or {}).get(model or "")  # router.yaml dynamic_agents.models: the user's own pairing
+    want = pinned or model_value.tame(PEER.get(model or "") or _peer_by_family(model))
     want = model_latest.canonical(want) or want
     rows = _models(other)
     ids = [m["id"] for m in rows]
@@ -413,5 +416,6 @@ def peer_model(provider: str, model: str | None, overrides: dict | None = None,
         ids = [m["id"] for m in rows if model_offered(m, available_openai)] or ids
     if want not in ids:  # e.g. this login lacks the newest Sol: the newest Sol it has, else the first it can run
         fam = model_latest.family_of(want)
-        want = next((i for i in ids if fam and model_latest.family_of(i) == fam), ids[0])
+        plain = [i for i in ids if not model_value.is_frontier(i)] or ids  # never fall onto an unasked frontier
+        want = next((i for i in ids if fam and model_latest.family_of(i) == fam), plain[0])
     return {"provider": other, "model": want, "name": run_name(other, want)}

@@ -90,7 +90,7 @@ def test_planner_follows_the_enabled_agent():
     assert cfg["planner"]["provider"] == "codex-cli"  # the config dict itself is untouched
     agents.save(["codex"])
     p = prov.planner_config({"planner": {"provider": "claude-cli", "model": "claude-opus-5-5"}})
-    assert (p["provider"], p["model"]) == ("codex-cli", "gpt-6-astra")
+    assert (p["provider"], p["model"]) == ("codex-cli", "gpt-6.1-sol")  # never an unasked Astra
 
 
 def test_takeover_needs_codex():
