@@ -317,3 +317,8 @@ html body #appDialog .app-dialog-btn:focus-visible { outline: none; box-shadow: 
 @keyframes tb-scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tb-dialog-in { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { html body #appDialogOverlay, html body #appDialog { animation: none; } }
+
+/* ═══════════ chat list: titles are never clipped (their rows were a fixed line shorter than the text) ═══════════ */
+html .session-item :is(.session-text, .session-title-row, .session-title-group) { height: auto !important; max-height: none !important; min-height: 0; overflow: visible; }
+html .session-item .session-title-group { min-width: 0; }
+html .session-item .session-title { line-height: 1.35 !important; padding-block: 1px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
