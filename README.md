@@ -156,7 +156,15 @@ claude-opus-5-5}`, `hard: {model: gpt-6-astra, effort: high}`), then the profile
 (Fable / GPT Astra above Opus / Sol, above Sonnet / Terra, above Haiku / Luna) and price per token, and runs the
 cheapest one that is top tier; only writing-only notes and documents may go lower, when Cheaper model for writing
 is on (`plugin/command-centre/model_value.py`). Linked pay-per-use providers never take part. `balanced` runs
-the chat's default model instead. The single-provider profiles never hand work to the other
+the chat's default model instead.
+
+**Frontier guardrails** (`model_guard:` in `config/router.yaml`). Fable and GPT Astra use up a subscription
+fastest, so Tabbie never picks them on its own: best value, the planner, limit switches, busy fallbacks,
+takeovers and hand-offs all stay on Opus / Sol, even if a frontier model were cheaper. They run only when you ask:
+`@fable` / `@gpt-astra` on a message, a chat pinned to one, or a rule. A Fable worker runs its own subagents on
+Opus. A chat pinned to a frontier model gets at most 6 frontier runs in 5 hours (all chats together); after that
+its work steps down to Opus / Sol and the route line says so, until the window frees up (`@fable` on a message
+still runs Fable). `auto_frontier: true` lifts the automatic-pick rule; `frontier_max_runs: 0` lifts the cap. The single-provider profiles never hand work to the other
 side (no takeover, busy fallback, hand-off or review): at a limit the run pauses. A rule for a login you don't
 have is skipped. Effort is the lightest that fits (high only when you ask or a rule says so), and the route
 line shows the model, effort and why: `Route: Claude Opus 5.5 (medium) — scoped implementation · front-end work`.
@@ -189,8 +197,9 @@ On by default. Turn it off with the **Hand-offs** switch on the model picker's *
 
 Before any worker, planner or hand-off starts, Tabbie checks the subscription's usage (cached for
 60 s). At 95% or more the request runs on the other agent's equivalent model instead, and the reply's
-route line says so (Opus 5.5 ↔ GPT-6.1 Sol, Fable 5.2 ↔ GPT-6-Astra, Sonnet 5.5 ↔ GPT-6.1 Terra,
-Haiku 5.5 ↔ GPT-6 Luna; the same pairs are used for hand-offs and when an agent is switched off). If the
+route line says so (Opus 5.5 ↔ GPT-6.1 Sol, Sonnet 5.5 ↔ GPT-6.1 Terra, Haiku 5.5 ↔ GPT-6 Luna; Fable and GPT
+Astra step down to the other side's Sol / Opus rather than spending its frontier quota, unless `dynamic_agents.models`
+pairs them; the same pairs are used for hand-offs and when an agent is switched off). If the
 other agent is also at its limit or not signed in, nothing starts and Tabbie says when each limit resets.
 
 Models are named by family, never pinned to a version: every family (Opus, Fable, Sonnet, Haiku, GPT Astra, Sol,
