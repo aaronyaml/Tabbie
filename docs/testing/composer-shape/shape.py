@@ -3,9 +3,10 @@
 Starts a throwaway WebUI (temp HOME and state, demo chats, a free 127.0.0.1 port, Tabbie's extensions from this
 checkout), drives it in the headless test Chrome as an iPhone 15 Pro Max (dark and light) and on desktop, then stops it.
 Checks: resting and empty, the composer is a true capsule (its drawn outline's radius is half its height); focused or
-holding text it is the continuous-corner squircle (radius 23, 0.6 smoothing, not a circle arc), with the wing ring
+holding text it is the continuous-corner squircle (radius concentric with the send button, 23 to 34, 0.6 smoothing,
+not a circle arc), with the wing ring
 drawn as the band around the same shape; the glass is a see-through tint (alpha .5 to .75) over a blur, not a fill;
-the "While you were away" updates (a stubbed replay of 45 steps) show as one slim strip above the composer, open into
+the "While you were away" updates (a stubbed replay of 45 steps) show as one small pill above the composer (no status line), open into
 a one-line-per-step list on tap and go away with ×; all of it again after a reload.
 Run:  docs/testing/headless-chrome && python3 docs/testing/composer-shape/shape.py [shots_dir]
 """
@@ -90,16 +91,17 @@ def shape_checks(tag):
     js("const e=document.querySelector('#msg'); e.focus(); e.value='Make the storm darker'; e.dispatchEvent(new Event('input',{bubbles:true})); return 1"); time.sleep(1.2)
     g = js(SHAPE)
     fit_check(tag, "focused")
-    check(g["r"] == "23px" and g["clip"].startswith("path(") and g["ring"].startswith("path(evenodd"), f"{tag}: focused with text, the card is the 23px squircle with its ring around the same shape", g)
+    R = float(g["r"].rstrip("px"))
+    check(23 <= R <= 34 and g["clip"].startswith("path(") and g["ring"].startswith("path(evenodd"), f"{tag}: focused with text, the card is the squircle (radius 23 to 34, concentric with send) with its ring around the same shape", g)
     # continuous corners: the curve starts ~1.6r from the corner (a plain circle arc would start at r)
     first = g["clip"].split('"')[1].split("c")[0]
     x0 = float(first[1:].split()[0])
-    check(abs((g["w"] - x0) - 23 * 1.6) < 0.6, f"{tag}: the corner eases out over 1.6x the radius (smoothed, not a circle)", [g["w"], first])
+    check(abs((g["w"] - x0) - R * 1.6) < 0.6, f"{tag}: the corner eases out over 1.6x the radius (smoothed, not a circle)", [g["w"], first])
     check("blur" in (g["bf"] or "") and g["alpha"] is not None and 0.6 <= g["alpha"] <= 0.8, f"{tag}: focused, the glass firms up a little but stays a tint", g)
     pshot(f"cs-{tag}-2-card")
     js("const e=document.querySelector('#msg'); e.blur(); return 1"); time.sleep(0.8)
     g = js(SHAPE)
-    check(g["r"] == "23px", f"{tag}: left with text, still the squircle", g)
+    check(g["r"] == "%gpx" % R, f"{tag}: left with text, still the same squircle", g)
     js("const e=document.querySelector('#msg'); e.value=''; e.dispatchEvent(new Event('input',{bubbles:true})); e.blur(); return 1"); time.sleep(0.8)
 
 STUB = ("const now=Date.now()/1000; const evs=Array.from({length:45},(_,i)=>({seq:i+1,kind:i%3?'tool':'started',at:now-900+i*20,"
@@ -114,11 +116,11 @@ def replay_checks(tag, phone):
     time.sleep(0.6)
     g = js("const c=document.querySelector('.hx-replay-inner'), b=document.querySelector('#composerBox'); const r=c.getBoundingClientRect(), q=b.getBoundingClientRect(); const s=getComputedStyle(c);"
            "return {h:r.height, bottom:r.bottom, ctop:q.top, w:r.width, cw:q.width, bf:s.backdropFilter||s.webkitBackdropFilter, border:s.borderTopWidth, list:getComputedStyle(document.querySelector('.hx-replay-more')).display,"
-           " title:c.querySelector('.hx-replay-txt b').textContent, sub:c.querySelector('.hx-replay-sub').textContent}")
-    check(g["h"] <= 60 and g["list"] == "none", f"{tag}: collapsed, it is one slim strip (at most 60px)", g)
-    check(g["bottom"] <= g["ctop"] + 1 and abs(g["w"] - g["cw"]) < 24, f"{tag}: it sits right above the composer, about its width", g)
+           " title:c.querySelector('.hx-replay-txt b').textContent, sub:!!c.querySelector('.hx-replay-sub')}")
+    check(g["h"] <= 44 and g["list"] == "none", f"{tag}: collapsed, it is one small pill (at most 44px)", g)
+    check(g["bottom"] <= g["ctop"] + 1 and g["w"] < g["cw"] - 40, f"{tag}: it sits right above the composer, narrower than it (no second input box)", g)
     check("blur" in (g["bf"] or "") and g["border"] == "0px", f"{tag}: it is the same frameless glass as the composer", g)
-    check(g["title"] == "45 updates while you were away" and g["sub"].startswith("Still working"), f"{tag}: it says how many updates and that the run still works", g)
+    check(g["title"] == "45 updates while you were away" and not g["sub"], f"{tag}: it says how many updates, with no status line under it", g)
     pshot(f"cs-{tag}-3-away-strip")
     js("window.__gxCard=document.querySelector('.hx-replay'); return 1")
     hit = js("const b=document.querySelector('.hx-replay-head'); const r=b.getBoundingClientRect(); const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return e===b||b.contains(e)?true:(e?e.outerHTML.slice(0,160):'nothing')")
@@ -152,7 +154,7 @@ def run(theme, phone=True):
     if phone: shape_checks(tag)
     else:
         g = js(SHAPE)
-        check(g["sq"] and g["r"] == "23px" and g["clip"].startswith("path(") and "blur" in (g["bf"] or "") and 0.5 <= (g["alpha"] or 0) <= 0.75,
+        check(g["sq"] and 23 <= float(g["r"].rstrip("px")) <= 34 and g["clip"].startswith("path(") and "blur" in (g["bf"] or "") and 0.5 <= (g["alpha"] or 0) <= 0.75,
               f"{tag}: the desktop card is the squircle, a tint over a blur", g)
         fit_check(tag, "desktop")
         pshot(f"cs-{tag}-1-card")
