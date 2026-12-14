@@ -5,7 +5,7 @@
       "name": "Extension overflow loader (past upstream's 32-file limit)",
       "scripts": [
         "overflow-loader.js?v=2",
-        "hx-dom.js?v=1",
+        "hx-dom.js?v=2",
         "helper-wait.js?v=1"
       ],
       "stylesheets": []
@@ -42,7 +42,7 @@
       "id": "apple-skin",
       "name": "Apple skin",
       "scripts": [
-        "apple-skin.js?v=12"
+        "apple-skin.js?v=13"
       ],
       "stylesheets": [
         "apple-skin.css?v=19"
@@ -80,7 +80,7 @@
       "id": "sidebar",
       "name": "Chat sidebar (ChatGPT-style)",
       "scripts": [
-        "sidebar.js?v=30"
+        "sidebar.js?v=31"
       ],
       "stylesheets": [
         "sidebar.css?v=33"
@@ -116,7 +116,7 @@
       "id": "files",
       "name": "File cards & viewer",
       "scripts": [
-        "files.js?v=5"
+        "files.js?v=6"
       ],
       "stylesheets": [
         "files.css?v=7"
@@ -126,10 +126,10 @@
       "id": "attach-tray",
       "name": "Attachments: square tiles in the composer and messages, HEIC previews, swipeable image viewer",
       "scripts": [
-        "attach-tray.js?v=1"
+        "attach-tray.js?v=2"
       ],
       "stylesheets": [
-        "attach-tray.css?v=1"
+        "attach-tray.css?v=2"
       ]
     },
     {
@@ -212,7 +212,7 @@
       "id": "chat-files",
       "name": "Files in this chat",
       "scripts": [
-        "chat-files.js?v=2"
+        "chat-files.js?v=3"
       ],
       "stylesheets": [
         "chat-files.css?v=3"
@@ -363,7 +363,7 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=37"
+        "model-picker.js?v=38"
       ],
       "stylesheets": [
         "model-picker.css?v=19"
@@ -401,12 +401,12 @@
       "id": "message-queue",
       "name": "Message queue & send now",
       "scripts": [
-        "message-queue.js?v=9",
-        "run-replay.js?v=2"
+        "message-queue.js?v=10",
+        "run-replay.js?v=3"
       ],
       "stylesheets": [
-        "message-queue.css?v=6",
-        "run-replay.css?v=2"
+        "message-queue.css?v=7",
+        "run-replay.css?v=3"
       ]
     },
     {
@@ -577,8 +577,8 @@
       "id": "gpt-look",
       "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
       "scripts": [
-        "gpt-look.js?v=5",
-        "composer-shape.js?v=1"
+        "gpt-look.js?v=6",
+        "composer-shape.js?v=2"
       ],
       "stylesheets": [
         "gpt-look.css?v=10"
@@ -598,10 +598,10 @@
       "id": "tabbie-ui",
       "name": "Tabbie look: chat menus, rename, settings tools, list pages, picker, stop button",
       "scripts": [
-        "tabbie-ui.js?v=2"
+        "tabbie-ui.js?v=3"
       ],
       "stylesheets": [
-        "tabbie-ui.css?v=3"
+        "tabbie-ui.css?v=4"
       ]
     },
     {
