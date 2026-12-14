@@ -3,22 +3,25 @@
 
 # ---------------------------------------------------------------------------
 # Planner (Route B). Swap provider/model here; nothing else needs to change.
+#   model: auto           -> best value: the cheapest top-tier model on the agents you have signed in
+#                            (Claude Code or Codex, whichever is cheaper per token; model_value.py)
 #   provider: codex-cli   -> `codex exec` on your ChatGPT subscription (OAuth in ~/.codex)
 #   provider: claude-cli  -> `claude -p` on your Claude Max subscription
-# The model must actually be exposed to that CLI. If it is not, planning fails
+# A named model must actually be exposed to that CLI. If it is not, planning fails
 # loudly — it is never silently replaced by another model.
 # ---------------------------------------------------------------------------
 planner:
-  provider: codex-cli
-  model: astra-latest           # <family>-latest = always the newest (Codex's own model list); a full id pins a version
-  label: "GPT Astra Latest"
+  provider: auto
+  model: auto                   # or <family>-latest (astra-latest = always the newest Astra); a full id pins a version
+  label: "Best value"
   reasoning_effort: high        # codex model_reasoning_effort
   timeout_seconds: 900
   finalize: auto                # auto = the proposal already carries the brief; approving it unchanged skips the
                                 # separate finalize call. always = run finalize after every approval (old behaviour)
 
 # ---------------------------------------------------------------------------
-# Executor (Routes A and B after approval). Claude Code on Claude Max OAuth.
+# Executor (Routes A and B after approval). Which model runs is the routing policy below (best-value by
+# default: Claude Code or Codex, whichever signed-in model is capable enough and cheapest).
 # ---------------------------------------------------------------------------
 executor:
   provider: claude-cli
@@ -63,7 +66,9 @@ dynamic_agents:
 # Routing policy (TB-HO-3, plugin/command-centre/routing_policy.py): which model and effort runs each request.
 # Order: a per-message override ("@sonnet ...", "@sol:high ...", "@sol-6.2 ...", "@gpt-astra ...", "@model=<id> ...") >
 # the chat's own pick in the composer (always kept) > a rule for the task class > the profile.
-#   profile: balanced      the chat's default model; writing-only requests drop to Sonnet / Haiku (or GPT Terra / Luna)
+#   profile: best-value    (default) the cheapest top-tier model you have signed in, Claude or GPT alike (API list
+#                          price per token, model_value.py); writing-only requests may use a mid / fast model
+#            balanced      the chat's default model; writing-only requests drop to Sonnet / Haiku (or GPT Terra / Luna)
 #            claude-first  Claude unless a rule says otherwise; GPT only as the Takeover fallback
 #            claude-only   Claude only: limits pause the run, no takeover, busy fallback, hand-offs or GPT review
 #            openai-only   GPT only, the same way
@@ -78,7 +83,7 @@ dynamic_agents:
 #                     hard: {model: astra-latest, effort: high}}}
 # ---------------------------------------------------------------------------
 routing:
-  profile: balanced
+  profile: best-value
   rules: {}
 
 # ---------------------------------------------------------------------------

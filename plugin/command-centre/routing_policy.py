@@ -9,7 +9,9 @@ Order, first match wins:
   2. chat pin           the model picked in the composer for this chat (never changed by a rule or profile)
   3. task-class rule    config/router.yaml rules: {frontend: {model: opus-latest}, routine: {model: gpt-6.2-sol}}
                         "<family>-latest" follows the newest model; a full id pins that version
-  4. profile            balanced (default) | claude-first | claude-only | openai-only
+  4. profile            best-value | balanced | claude-first | claude-only | openai-only
+                        best-value: the cheapest model that is capable enough for the task, from any signed-in
+                        subscription (model_value); balanced: the chat's default model
 Then the lightest permitted mode: writing-only requests drop to the mid / fast model (never up), effort is low
 for chores and questions, medium otherwise, high only when the user asks for it or a rule says so.
 
@@ -29,7 +31,7 @@ from dataclasses import asdict, dataclass, field
 
 from .model_latest import canonical
 
-PROFILES = ("balanced", "claude-first", "claude-only", "openai-only")
+PROFILES = ("best-value", "balanced", "claude-first", "claude-only", "openai-only")
 CLASSES = ("chat", "note", "doc", "routine", "frontend", "coding", "hard", "long", "ambiguous")
 EFFORTS = ("low", "medium", "high")
 TIER_RANK = {"fast": 0, "mid": 1, "top": 2}
@@ -276,7 +278,15 @@ def resolve(text: str, choice: dict, *, policy: dict | None, enabled: list[str],
 
     # 4. profile: the chat default, moved to the preferred provider's same-tier model when the profile says so
     source, reason = "default", why
-    if profile in PREFERRED and prov in ("anthropic", "openai") and prov != PREFERRED[profile]:
+    if profile == "best-value" and prov in ("anthropic", "openai"):
+        from . import model_value
+        pick = model_value.best(model_value.candidates(enabled, catalog, usable), model_value.need_for(cls, writing_on))
+        if pick:
+            note = cls if cls in ("note", "doc") and pick["rank"] < model_value.RANK["top"] else None
+            return done(pick["provider"], pick["model"], effort_auto, "profile",
+                        f"{why}: best value of your models", note)
+        skipped.append("best-value found no model it can price, using your default")
+    elif profile in PREFERRED and prov in ("anthropic", "openai") and prov != PREFERRED[profile]:
         target = PREFERRED[profile]
         alt = peer(prov, model, catalog, peers or {})
         ok, bad = _model_ok(alt or "", enabled, usable) if alt else (False, "no equivalent model")

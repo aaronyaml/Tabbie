@@ -498,6 +498,11 @@ def planner_config(cfg: dict) -> dict:
     from .common import agents
     pcfg = dict(cfg.get("planner", {}) or {})
     on = agents().enabled()
+    if str(pcfg.get("model") or "").lower() == "auto" or str(pcfg.get("provider") or "").lower() == "auto":
+        pick = best_planner(on)
+        if pick:
+            return {**pcfg, **pick}
+        pcfg.update(provider="codex-cli" if "codex" in on else "claude-cli", model=None)
     if pcfg.get("provider", "codex-cli") == "codex-cli" and "codex" not in on:
         pcfg.update(provider="claude-cli", model=pcfg.get("claude_model") or None)
     elif pcfg.get("provider") == "claude-cli" and "claude" not in on:
@@ -509,6 +514,29 @@ def planner_config(cfg: dict) -> dict:
         if new != pcfg["model"]:
             pcfg.update(model=new, label=model_latest.display_name(new) if model_latest.parse(new) else new)
     return pcfg
+
+
+PLANNER_CLI = {"anthropic": "claude-cli", "openai": "codex-cli"}
+AGENT_PROVIDER = {"claude": "anthropic", "codex": "openai"}
+
+
+def best_planner(on: list[str], only: str | None = None) -> dict | None:
+    """planner.model: auto. The best-value top-tier model on the signed-in agents (model_value), as planner
+    settings {provider, model, label}; `only` limits it to one agent (claude / codex). None when nothing runs."""
+    from . import executor_choice, model_value
+    provs = [AGENT_PROVIDER[a] for a in ("claude", "codex") if a in on and (not only or a == only)]
+    catalog = {p: {"models": executor_choice._models(p)} for p in provs}
+    try:
+        usable = {"openai": codex_models()}
+    except Exception:
+        usable = {}
+    pick = model_value.best(model_value.candidates(provs, catalog, usable), model_value.need_for("plan"))
+    if not pick:
+        return None
+    from . import model_latest
+    runs = pick["runs"]
+    return {"provider": PLANNER_CLI[pick["provider"]], "model": runs,
+            "label": model_latest.display_name(runs) if model_latest.parse(runs) else runs, "auto": True}
 
 
 def run_planner(phase: str, request: dict, manifest_text: str, images: list[str], cfg: dict,

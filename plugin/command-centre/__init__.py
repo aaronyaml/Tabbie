@@ -109,7 +109,16 @@ def _route_line(r: Request) -> str:
     if r["route"] == CLAUDE:
         why = f" · {rt['reason']}" if rt and rt.get("reason") else ""
         return f"Route: {who} — {r['route_reason']}{why}"
-    return f"Route: Codex → approval → {who} — {r['route_reason']}"
+    return f"Route: {_planner_name()} → approval → {who} — {r['route_reason']}"
+
+
+def _planner_name() -> str:
+    """"GPT-6.2 Sol" for the route line: the model that plans (planner.model: auto picks it per request)."""
+    try:
+        p = providers.planner_config(load_config())
+        return str(p.get("label") or p.get("model") or ("Codex" if p.get("provider") == "codex-cli" else "Claude"))
+    except Exception:
+        return "Planner"
 
 
 # --------------------------------------------------------------------------- routing policy (TB-HO-3)
@@ -664,7 +673,7 @@ def _directive_execute_approved(r: Request) -> str:
         f"{TAG} User approved request {r.id}"
         + (f" with modifications: {r['modifications'][-1]!r}" if r["modifications"] else "")
         + f".\nACTION: call cc_execute_approved(request_id=\"{r.id}\") now." + _DIRECT + f" {_REPLY_RULE}Reply starting with "
-        f"`Route: Codex → approval → {_worker_label(r['session_id'])} — executing approved brief`, then the line "
+        f"`Route: {_planner_name()} → approval → {_worker_label(r['session_id'])} — executing approved brief`, then the line "
         f"`[[plan:{r.id}]]` exactly as written, on its own (the app shows the planner's brief there, collapsed; "
         f"never paste the brief yourself), show any changed points the tool reports (one bullet each), then relay "
         f"Claude's result as short Done / Verified / Note bullets."
@@ -1967,7 +1976,10 @@ def _planner_cfg(r: Request, cfg: dict) -> tuple[dict, str, str | None]:
     log_decision(event="planner_limit", request=r.id, agent=agent, pct=g.pct)
     if _handover_on() and agents().has(other) and providers.linked(other):  # opt-in: spends the other quota
         planner = dict(cfg.get("planner", {}) or {})
-        if other == "claude":
+        auto = providers.best_planner([other], only=other) if pcfg.get("auto") else None
+        if auto:
+            planner.update(auto)
+        elif other == "claude":
             planner.update(provider="claude-cli", model=planner.get("claude_model") or None, label="Claude")
         else:
             planner.update(provider="codex-cli", model=planner.get("codex_model") or "gpt-astra-latest", label="GPT Astra Latest")
