@@ -13,9 +13,12 @@ whichever worker runs (Claude Code, Codex/GPT, a hand-off) gets it, whatever mod
             token         a pasted access token / PAT sent as a Bearer header (GitHub, Linear key).
             The OAuth redirect lands on RETURN_PATH on the address the user is on (same origin, so it
             works from the Mac, hermes.local or the tailnet address), which forwards code + state.
-  workers   worker_mcp(): per run, each enabled app's token (refreshed when near expiry, one refresh
-            at a time: Notion rotates refresh tokens) goes into the worker's environment as
-            TABBIE_APP_<ID>. Claude Code gets {"type":"http","url",headers:{Authorization:"Bearer
+  workers   worker_mcp(): per run, each enabled app goes to the worker as Tabbie's local proxy
+            (mcp_proxy.py, 127.0.0.1:8795/mcp/<id>, run by the sidecar) with a signed run key in
+            TABBIE_APP_<ID>; the proxy adds the live token to every request and refreshes it on expiry
+            or a 401 (one refresh at a time across processes: Notion and Jazz rotate refresh tokens,
+            and Jazz kills the old access token on refresh). Proxy down: the token itself goes in
+            TABBIE_APP_<ID>, as before. Claude Code gets {"type":"http","url",headers:{Authorization:"Bearer
             ${TABBIE_APP_<ID>}"}} in --mcp-config (expanded by Claude Code); Codex gets
             -c mcp_servers.<id>.url / bearer_token_env_var. The token is never in argv or a file.
 """
@@ -536,19 +539,28 @@ def toggle(body: dict) -> dict:
 
 # --------------------------------------------------------------------------- tokens for workers
 
-def access_token(app_id: str) -> str | None:
-    """A usable access token, refreshed first when it's about to expire (one refresh at a time)."""
+def _needs_refresh(blob: dict, failed: str | None) -> bool:
+    if not blob.get("access_token") or not blob.get("refresh_token"):
+        return False
+    if failed and blob["access_token"] == failed:  # the app turned this exact token down: renew it now
+        return True
+    exp = blob.get("expires_at")
+    return bool(exp) and exp - time.time() <= REFRESH_EARLY
+
+
+def access_token(app_id: str, failed: str | None = None) -> str | None:
+    """A usable access token, refreshed first when it's about to expire (one refresh at a time, across
+    processes). failed: a token the app just refused (401): refresh now unless someone already has."""
     blob = _store_get(app_id)
     if not blob.get("access_token"):
         return None
-    exp = blob.get("expires_at")
-    if not exp or exp - time.time() > REFRESH_EARLY or not blob.get("refresh_token"):
+    if not _needs_refresh(blob, failed):
         return blob["access_token"]
     with _refresh_lock, _file_lock():
         blob = _store_get(app_id)  # another process may have refreshed while we waited
+        if not _needs_refresh(blob, failed):
+            return blob.get("access_token")
         exp = blob.get("expires_at")
-        if exp and exp - time.time() > REFRESH_EARLY:
-            return blob["access_token"]
         a = _load().get("apps", {}).get(app_id) or {}
         form = {"grant_type": "refresh_token", "refresh_token": blob["refresh_token"], "client_id": a.get("client_id", "")}
         if blob.get("client_secret"):
@@ -565,6 +577,78 @@ def access_token(app_id: str) -> str | None:
             return None
         _save_tokens(app_id, blob, js)
         return js["access_token"]
+
+
+# --------------------------------------------------------------------------- local proxy (mcp_proxy.py)
+# Workers don't get the app's own token: they talk to Tabbie's proxy on 127.0.0.1, which adds the current
+# token to every request. Some apps (Jazz) kill the old access token the moment it is refreshed, so a token
+# handed to one run went dead as soon as another run (Claude or GPT) refreshed it, and any run longer than
+# the token's life (Jazz: 1 h) lost the app and asked to sign in again. The proxy refreshes on expiry and on
+# a 401, in one place, so every running session keeps working.
+
+PROXY_HOST = "127.0.0.1"
+PROXY_PORT = int(os.environ.get("TABBIE_MCP_PROXY_PORT") or 8795)
+PROXY_KEY_FILE = STATE_DIR / "mcp-proxy.key"
+RUN_KEY_TTL = 7 * 86400
+_proxy_seen: dict = {"at": 0.0, "up": False}
+
+
+def _proxy_secret() -> bytes:
+    try:
+        k = PROXY_KEY_FILE.read_text(encoding="utf-8").strip()
+        if len(k) >= 32:
+            return k.encode()
+    except OSError:
+        pass
+    k = pysecrets.token_urlsafe(32)
+    PROXY_KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PROXY_KEY_FILE.with_name(PROXY_KEY_FILE.name + f".{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(k)
+    try:
+        os.link(tmp, PROXY_KEY_FILE)  # first writer wins; a racing one reads theirs
+    except OSError:
+        pass
+    tmp.unlink(missing_ok=True)
+    return PROXY_KEY_FILE.read_text(encoding="utf-8").strip().encode()
+
+
+def run_key(app_id: str, ttl: int = RUN_KEY_TTL) -> str:
+    """What a worker sends the proxy for one app: tpx1.<expiry>.<hmac>. Not the app's token."""
+    exp = int(time.time()) + ttl
+    import hmac as _hmac
+    sig = _b64(_hmac.new(_proxy_secret(), f"{app_id}.{exp}".encode(), hashlib.sha256).digest())
+    return f"tpx1.{exp}.{sig}"
+
+
+def check_run_key(app_id: str, key: str) -> bool:
+    import hmac as _hmac
+    try:
+        tag, exp, sig = str(key or "").split(".", 2)
+        if tag != "tpx1" or int(exp) < time.time():
+            return False
+        want = _b64(_hmac.new(_proxy_secret(), f"{app_id}.{int(exp)}".encode(), hashlib.sha256).digest())
+        return _hmac.compare_digest(want.encode(), sig.encode())
+    except (ValueError, OSError):
+        return False
+
+
+def proxy_base() -> str | None:
+    """The proxy's address when it is answering (checked at most every 10 s), else None: workers then get
+    the token directly, as before. TABBIE_MCP_PROXY=off turns the proxy off."""
+    if os.environ.get("TABBIE_MCP_PROXY") == "off":
+        return None
+    now = time.time()
+    if now - _proxy_seen["at"] > 10:
+        up = False
+        try:
+            with urllib.request.urlopen(f"http://{PROXY_HOST}:{PROXY_PORT}/health", timeout=1) as r:
+                up = json.loads(r.read(4096) or b"{}").get("service") == "tabbie-mcp-proxy"
+        except (OSError, ValueError, urllib.error.URLError):
+            up = False
+        _proxy_seen.update(at=now, up=up)
+    return f"http://{PROXY_HOST}:{PROXY_PORT}" if _proxy_seen["up"] else None
 
 
 class _file_lock:
@@ -698,11 +782,21 @@ def worker_mcp() -> dict:
         reg = _load()
     except Exception:
         return out
+    try:
+        proxy = proxy_base()
+    except Exception:
+        proxy = None
     for app_id, a in sorted((reg.get("apps") or {}).items()):
         if not (a.get("connected") and a.get("enabled", True) and a.get("url")) or not ID_RX.match(app_id):
             continue
+        url = a["url"]
         try:
-            tok = access_token(app_id)
+            if proxy and a.get("auth") != "none":
+                # the proxy adds the live token per request; the run only gets a key for the proxy
+                tok = run_key(app_id) if _store_get(app_id).get("access_token") else None
+                url = f"{proxy}/mcp/{app_id}"
+            else:
+                tok = access_token(app_id)
         except Exception as exc:
             sys.stderr.write(f"mcp_apps: {app_id} token: {type(exc).__name__}\n")
             tok = None
@@ -719,8 +813,8 @@ def worker_mcp() -> dict:
         out["apps"].append({"id": app_id, "name": name})
         env = env_name(app_id)
         out["env"][env] = tok
-        out["claude"][app_id] = {"type": "http", "url": a["url"], "headers": {"Authorization": "Bearer ${" + env + "}"}}
-        out["codex"] += ["-c", f"mcp_servers.{key}.url={json.dumps(a['url'])}",
+        out["claude"][app_id] = {"type": "http", "url": url, "headers": {"Authorization": "Bearer ${" + env + "}"}}
+        out["codex"] += ["-c", f"mcp_servers.{key}.url={json.dumps(url)}",
                          "-c", f"mcp_servers.{key}.bearer_token_env_var={json.dumps(env)}", *_codex_common(key)]
         out["codex_wait"] += ["-c", f"mcp_servers.{key}.required=true"]
     return out

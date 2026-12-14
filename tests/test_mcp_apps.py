@@ -21,6 +21,8 @@ META = {"resource": NOTION, "scopes": [], "issuer": "https://mcp.notion.com",
 def env(tmp_path, monkeypatch):
     store: dict = {}
     monkeypatch.setattr(apps, "REGISTRY", tmp_path / "mcp-apps.json")
+    monkeypatch.setattr(apps, "PROXY_KEY_FILE", tmp_path / "mcp-proxy.key")
+    monkeypatch.setattr(apps, "proxy_base", lambda: None)  # direct tokens unless a test starts the proxy
     monkeypatch.setattr(apps, "_store_set", lambda i, b: store.__setitem__(i, dict(b)))
     monkeypatch.setattr(apps, "_store_get", lambda i: dict(store.get(i) or {}))
     monkeypatch.setattr(apps, "_store_del", lambda i: store.pop(i, None))

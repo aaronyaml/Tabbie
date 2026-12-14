@@ -38,6 +38,8 @@ GET /secrets[?force=1], POST /secrets/{add,update,delete,rotate,connect} -> Sett
                                      returns the new value once)
 GET /apps, GET /apps/tools?id=[&force=1], POST /apps/{connect,callback,token,disconnect,toggle} -> Settings → Apps (mcp_apps.py): MCP servers
                                      connected in Tabbie and given to every worker; tokens stay in the Keychain
+127.0.0.1:8795/mcp/<id> (own thread, mcp_proxy.py) -> workers' route to those apps: the live token is added per
+                                     request and refreshed on expiry or a 401, so runs never hold a stale one
 GET /draft?id=<session>              -> the reply the running worker is writing right now (live typing)
 GET /connections[?force=1]           -> Settings → Providers: Claude Code / Codex sign-in + plan, services set up
                                        (MCP servers, CLIs) and linked model providers (connections.py; names only)
@@ -98,6 +100,7 @@ push = importlib.import_module("cc_sidecar_pkg.push")
 usage_insights = importlib.import_module("cc_sidecar_pkg.usage_insights")
 linkicons = importlib.import_module("cc_sidecar_pkg.linkicons")
 mcp_apps = importlib.import_module("cc_sidecar_pkg.mcp_apps")
+mcp_proxy = importlib.import_module("cc_sidecar_pkg.mcp_proxy")
 procutil = importlib.import_module("cc_sidecar_pkg.procutil").procutil
 runctl = importlib.import_module("cc_sidecar_pkg.runctl")
 _HERMES_HOME = str(PKG.parents[1])  # ~/hermes: hmem (memory + Projects) lives here
@@ -1402,6 +1405,7 @@ def main():
     ThreadingHTTPServer.allow_reuse_address = True
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
+    mcp_proxy.start_background()  # workers reach connected apps through 127.0.0.1:8795 (fresh token per request)
     updates.resume(after_reply=_exit_soon)  # a restart deferred until Tabbie is idle
     push.Watcher(WEBUI_STATE).start()  # phone / browser push when a job finishes or needs you
     # 1Password's first call in a fresh process is slow (~10 s); make it now so Settings → Secrets opens fast

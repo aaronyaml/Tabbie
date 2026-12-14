@@ -888,8 +888,11 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   apps it knows sign in). **Add custom** takes any MCP server link and works out how it signs in (its own
   sign-in page, a token, your client ID, or nothing). Sign-in opens in a small window and comes
   back by itself (on the iPhone home-screen app it takes over the view instead). Tokens stay in the
-  Keychain (`tabbie-mcp`), refresh on their own, and reach a worker only as an environment variable
-  (`TABBIE_APP_<NAME>`), never in a file or command line. Settings → System's read-only MCP list (the
+  Keychain (`tabbie-mcp`) and never reach a worker: Claude and GPT runs talk to the apps through
+  Tabbie's local proxy (`127.0.0.1:8795`, run by the helper), which adds the current token to every
+  request and refreshes it when it expires or is refused, so one run refreshing a sign-in can't cut off
+  another run's session. A run only holds a signed key for the proxy (`TABBIE_APP_<NAME>`, an environment
+  variable, never a file or command line). Settings → System's read-only MCP list (the
   hub's own config.yaml servers) points here. Workers are told which apps are connected and use them
   whenever they help, unasked. Typing **@** in the message box lists the connected apps (filtered by the
   letters typed; arrows, Enter or Tab to pick); `@Notion …` or "use Notion" makes the worker use that app,
