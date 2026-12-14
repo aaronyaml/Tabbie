@@ -1,6 +1,7 @@
 /* Tabbie: the composer's outline (pairs with the "composer shape" block in gpt-look.css).
- *   card (focused, holding text, desktop): a continuous-corner squircle, the iOS kind, radius 23 with 0.6
- *     smoothing: the curve eases out of the straight edge instead of meeting a circle arc.
+ *   card (focused, holding text, desktop): a continuous-corner squircle, the iOS kind, 0.6 smoothing: the curve
+ *     eases out of the straight edge instead of meeting a circle arc. Radius: concentric with the send button in
+ *     the bottom-right corner (its radius + gap, at least 23), the same on all four corners.
  *   pill (phones, empty, not focused): a true capsule, the ends full half circles.
  * iPhone Safari can't draw corner-shape, so the shape is drawn as a clip path sized to the box: the glass
  * (::before) is clipped to it and the focus ring (::after) is the 1px band between it and a 1px larger copy.
@@ -59,15 +60,26 @@
     ].join('');
   }
 
-  let el = null, ro = null, last = '';
+  let el = null, ro = null, last = '', fitR = 0;
+  // the card's corners all match the bottom-right one as the eye reads it: concentric with the round send
+  // button tucked into that corner (its radius + its gap to the edge), so no corner looks tighter than another
+  function cardR(w, h) {
+    const b = document.getElementById('btnSend');
+    if (b && b.offsetWidth && el.contains(b) && getComputedStyle(b).visibility !== 'hidden') {
+      const br = b.getBoundingClientRect(), er = el.getBoundingClientRect();
+      const gap = Math.min(er.right - br.right, er.bottom - br.bottom);
+      if (gap >= 0 && gap < 24 && Math.abs(br.width - br.height) < 2 && br.width >= 30 && b.offsetWidth === Math.round(br.width)) fitR = Math.max(R, Math.min(34, br.width / 2 + gap));
+    }
+    return fitR || R;
+  }
   function draw() {
     if (!el || !el.isConnected) return;
     const w = el.offsetWidth, h = el.offsetHeight;
     if (!w || !h) return;
     const pill = root.classList.contains('gx-pill');
-    const r = pill ? h / 2 : R, s = pill ? 0 : SMOOTH;
+    const r = pill ? h / 2 : cardR(w, h), s = pill ? 0 : SMOOTH;
     const bw = el.clientLeft || 0; // the box keeps a (transparent) border; the pseudo layers are offset over it
-    const key = `${w}x${h}:${pill ? 1 : 0}:${bw}`;
+    const key = `${w}x${h}:${pill ? 1 : 0}:${bw}:${f(r)}`;
     if (key === last) return;
     last = key;
     // the ring sits on ::after (inset -1px): its own box is 2px larger, the inner hole is the glass's edge
