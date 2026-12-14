@@ -50,8 +50,41 @@
     return fly || document.getElementById('composerWrap');
   }
 
+  // The strip floats over the bottom of the chat: while it's up the chat gets that much more room at the
+  // bottom (the live "Percolating…" line and the newest text sit above it, not under it).
+  let lift = null;  // { ro, el, base }
+  function unlift() {
+    if (!lift) return;
+    lift.ro.disconnect();
+    const m = document.getElementById('messages');
+    if (m) m.style.paddingBottom = lift.base;
+    document.documentElement.classList.remove('hx-replay-on');
+    lift = null;
+  }
+  function liftFor(c) {
+    unlift();
+    const m = document.getElementById('messages');
+    const inner = c.querySelector('.hx-replay-inner') || c;
+    if (!m || !window.ResizeObserver) return;
+    const base = m.style.paddingBottom;
+    const basePx = parseFloat(getComputedStyle(m).paddingBottom) || 0;
+    const apply = () => {
+      if (!c.isConnected) return unlift();
+      const atEnd = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
+      const h = Math.ceil(inner.getBoundingClientRect().height) + 12;
+      m.style.paddingBottom = (basePx + h) + 'px';
+      if (atEnd) m.scrollTop = m.scrollHeight;
+    };
+    const ro = new ResizeObserver(apply);
+    ro.observe(inner);
+    lift = { ro, base };
+    document.documentElement.classList.add('hx-replay-on');
+    apply();
+  }
+
   function close(advance) {
     if (card) { card.remove(); card = null; }
+    unlift();
     if (advance && shownFor) setCursor(shownFor.rid, shownFor.seq);
     shownFor = null;
   }
@@ -111,6 +144,7 @@
     });
     shownFor = { rid: d.request_id, seq: d.last_seq, sid: sid() };
     h.appendChild(card);
+    liftFor(card);
   }
 
   // reason: 'return' (this device was away: show what it missed) | 'live' (on screen: follow along)
@@ -165,5 +199,5 @@
     if (s && !document.hidden && ++tick % 3 === 0) check('live');
   }, 1500);
 
-  window.hxRunReplay = { check, close };
+  window.hxRunReplay = { check, close, show };
 })();
