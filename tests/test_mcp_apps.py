@@ -237,3 +237,11 @@ def test_gpt_runs_wait_for_apps_and_retry_without_if_one_is_down(env, tmp_path, 
     assert res["ok"] and len(runs) == 2
     assert "mcp_servers.notion.required=true" in runs[0] and "mcp_servers.notion.required=true" not in runs[1]
     assert 'mcp_servers.notion.bearer_token_env_var="TABBIE_APP_NOTION"' in runs[1]
+
+
+def test_run_without_apps_does_not_probe_the_proxy(env, monkeypatch):
+    """A run with no connected apps starts straight away (a closed proxy port is slow to fail on Windows)."""
+    probes: list = []
+    monkeypatch.setattr(apps, "proxy_base", lambda: probes.append(1))
+    w = apps.worker_mcp()
+    assert w["claude"] == {} and probes == []

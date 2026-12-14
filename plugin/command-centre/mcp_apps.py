@@ -643,7 +643,7 @@ def proxy_base() -> str | None:
     if now - _proxy_seen["at"] > 10:
         up = False
         try:
-            with urllib.request.urlopen(f"http://{PROXY_HOST}:{PROXY_PORT}/health", timeout=1) as r:
+            with urllib.request.urlopen(f"http://{PROXY_HOST}:{PROXY_PORT}/health", timeout=0.5) as r:
                 up = json.loads(r.read(4096) or b"{}").get("service") == "tabbie-mcp-proxy"
         except (OSError, ValueError, urllib.error.URLError):
             up = False
@@ -782,13 +782,16 @@ def worker_mcp() -> dict:
         reg = _load()
     except Exception:
         return out
-    try:
-        proxy = proxy_base()
-    except Exception:
-        proxy = None
+    proxy, probed = None, False
     for app_id, a in sorted((reg.get("apps") or {}).items()):
         if not (a.get("connected") and a.get("enabled", True) and a.get("url")) or not ID_RX.match(app_id):
             continue
+        if not probed:  # only probe the proxy when an app needs it (a closed port is slow to fail on Windows)
+            probed = True
+            try:
+                proxy = proxy_base()
+            except Exception:
+                proxy = None
         url = a["url"]
         try:
             if proxy and a.get("auth") != "none":
