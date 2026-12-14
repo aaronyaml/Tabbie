@@ -642,7 +642,7 @@
     const upd = (sid) => (meta.get(sid) || {}).updated || 0;
     const rootOf = (sid) => { const seen = new Set(); while (parentOf(sid) && !seen.has(sid)) { seen.add(sid); sid = parentOf(sid); } return sid; };
     rows.forEach((r) => r.classList.toggle('hx-fork', !!parentOf(r.dataset.sid)));
-    rows.forEach((r) => { const d = depthOf(r.dataset.sid, parentOf); r.style.setProperty('--hx-fork-depth', String(d)); });
+    rows.forEach((r) => { const d = String(depthOf(r.dataset.sid, parentOf)); if (r.style.getPropertyValue('--hx-fork-depth') !== d) r.style.setProperty('--hx-fork-depth', d); });
     const done = new Set();
     rows.forEach((first) => {
       const root = rootOf(first.dataset.sid);
@@ -776,7 +776,7 @@
   }
   // phone: Back on an opened item goes to the list first (before the page's own Back, which leaves the page)
   addEventListener('click', (e) => {
-    if (!il || !ilDetail || innerWidth > 640 || !e.target.closest) return;
+    if (!il || !ilDetail || il.panel === 'logs' || innerWidth > 640 || !e.target.closest) return;  // Logs is one page, no list/item step
     if (!e.target.closest('.hx-panel-back, [aria-label="Back to chats"]')) return;
     e.preventDefault(); e.stopImmediatePropagation();
     ilDetail = false; il.main.classList.remove('hx-il-detail'); il.main.scrollTop = 0;
