@@ -146,3 +146,26 @@
 .hxq-sent.is-ask .hxq-sent-label { font-size: 12px; color: var(--hx-text-2, var(--muted)); }
 .hxq-sent.is-ask .hxq-sent-label::after { content: ""; }
 .hxq-sent.is-pause, .hxq-sent.is-resume, .hxq-sent.is-cancel { font-style: normal; }
+
+/* ── Tabbie look: a glass card like the composer, no hairlines, gradient Send now, round Edit / Cancel ── */
+html:root:root #queueCard .queue-card-inner { border: 0 !important; border-radius: 22px !important; padding: 6px 0 !important;
+  background: var(--tb-glass-2, rgba(34,35,50,.7)) !important; -webkit-backdrop-filter: var(--tb-glass-blur, blur(26px) saturate(170%)); backdrop-filter: var(--tb-glass-blur, blur(26px) saturate(170%));
+  box-shadow: 0 18px 44px -18px rgba(0,0,0,.5) !important; }
+html:root:root #queueCard .queue-card-header { font-size: 13px; padding: 8px 10px 4px 16px; }
+html:root:root #queueCard .queue-card-row { border-radius: 14px; margin: 2px 6px; padding: 6px 6px 6px 12px; }
+html:root:root #queueCard .queue-card-row:hover { background: var(--tb-card-hover, rgba(255,255,255,.075)); }
+html:root:root #queueCard .queue-card-text { font-size: 15px; }
+html:root:root #queueCard .queue-card-text:focus { background: var(--tb-card-hover, rgba(255,255,255,.075)); box-shadow: inset 0 0 0 1.5px #7B5CFF; outline: none; }
+html:root:root #queueCard .queue-card-icon-btn { width: 30px; height: 30px; flex: none; transition: background-color .15s ease, color .15s ease, transform .18s cubic-bezier(.34,1.56,.64,1); }
+html:root:root #queueCard .queue-card-icon-btn:active { transform: scale(.9); }
+html:root:root #queueCard .hxq-del:hover { color: #FF5A6E; }
+html:root:root .hxq-now { height: 30px; padding: 0 12px; background: linear-gradient(135deg, #3054FD 0%, #7B5CFF 52%, #D66BFF 100%) !important; color: #fff !important;
+  box-shadow: 0 6px 16px -8px rgba(110,90,255,.7); font-weight: 600; }
+html:root:root .hxq-now:hover { filter: brightness(1.08); }
+@media (max-width: 640px) {
+  html:root:root #queueCard .queue-card-icon-btn { width: 36px; height: 36px; }
+  html:root:root .hxq-now { height: 34px; }
+}
+html:root:root #queueCard .queue-card-header > span:first-child { white-space: nowrap; }
+html:root:root #queueCard .queue-card-header .hxq-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html:root:root #queueCard .hxq-edit svg { width: 15px; height: 15px; }

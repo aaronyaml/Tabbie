@@ -347,7 +347,53 @@
     };
     read(window.sessionStorage); read(window.localStorage); // sessionStorage wins, as upstream reads it
   }
+  // A durable copy upstream never touches ('tabbie-queue-<sid>'): upstream's own restore clears its copy as it
+  // loads the chat after a reload (often before this file runs), so a queued message vanished. The copy follows
+  // every change to a queue this page has held; a clear only counts once that queue was live here (so the
+  // restore-time clear can't wipe it), and entries already sent are filtered out when it comes back.
+  const MIRROR = 'tabbie-queue-';
+  const liveSeen = new Set();
+  const mirrorWrite = (sid, q) => {
+    try {
+      const keep = (q || []).filter((e) => e && entryText(e)).map((e) => Object.assign({}, e, { files: [] }));
+      if (keep.length) localStorage.setItem(MIRROR + sid, JSON.stringify(keep)); else localStorage.removeItem(MIRROR + sid);
+    } catch (_) {}
+  };
+  function hookMirror() {
+    const p = window._persistSessionQueueStorage, c = window._clearPersistedSessionQueue;
+    if (typeof p !== 'function' || typeof c !== 'function' || p.__hxMirror) return;
+    const wp = function (sid, queue) {
+      const r = p.apply(this, arguments);
+      if (sid) { if (Array.isArray(queue) && queue.length) liveSeen.add(sid); if (liveSeen.has(sid)) mirrorWrite(sid, queue); }
+      return r;
+    };
+    const wc = function (sid) {
+      const r = c.apply(this, arguments);
+      if (sid && liveSeen.has(sid) && !liveQueue(sid).length) mirrorWrite(sid, []);
+      return r;
+    };
+    wp.__hxMirror = wc.__hxMirror = true;
+    window._persistSessionQueueStorage = wp;
+    window._clearPersistedSessionQueue = wc;
+  }
+  hookMirror();
+  function snapshotMirror(sid) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith(MIRROR) || (sid && k !== MIRROR + sid)) continue;
+        const id = k.slice(MIRROR.length);
+        const v = JSON.parse(localStorage.getItem(k) || '[]');
+        if (!Array.isArray(v) || !v.length) continue;
+        const have = persisted.get(id) || [];
+        const ts = new Set(have.map((e) => e && e._queued_at));
+        const merged = have.concat(v.filter((e) => e && !ts.has(e._queued_at)));
+        if (merged.length) persisted.set(id, merged);
+      }
+    } catch (_) {}
+  }
   snapshot(null);
+  snapshotMirror(null);
   const msgText = (m) => {
     const c = m && m.content;
     if (typeof c === 'string') return c;
@@ -375,7 +421,7 @@
     const have = new Set(q.map((e) => e && e._queued_at));
     const back = pending.filter((e) => e && entryText(e) && !have.has(e._queued_at) && !delivered.has(e._queued_at)
       && !alreadySent(e, s.messages));
-    if (!back.length) return;
+    if (!back.length) { if (!q.length) mirrorWrite(sid, []); return; }
     // Upstream may have put the first one in the composer as a draft: it's queued again, so clear it.
     const box = document.getElementById('msg');
     if (box && back.some((e) => entryText(e) === box.value.trim())) {
@@ -389,6 +435,7 @@
       const live = _getSessionQueue(sid, true);
       back.forEach((e) => { live.push(Object.assign({}, e, { files: realFiles(e) })); restoredTs.add(e._queued_at); }); // stored Files are {} by now
       live.sort((a, b) => (a._queued_at || 0) - (b._queued_at || 0));
+      liveSeen.add(sid);
       _persistSessionQueueStorage(sid, live);
       delete _queueRenderKeys[sid];
     } catch (_) { return; }
@@ -400,7 +447,7 @@
     const orig = window.loadSession;
     if (typeof orig !== 'function' || orig.__hxqRestore) return false;
     const w = async function (sid) {
-      if (sid) snapshot(String(sid));
+      if (sid) { snapshot(String(sid)); snapshotMirror(String(sid)); }
       try { return await orig.apply(this, arguments); } finally { tryRestore(curSid()); }
     };
     w.__hxqRestore = true;
@@ -421,6 +468,7 @@
   setInterval(async () => {
     const sid = curSid();
     hookLoadSession(); // no-op once hooked
+    hookMirror();
     tryRestore(sid); // start-up load that ran before this file was hooked in
     dropDelivered(sid);
     if (forwarding || !sid || !runningFor(sid)) return;
@@ -498,6 +546,26 @@
         const del = row.querySelector('.queue-card-icon-btn');
         row.insertBefore(btn, del || null);
       }
+      // Edit: the text is already editable in place; this makes it obvious (and works with one tap on a phone)
+      let ed = row.querySelector('.hxq-edit');
+      if (!ed) {
+        ed = document.createElement('button');
+        ed.type = 'button';
+        ed.className = 'hxq-edit queue-card-icon-btn';
+        ed.title = 'Edit'; ed.setAttribute('aria-label', 'Edit queued message');
+        ed.innerHTML = icon('Edit02Icon', 15);
+        ed.addEventListener('mousedown', (ev) => ev.preventDefault());
+        ed.onclick = (ev) => {
+          ev.stopPropagation();
+          const t = row.querySelector('.queue-card-text');
+          if (!t) return;
+          t.focus();
+          try { const r = document.createRange(); r.selectNodeContents(t); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (_) {}
+        };
+        row.insertBefore(ed, btn);
+      }
+      const del = row.querySelector('.queue-card-icon-btn:not(.hxq-edit)');
+      if (del && !del.dataset.hxqDel) { del.dataset.hxqDel = '1'; del.classList.add('hxq-del'); del.title = 'Cancel'; del.setAttribute('aria-label', 'Cancel queued message'); }
       btn.dataset.ts = String(ts);
       btn.title = running ? 'Push into the running reply now' : 'Send this now';
       btn.setAttribute('aria-label', btn.title);
