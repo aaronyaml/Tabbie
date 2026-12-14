@@ -223,42 +223,73 @@
     let g = null;
     // Every touch inside stays inside: the phone drawer's swipe (apple-skin.js, on window) never sees it.
     const stop = (e) => e.stopPropagation();
+    // One finger at fit size: sideways pages through the chat's pictures (when there are several); any other
+    // direction (up, down, diagonal, or sideways with just one picture) picks the picture up, it follows the
+    // finger and the backdrop fades; let go far or fast enough and it flies off that way and the viewer closes.
     lb.addEventListener('touchstart', (e) => {
       stop(e);
       try { _pwaSidebarSwipe = null; } catch (_) {}
-      if (e.touches.length !== 1 || !lb._navImages || !atFit(lb)) { g = null; return; }
-      g = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, claimed: false, t: performance.now() };
+      if (e.touches.length !== 1 || !atFit(lb) || (e.target.closest && e.target.closest('button'))) { g = null; return; }
+      g = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, dy: 0, mode: '', t: performance.now(), lt: performance.now(), lx: e.touches[0].clientX, ly: e.touches[0].clientY, vx: 0, vy: 0 };
     }, { passive: true });
     lb.addEventListener('touchmove', (e) => {
       stop(e);
       if (!g) return;
-      if (e.touches.length !== 1 || !atFit(lb)) { g = null; vp.style.transform = ''; return; }
-      const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
-      if (!g.claimed) {
-        if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
-        if (Math.abs(dx) < 10) return;
-        g.claimed = true;
+      if (e.touches.length !== 1 || !atFit(lb)) { g = null; vp.style.transform = ''; lb.style.removeProperty('--hx-lb-fade'); return; }
+      const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+      if (!g.mode) {
+        if (Math.hypot(dx, dy) < 10) return;
+        const many = lb._navImages && lb._navImages.length > 1;
+        g.mode = many && Math.abs(dx) > Math.abs(dy) * 1.4 ? 'page' : 'fling';
         vp.style.transition = 'none';
+        if (g.mode === 'fling') lb.classList.add('hx-lb-flinging');
       }
-      // resist at the first and last picture
-      const edge = (dx > 0 && lb._navIndex === 0) || (dx < 0 && lb._navIndex === lb._navImages.length - 1);
-      g.dx = dx;
-      vp.style.transform = `translateX(${Math.round(edge ? dx * 0.3 : dx)}px)`;
+      const now = performance.now(), dt = Math.max(1, now - g.lt);
+      g.vx = (t.clientX - g.lx) / dt; g.vy = (t.clientY - g.ly) / dt; g.lx = t.clientX; g.ly = t.clientY; g.lt = now;
+      g.dx = dx; g.dy = dy;
+      if (g.mode === 'page') {
+        // resist at the first and last picture
+        const edge = (dx > 0 && lb._navIndex === 0) || (dx < 0 && lb._navIndex === lb._navImages.length - 1);
+        vp.style.transform = `translateX(${Math.round(edge ? dx * 0.3 : dx)}px)`;
+      } else {
+        const d = Math.hypot(dx, dy), k = Math.min(1, d / 320);
+        vp.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${(1 - k * 0.18).toFixed(3)})`;
+        lb.style.setProperty('--hx-lb-fade', (1 - k * 0.75).toFixed(3));
+      }
     }, { passive: true });
     const end = (e) => {
       stop(e);
       if (!g) return;
       const s = g; g = null;
+      if (!s.mode) return;
+      lb.__hxSwiped = performance.now();  // a swipe isn't a tap: the click that follows doesn't close the viewer
+      if (s.mode === 'fling') {
+        const d = Math.hypot(s.dx, s.dy), v = Math.hypot(s.vx, s.vy);
+        if (d > Math.min(130, innerHeight * 0.16) || (v > 0.55 && d > 40)) {
+          // off it goes, along the throw (or the drag when the finger stopped)
+          const ux = (v > 0.2 ? s.vx / v : s.dx / d), uy = (v > 0.2 ? s.vy / v : s.dy / d);
+          const far = Math.hypot(innerWidth, innerHeight);
+          vp.style.transition = 'transform .24s cubic-bezier(.3,.6,.4,1), opacity .24s ease';
+          vp.style.transform = `translate(${Math.round(s.dx + ux * far)}px, ${Math.round(s.dy + uy * far)}px) scale(.8)`;
+          vp.style.opacity = '0';
+          lb.style.setProperty('--hx-lb-fade', '0');
+          lb.classList.add('hx-lb-gone');
+          setTimeout(() => { try { _closeImgLightbox(lb); } catch (_) { lb.remove(); } }, 220);
+          return;
+        }
+        lb.classList.remove('hx-lb-flinging');
+        vp.style.transition = 'transform .28s cubic-bezier(.34,1.4,.64,1)';
+        vp.style.transform = '';
+        lb.style.removeProperty('--hx-lb-fade');
+        return;
+      }
       vp.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
       vp.style.transform = '';
-      if (!s.claimed) return;
       const fast = Math.abs(s.dx) / Math.max(1, performance.now() - s.t) > 0.45;
       if (Math.abs(s.dx) > Math.min(90, innerWidth * 0.18) || (fast && Math.abs(s.dx) > 30)) {
         vp.style.transition = 'none';
         go(lb, s.dx < 0 ? 1 : -1);
       }
-      // a swipe isn't a tap: don't let the click that follows close the viewer
-      lb.__hxSwiped = performance.now();
     };
     lb.addEventListener('touchend', end, { passive: true });
     lb.addEventListener('touchcancel', end, { passive: true });

@@ -132,3 +132,9 @@
 }
 .img-lightbox.hx-lb .img-lightbox-close:hover, .img-lightbox.hx-lb .img-lightbox-fit:hover { background: rgba(255,255,255,.2) !important; transform: scale(1.05); }
 :root:not(.dark) .img-lightbox.hx-lb .img-lightbox-close, :root:not(.dark) .img-lightbox.hx-lb .img-lightbox-fit { color: #141413 !important; background: rgba(20,20,19,.08) !important; }
+/* flinging a picture away: the backdrop and the controls fade with the distance */
+.img-lightbox.hx-lb { --hx-lb-fade: 1; }
+.img-lightbox.hx-lb.hx-lb-flinging { background: rgba(8,9,14, calc(.82 * var(--hx-lb-fade))) !important; }
+:root:not(.dark) .img-lightbox.hx-lb.hx-lb-flinging { background: rgba(250,250,252, calc(.86 * var(--hx-lb-fade))) !important; }
+.img-lightbox.hx-lb.hx-lb-flinging > :not(.img-lightbox-viewport) { opacity: var(--hx-lb-fade); transition: none; }
+.img-lightbox.hx-lb.hx-lb-gone { transition: background-color .22s ease, -webkit-backdrop-filter .22s ease, backdrop-filter .22s ease; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }

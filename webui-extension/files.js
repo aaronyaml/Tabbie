@@ -347,28 +347,61 @@
     current = null;
     if (lastFocus && lastFocus.isConnected) try { lastFocus.focus({ preventScroll: true }); } catch (_) {}
   }
-  // Swipe down to dismiss (touch), unless the gesture starts on a media control or a scrolled body.
+  // Swipe the file off to dismiss (touch): down, or diagonally; up and sideways too when nothing in it scrolls
+  // (a picture, a video). It follows the finger, the backdrop fades, and far or fast enough it flies off that way.
+  // Not from a media control, a zoomed picture or a scrolled body.
   function swipe(sheet) {
-    let y0 = null, dy = 0;
+    let g = null;
+    const scrim = () => V && V.querySelector('.hx-v-scrim');
     sheet.addEventListener('touchstart', (e) => {
       const b = sheet.querySelector('.hx-v-body');
       const scroller = e.target.closest('.hx-v-scroll, .hx-v-pages');
-      if (e.touches.length !== 1 || e.target.closest('video, audio, iframe, input, .hx-v-img.zoomed') || (scroller && scroller.scrollTop > 0) || (b && b.scrollTop > 0)) { y0 = null; return; }
-      y0 = e.touches[0].clientY; dy = 0;
-      sheet.style.transition = 'none';
+      if (e.touches.length !== 1 || e.target.closest('video, audio, iframe, input, a, button, .hx-v-img.zoomed') || (scroller && scroller.scrollTop > 0) || (b && b.scrollTop > 0)) { g = null; return; }
+      const free = !scroller && !!b && b.scrollHeight <= b.clientHeight + 2 && b.scrollWidth <= b.clientWidth + 2;
+      const t = e.touches[0];
+      g = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, free, on: false, lx: t.clientX, ly: t.clientY, lt: performance.now(), vx: 0, vy: 0 };
     }, { passive: true });
     sheet.addEventListener('touchmove', (e) => {
-      if (y0 == null) return;
-      dy = Math.max(0, e.touches[0].clientY - y0);
-      sheet.style.transform = dy ? `translateY(${dy}px)` : '';
+      if (!g) return;
+      const t = e.touches[0];
+      let dx = t.clientX - g.x, dy = t.clientY - g.y;
+      if (!g.on) {
+        if (Math.hypot(dx, dy) < 10) return;
+        // a scrolling file only lets go downwards (up scrolls it); a still one goes any way
+        if (!g.free && (dy <= 0 || Math.abs(dx) > dy * 1.5)) { g = null; return; }
+        g.on = true;
+        sheet.style.transition = 'none';
+      }
+      if (!g.free) dy = Math.max(0, dy);
+      const now = performance.now(), dt = Math.max(1, now - g.lt);
+      g.vx = (t.clientX - g.lx) / dt; g.vy = (t.clientY - g.ly) / dt; g.lx = t.clientX; g.ly = t.clientY; g.lt = now;
+      g.dx = dx; g.dy = dy;
+      const k = Math.min(1, Math.hypot(dx, dy) / 360);
+      sheet.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${(1 - k * 0.12).toFixed(3)})`;
+      const sc = scrim(); if (sc) { sc.style.transition = 'none'; sc.style.opacity = String(1 - k * 0.8); }
     }, { passive: true });
-    sheet.addEventListener('touchend', () => {
-      if (y0 == null) return;
-      sheet.style.transition = '';
+    const end = () => {
+      if (!g) return;
+      const s = g; g = null;
+      if (!s.on) return;
+      const d = Math.hypot(s.dx, s.dy), v = Math.hypot(s.vx, s.vy);
+      const sc = scrim();
+      if (d > 110 || (v > 0.55 && d > 40)) {
+        const ux = v > 0.2 ? s.vx / v : s.dx / d, uy = v > 0.2 ? s.vy / v : s.dy / d;
+        const far = Math.hypot(innerWidth, innerHeight);
+        sheet.style.transition = 'transform .24s cubic-bezier(.3,.6,.4,1), opacity .24s ease';
+        sheet.style.transform = `translate(${Math.round(s.dx + ux * far)}px, ${Math.round(s.dy + Math.max(s.free ? -1 : 0, uy) * far)}px) scale(.85)`;
+        sheet.style.opacity = '0';
+        if (sc) { sc.style.transition = 'opacity .24s ease'; sc.style.opacity = '0'; }
+        setTimeout(() => { close(); sheet.style.transition = 'none'; sheet.style.transform = ''; sheet.style.opacity = ''; if (sc) { sc.style.transition = ''; sc.style.opacity = ''; } void sheet.offsetWidth; sheet.style.transition = ''; }, 230);
+        return;
+      }
+      sheet.style.transition = 'transform .28s cubic-bezier(.34,1.4,.64,1)';
       sheet.style.transform = '';
-      if (dy > 90) close();
-      y0 = null;
-    });
+      if (sc) { sc.style.transition = 'opacity .2s ease'; sc.style.opacity = ''; }
+    };
+    sheet.addEventListener('touchend', end);
+    sheet.addEventListener('touchcancel', end);
   }
   function csvTable(text) {
     const rows = [];
