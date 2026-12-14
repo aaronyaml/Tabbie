@@ -288,3 +288,32 @@ html .gx-dialog-input:focus { box-shadow: inset 0 0 0 1.5px #7B5CFF !important; 
   .hx-mp-root.is-sheet .hx-mp-pane { padding: 4px 6px 6px; }
 }
 html main.main > .hx-il.hx-il-stack > .main-view-header .main-view-title { display: none; }
+
+/* ═══════════ confirm / prompt dialog (upstream #appDialog): the rename dialog's glass look ═══════════ */
+html body #appDialogOverlay { background: rgba(4,5,10,.45) !important; -webkit-backdrop-filter: blur(10px) !important; backdrop-filter: blur(10px) !important;
+  padding: 20px !important; z-index: 10100 !important; animation: tb-scrim-in .2s ease both; }
+html:not(.dark) body #appDialogOverlay { background: rgba(240,241,247,.5) !important; }
+html body #appDialog { position: relative; width: min(400px, 100%) !important; padding: 24px 20px 18px !important; border: 0 !important; border-radius: 28px !important;
+  background: var(--tb-glass-2) !important; -webkit-backdrop-filter: var(--tb-glass-blur) !important; backdrop-filter: var(--tb-glass-blur) !important;
+  box-shadow: 0 30px 70px -20px rgba(0,0,0,.6) !important; color: var(--hx-text, var(--text)) !important; font-family: var(--font-ui, system-ui);
+  text-align: center; animation: tb-dialog-in .28s var(--tb-spring) both; }
+html body #appDialog .app-dialog-header { justify-content: center; margin: 0 0 6px; }
+html body #appDialog .app-dialog-title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+html body #appDialog .app-dialog-close { display: none !important; }
+html body #appDialog .app-dialog-desc { font-size: 14.5px; line-height: 1.45; color: var(--hx-text-2, var(--muted)); }
+html body #appDialog .app-dialog-desc:empty { display: none; }
+html body #appDialog .app-dialog-input { height: 48px; margin-top: 14px; padding: 0 16px; border: 0 !important; border-radius: 16px !important; background: var(--tb-card-hover) !important;
+  font-size: 16px; text-align: left; box-shadow: none !important; }
+html body #appDialog .app-dialog-input:focus { box-shadow: inset 0 0 0 1.5px #7B5CFF !important; }
+html body #appDialog .app-dialog-actions { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 10px; margin-top: 18px; }
+html body #appDialog .app-dialog-btn { flex: 1 1 0; min-width: 0 !important; height: 48px; min-height: 48px; padding: 0 14px !important; border: 0 !important; border-radius: 999px !important;
+  background: var(--tb-card-hover) !important; color: var(--hx-text, var(--text)) !important; font: 600 16px/1 var(--font-ui, system-ui) !important;
+  box-shadow: none !important; transition: transform .18s var(--tb-spring), filter .15s ease !important; }
+html body #appDialog .app-dialog-btn.confirm { background: var(--tb-grad-cta) !important; color: #fff !important; box-shadow: 0 8px 22px -8px rgba(110,90,255,.6) !important; }
+html body #appDialog .app-dialog-btn.confirm.danger { background: linear-gradient(135deg, #FF5A6E 0%, #E2367F 100%) !important; box-shadow: 0 8px 22px -8px rgba(240,60,110,.6) !important; }
+html body #appDialog .app-dialog-btn:active { transform: scale(.96) !important; }
+@media (hover: hover) { html body #appDialog .app-dialog-btn:hover { filter: brightness(1.08); transform: none !important; } }
+html body #appDialog .app-dialog-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #7B5CFF !important; }
+@keyframes tb-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tb-dialog-in { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html body #appDialogOverlay, html body #appDialog { animation: none; } }

@@ -159,7 +159,25 @@
     bar.style.setProperty('--p', n + '%');
   }
 
-  function sync() { settingsPages(); noKanban(); mic(); watchSend(); ctxBar(); }
+  // ── confirm dialog: the question is the title ("Delete this chat?"), not "Confirm action" ─────────
+  function confirmLook() {
+    const sc = window.showConfirmDialog;
+    if (typeof sc !== 'function' || sc.hxLook) return;
+    const generic = () => tr('dialog_confirm_title', 'Confirm action');
+    const wrapped = function (opts = {}) {
+      const o = Object.assign({}, opts);
+      const msg = String(o.message || '').trim();
+      if ((!o.title || o.title === generic()) && msg && msg.length <= 90 && !msg.includes('\n')) {
+        o.title = msg.replace(/\bconversation(s?)\b/g, 'chat$1');
+        o.message = o.danger ? 'This can\'t be undone.' : '';
+      }
+      return sc.call(this, o);
+    };
+    wrapped.hxLook = true;
+    window.showConfirmDialog = wrapped;
+  }
+
+  function sync() { settingsPages(); noKanban(); mic(); watchSend(); ctxBar(); confirmLook(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true }); else sync();
   if (window.hxDom) window.hxDom.on(sync); else setInterval(sync, 1000);
   setTimeout(sync, 1500);
