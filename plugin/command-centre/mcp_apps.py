@@ -689,9 +689,11 @@ def _codex_common(key: str) -> list[str]:
 
 
 def worker_mcp() -> dict:
-    """What a worker run gets: {"env": {TABBIE_APP_X: token}, "claude": {id: server}, "codex": [-c args]}.
+    """What a worker run gets: {"env": {TABBIE_APP_X: token}, "claude": {id: server}, "codex": [-c args],
+    "codex_wait": [-c args]}. codex_wait marks the apps required, so Codex waits for them to start instead of
+    leaving a slow one out of the turn (it would quietly drop it); see providers.codex_app_args.
     Only enabled, connected apps with a usable token. Never raises."""
-    out: dict = {"env": {}, "claude": {}, "codex": [], "apps": []}
+    out: dict = {"env": {}, "claude": {}, "codex": [], "codex_wait": [], "apps": []}
     try:
         reg = _load()
     except Exception:
@@ -710,6 +712,7 @@ def worker_mcp() -> dict:
             out["apps"].append({"id": app_id, "name": name})
             out["claude"][app_id] = {"type": "http", "url": a["url"]}
             out["codex"] += ["-c", f"mcp_servers.{key}.url={json.dumps(a['url'])}", *_codex_common(key)]
+            out["codex_wait"] += ["-c", f"mcp_servers.{key}.required=true"]
             continue
         if not tok:
             continue
@@ -719,6 +722,7 @@ def worker_mcp() -> dict:
         out["claude"][app_id] = {"type": "http", "url": a["url"], "headers": {"Authorization": "Bearer ${" + env + "}"}}
         out["codex"] += ["-c", f"mcp_servers.{key}.url={json.dumps(a['url'])}",
                          "-c", f"mcp_servers.{key}.bearer_token_env_var={json.dumps(env)}", *_codex_common(key)]
+        out["codex_wait"] += ["-c", f"mcp_servers.{key}.required=true"]
     return out
 
 

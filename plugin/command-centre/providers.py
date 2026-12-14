@@ -744,6 +744,16 @@ def tabbie_apps() -> dict:
         return {"env": {}, "claude": {}, "codex": [], "apps": []}
 
 
+CODEX_APP_DOWN = "required MCP servers failed to initialize"
+
+
+def codex_app_args(apps: dict, wait: bool = True) -> list[str]:
+    """Codex -c args for Tabbie's apps. wait: Codex holds the turn until every app has started (without it a
+    slow app is left out of the turn and GPT runs say they have no such tools). If an app is down that
+    fails the run (CODEX_APP_DOWN in stderr): run again with wait=False so the other apps still work."""
+    return [*(apps.get("codex") or []), *((apps.get("codex_wait") or []) if wait else [])]
+
+
 def apps_prompt(prompt: str, apps: dict) -> str:
     """The task plus Tabbie's apps note (connected ones, @tags); the task unchanged if anything goes wrong."""
     try:
@@ -1182,9 +1192,11 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
     out_file.unlink(missing_ok=True)
     if stop_marker:
         Path(stop_marker).unlink(missing_ok=True)
-    cmd = build_codex_exec_cmd(model=model, effort=effort, out_file=out_file, cwd=cwd, add_dirs=add_dirs,
-                               resume_thread=resume_thread,
-                               extra=[*launch_args, *apps["codex"], *(codex_mcp_overrides(delegate) if delegate else [])])
+    def make_cmd(wait: bool) -> list[str]:
+        return build_codex_exec_cmd(model=model, effort=effort, out_file=out_file, cwd=cwd, add_dirs=add_dirs,
+                                    resume_thread=resume_thread,
+                                    extra=[*launch_args, *codex_app_args(apps, wait),
+                                           *(codex_mcp_overrides(delegate) if delegate else [])])
     started = time.time()
     timings = timings if timings is not None else {}
     timings.setdefault("run_start", started)
@@ -1213,9 +1225,14 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
         pid_file.parent.mkdir(parents=True, exist_ok=True)
         pid_file.write_text(str(proc.pid), encoding="utf-8")
     try:
-        code, _out, err = _run_stream(cmd, cwd=cwd, env={**_clean_env(_OPENAI_BILLING_VARS), **launch_env, **apps["env"]},
-                                      timeout=run_limit(cfg.get("executor", {}) or {}),
-                                      stdin=prompt, on_line=_json_lines(on_ev), on_start=on_start)
+        for wait in (True, False):
+            code, _out, err = _run_stream(make_cmd(wait), cwd=cwd,
+                                          env={**_clean_env(_OPENAI_BILLING_VARS), **launch_env, **apps["env"]},
+                                          timeout=run_limit(cfg.get("executor", {}) or {}),
+                                          stdin=prompt, on_line=_json_lines(on_ev), on_start=on_start)
+            if not (wait and code != 0 and CODEX_APP_DOWN in (err or "") and apps.get("codex_wait")):
+                break
+            sys.stderr.write("codex: a Tabbie app failed to start; running again without waiting for apps\n")
     finally:
         pid_file.unlink(missing_ok=True)
         timings["done"] = time.time()

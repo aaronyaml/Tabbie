@@ -269,7 +269,7 @@ class Delegator:
             cmd = providers.build_codex_exec_cmd(model=model, effort=effort, out_file=out_file, cwd=cwd,
                                                  add_dirs=add_dirs if mode == "write" else [],
                                                  sandbox="workspace-write" if mode == "write" else "read-only",
-                                                 ephemeral=True, extra=apps["codex"])
+                                                 ephemeral=True, extra=providers.codex_app_args(apps))
             env = providers._clean_env(providers._OPENAI_BILLING_VARS)
         else:
             from importlib import import_module
@@ -287,6 +287,12 @@ class Delegator:
         started = time.time()
         try:
             code, out, err = self.runner(cmd, cwd=cwd, env=env, timeout=timeout, stdin=prompt, on_line=on_line)
+            if (target == "codex" and code != 0 and providers.CODEX_APP_DOWN in (err or "")
+                    and apps.get("codex_wait")):  # an app is down: the rest still come along
+                drop = set(apps["codex_wait"]) - {"-c"}
+                cmd = [a for i, a in enumerate(cmd)
+                       if a not in drop and not (a == "-c" and i + 1 < len(cmd) and cmd[i + 1] in drop)]
+                code, out, err = self.runner(cmd, cwd=cwd, env=env, timeout=timeout, stdin=prompt, on_line=on_line)
         except Exception as exc:
             code, out, err = 1, "", repr(exc)
         dur = round(time.time() - started, 1)

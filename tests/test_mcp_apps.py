@@ -207,3 +207,31 @@ def test_prompt_note_lists_apps_and_tags(env):
     out = apps.prompt_note("@Gmail what came in today", apps_on)
     assert "tagged @Gmail, but it isn't connected" in out
     assert apps.prompt_note("hello", []) == "hello"
+
+
+def test_gpt_runs_wait_for_apps_and_retry_without_if_one_is_down(env, tmp_path, monkeypatch):
+    """GPT/Astra (Codex) runs get Tabbie's apps like Claude does: Codex waits for them to start (a slow app
+    was being left out of the turn), and if one is down the run goes again without waiting, so the rest work."""
+    _j, q = _connect()
+    apps.callback({"state": q["state"], "code": "x"})
+    w = apps.worker_mcp()
+    assert w["codex_wait"] == ["-c", "mcp_servers.notion.required=true"]
+    assert prov.codex_app_args(w)[-2:] == w["codex_wait"] and prov.codex_app_args(w, wait=False) == w["codex"]
+
+    monkeypatch.setattr(prov, "tabbie_apps", lambda: w)
+    monkeypatch.setattr(prov, "codex_auth", lambda: (True, "chatgpt"))
+    monkeypatch.setattr(prov, "codex_models", lambda: ["gpt-x"])
+    runs: list = []
+
+    def fake_stream(cmd, *, env, **k):
+        runs.append(cmd)
+        assert env["TABBIE_APP_NOTION"] == "at-1"
+        if len(runs) == 1:
+            return 1, "", "Error: " + prov.CODEX_APP_DOWN + ": notion: handshaking failed"
+        cmd[cmd.index("-o") + 1] and open(cmd[cmd.index("-o") + 1], "w").write("Done.")
+        return 0, "", ""
+    monkeypatch.setattr(prov, "_run_stream", fake_stream)
+    res = prov.run_astra_executor("hi", cwd=str(tmp_path), add_dirs=[], cfg={}, pid_file=tmp_path / "p.pid", model="gpt-x")
+    assert res["ok"] and len(runs) == 2
+    assert "mcp_servers.notion.required=true" in runs[0] and "mcp_servers.notion.required=true" not in runs[1]
+    assert 'mcp_servers.notion.bearer_token_env_var="TABBIE_APP_NOTION"' in runs[1]
