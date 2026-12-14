@@ -78,9 +78,29 @@
     document.body.appendChild(btn);
     return btn;
   }
+  // only while the chat itself is on screen: not in Settings (or its pages), More, its pages (Connections, the
+  // Motion studio…) or a list page, which all leave the chat mounted underneath
+  function chatInView() {
+    const msgs = document.getElementById('messages');
+    if (!msgs || !msgs.getClientRects().length) return false;
+    let p = ''; try { p = typeof _currentPanel !== 'undefined' ? _currentPanel : ''; } catch (_) {}
+    if (p && p !== 'chat') return false;
+    const root = document.documentElement;
+    if (root.classList.contains('hx-more-open') || root.classList.contains('hx-il-on')) return false;
+    const main = document.querySelector('main.main');
+    if (main && /(^|\s)showing-/.test(main.className)) return false;
+    if (sheet && sheet.classList.contains('is-open')) return true;
+    // anything drawn over the chat (a page opened from More, a full-screen view) hides it too
+    const view = msgs.closest('.main-view') || msgs.parentElement;
+    const r = msgs.getBoundingClientRect();
+    const was = btn.style.visibility; btn.style.visibility = 'hidden';
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 160));
+    btn.style.visibility = was;
+    return !el || view.contains(el);
+  }
   function place() {
     const b = ensureBtn();
-    const on = !!sid() && !!document.getElementById('messages');
+    const on = !!sid() && chatInView();
     b.hidden = !on;
     if (!on) return;
     const agents = document.querySelector('.hx-agents-pill:not(.hx-files-pill)');
@@ -204,6 +224,9 @@
   function start() {
     place();
     mo.observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['class'] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const main = document.querySelector('main.main');
+    if (main) mo.observe(main, { attributes: true, attributeFilter: ['class'] });
     const agentsWatch = new MutationObserver(schedule);
     const hook = () => { const a = document.querySelector('.hx-agents-pill:not(.hx-files-pill)'); if (a && !a.__hxFw) { a.__hxFw = 1; agentsWatch.observe(a, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] }); } };
     setInterval(() => { hook(); place(); }, 1500);
