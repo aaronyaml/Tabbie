@@ -89,7 +89,7 @@
       b.className = 'side-menu-item hx-set-page';
       b.dataset.settingsSection = 'page:' + p;
       b.innerHTML = `${icon(ic, 16)}<span>${esc(label)}</span>`;
-      b.addEventListener('click', (e) => { e.stopImmediatePropagation(); e.preventDefault(); if (window.switchPanel) window.switchPanel(p, { fromRailClick: true }); }, true);
+      b.addEventListener('click', (e) => { e.stopImmediatePropagation(); e.preventDefault(); if (window.gxOpenToolPage) window.gxOpenToolPage(p); else if (window.switchPanel) window.switchPanel(p, { fromRailClick: true }); }, true);
       frag.appendChild(b);
     });
     const sys = $('.side-menu-item[data-settings-section="system"]');

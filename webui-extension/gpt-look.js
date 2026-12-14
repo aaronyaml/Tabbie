@@ -469,7 +469,7 @@
       idx.addEventListener('click', (e) => {
         const r = e.target.closest('[data-sec]');
         if (!r) return;
-        if (r.dataset.sec.startsWith('page:')) { if (window.switchPanel) window.switchPanel(r.dataset.sec.slice(5), { fromRailClick: true }); return; }
+        if (r.dataset.sec.startsWith('page:')) { openToolPage(r.dataset.sec.slice(5)); return; }
         setIndex = false;
         if (typeof window.switchSettingsSection === 'function') window.switchSettingsSection(r.dataset.sec, { fromSidebarItem: true });
         settings();
@@ -533,6 +533,34 @@
     if (root.style.getPropertyValue('--gx-vgap') !== gap + 'px') root.style.setProperty('--gx-vgap', gap + 'px');
     root.classList.toggle('gx-vgap', gap > 0);
   }
+
+  // ── Settings › a tool page (Skills, Memory, Insights…) on a phone: the page itself, never the drawer over it,
+  // and its Back returns to the Settings index (not the chat)
+  let fromSettings = false;
+  function dropDrawer() {
+    if (!phone() || !$('.sidebar.mobile-open') || typeof window.dismissMobileSidebar !== 'function') return;
+    try { window.dismissMobileSidebar(); } catch (_) {}
+  }
+  function openToolPage(p) {
+    if (!window.switchPanel) return;
+    // not as a rail click: on a phone that opens the drawer over the page (sidebar.js moves the list into the page anyway)
+    Promise.resolve(window.switchPanel(p)).then(dropDrawer, dropDrawer);
+    dropDrawer(); setTimeout(dropDrawer, 0); setTimeout(dropDrawer, 250);
+    fromSettings = phone();
+  }
+  window.gxOpenToolPage = openToolPage;
+  addEventListener('click', (e) => {
+    if (!fromSettings || !e.target.closest) return;
+    if (e.target.closest('.hx-panel-back')) {
+      // an item open inside a list page (Memory › a note): sidebar.js takes its Back to the list first
+      if (phone() && document.querySelector('main.main > .hx-il.hx-il-detail:not(.hx-il-stack)')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      fromSettings = false;
+      if (window.switchPanel) Promise.resolve(window.switchPanel('settings')).then(dropDrawer, dropDrawer);
+      return;
+    }
+    if (e.target.closest('.sidebar, #btnHamburger, #btnNewChat, #btnTitlebarNewChat, .gx-search')) fromSettings = false;
+  }, true);
 
   function tick() {
     vgap();
