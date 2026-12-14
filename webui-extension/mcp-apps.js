@@ -177,10 +177,10 @@
     // built-in apps, plus custom ones once connected (an unfinished custom sign-in isn't a tile: add it again)
     const on = apps.filter((a) => a.connected);
     const off = apps.filter((a) => !a.connected && !a.custom).sort((x, y) => ready(y) - ready(x));
-    const phone = innerWidth <= 640;
-    box.innerHTML = `<div class="hxc-top">${phone ? `<button type="button" class="hxc-ib" data-act="close" aria-label="Back to chats">${icon('ArrowLeft01Icon', 20)}</button>` : ''}`
-      + `<h1>Connections</h1><button type="button" class="hxc-btn is-primary" data-act="form" data-id="+custom">${icon('Add01Icon', 15)}<span>Add custom</span></button></div>`
-      + `<div class="hxc-body"><p class="hxc-sub">Connect an app once and every chat can use it, whichever model you pick. No restart. Sign-ins stay in this Mac’s Keychain.</p>`
+    // the same page frame as Skills, Scheduled, Todos…: a round Back button, then the big title with its action
+    box.innerHTML = `<div class="hxc-top"><button type="button" class="hxc-ib" data-act="close" aria-label="Back to chats">${icon('ArrowLeft01Icon', 20)}</button></div>`
+      + `<div class="hxc-body"><div class="hxc-head"><h1>Connections</h1><button type="button" class="hxc-btn is-primary" data-act="form" data-id="+custom" aria-label="Add a custom app">${icon('Add01Icon', 15)}<span>Add custom</span></button></div>`
+      + `<p class="hxc-sub">Connect an app once and every chat can use it, whichever model you pick. No restart. Sign-ins stay in this Mac’s Keychain.</p>`
       + (err ? `<p class="hxc-err" role="alert">${esc(err)}</p>` : '')
       + (open === '+custom' ? `<div class="hxc-custom">${customForm()}</div>` : '')
       + (!data ? `<p class="hxc-sub">${loading ? 'Loading…' : ''}</p>`

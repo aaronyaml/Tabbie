@@ -1,0 +1,271 @@
+/* Tabbie: one look for the pages under More (tabbie-pages.js). Motion + its studio, Connections, Skills, Spaces,
+ * Agent profiles, Todos. Loaded after tabbie-ui.css and uses its tokens (--tb-grad, --tb-glass, --tb-card…).
+ * The same pieces everywhere:
+ *   title     28px bold (30 on phones), a muted one-line sub under it, the page's action on the right
+ *   sections  sentence case, 13px, muted (no shouty uppercase labels)
+ *   cards     glass tint, 16-18px corners, no outlines (fills tell surfaces apart)
+ *   chosen    a soft brand ring + a violet tint
+ *   primary   the blue-violet gradient pill with a glow; secondary is a plain fill pill
+ *   switches  the gradient when on
+ *   empty     the mascot over a soft glow instead of a line icon */
+
+:root { --tp-ring: 0 0 0 1.5px rgba(123, 92, 255, .75); --tp-tint: rgba(123, 92, 255, .12); --tp-glow: 0 8px 22px -8px rgba(110, 90, 255, .6);
+  --tp-sec: rgba(20,20,40,.055); --tp-sec-h: rgba(20,20,40,.09); }
+:root.dark { --tp-tint: rgba(123, 92, 255, .16); --tp-sec: rgba(255,255,255,.065); --tp-sec-h: rgba(255,255,255,.1); }
+
+/* ═══════════ shared: section labels, detail cards, badges, empty states ═══════════ */
+html .hx-il :is(.skills-cat-header, .detail-card-title, .memory-section-title, .field-label),
+html #hxConn h2, html #hxStudio :is(.hxs-films h3, .hxs-revs h3) {
+  text-transform: none !important; letter-spacing: -0.005em !important; font-size: 13px !important; font-weight: 600 !important;
+  color: var(--hx-text-2, var(--muted)) !important; }
+html .hx-il:is(#mainProfiles, #mainWorkspaces, #mainSkills, #mainTasks, #mainMemory) .detail-card, html #hxSidePage .detail-card { border: 0 !important; box-shadow: none !important; border-radius: 18px !important; padding: 18px 20px !important;
+  background: var(--tb-glass) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+html .hx-il .detail-row { border-bottom: 0 !important; padding: 9px 0 !important; font-size: 14px; }
+html .hx-il .detail-row + .detail-row { box-shadow: 0 -1px 0 0 var(--tb-card); }
+html .hx-il .detail-row-label { font-size: 13px; color: var(--hx-text-2, var(--muted)); }
+html .hx-il .detail-row-value code { border: 0 !important; border-radius: 8px !important; padding: 3px 8px !important; background: var(--tb-card-hover) !important; }
+html .hx-il .detail-badge { border: 0 !important; padding: 3px 10px; background: var(--tb-card-hover); }
+html .hx-il .detail-badge.active, html .hx-il .detail-badge.running { background: var(--tp-tint) !important; color: #A894FF !important; }
+html:not(.dark) .hx-il .detail-badge.active, html:not(.dark) .hx-il .detail-badge.running { color: #5B3FE0 !important; }
+html .hx-il .detail-badge.ok { background: rgba(48,209,88,.14) !important; color: #30D158 !important; }
+html:not(.dark) .hx-il .detail-badge.ok { color: #1E8E3E !important; }
+/* the item's own header (name + edit/delete) */
+html .hx-il > .main-view-header .main-view-title { font-size: 22px !important; font-weight: 700 !important; letter-spacing: -0.02em; }
+html .hx-il > .main-view-header :is(button, .panel-head-btn) { border: 0 !important; border-radius: 999px !important; background: var(--tb-card) !important;
+  transition: background-color .15s ease, transform .2s var(--tb-spring); }
+html .hx-il > .main-view-header :is(button, .panel-head-btn):hover { background: var(--tb-card-hover) !important; transform: scale(1.06); }
+/* the list's own head buttons (+, refresh): a gradient + so the page's action reads at a glance */
+html .hx-il > .hx-il-list .panel-head :is(button, .panel-head-btn):last-child { background: var(--tb-grad-cta) !important; color: #fff !important; box-shadow: var(--tp-glow);
+  transition: transform .2s var(--tb-spring), box-shadow .2s ease; }
+html .hx-il > .hx-il-list .panel-head :is(button, .panel-head-btn):last-child:hover { transform: scale(1.08) rotate(90deg); }
+html .hx-il > .hx-il-list .panel-head :is(button, .panel-head-btn):last-child svg { color: #fff !important; stroke: #fff; }
+
+/* empty states: the mascot, floating on a soft brand glow */
+html .hx-il > .main-view-empty { position: relative; overflow: hidden; }
+html .hx-il > .main-view-empty svg { display: none !important; }
+html .hx-il > .main-view-empty::before { content: ''; display: block; width: 104px; height: 104px; margin: 0 auto 14px;
+  background: url("brand/mascot-256.png?v=1") center / contain no-repeat; filter: drop-shadow(0 14px 28px rgba(123,92,255,.45));
+  animation: tp-float 5s ease-in-out infinite; }
+html .hx-il > .main-view-empty::after { content: ''; position: absolute; left: 50%; top: 42%; width: 340px; height: 260px; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(123,92,255,.22), rgba(224,107,255,.08) 60%, transparent); pointer-events: none; z-index: -1; }
+html .hx-il > .main-view-empty { isolation: isolate; }
+html .hx-il > .main-view-empty :is(h2, h3, .main-view-empty-title, strong) { font-size: 19px; letter-spacing: -0.015em; }
+@keyframes tp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+/* ═══════════ Skills: categories are labels, the skills are the cards ═══════════ */
+html .hx-il .hx-il-list :is(#skillsList, .skills-list) > .skills-category { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-radius: 0 !important; margin: 0 0 6px !important; padding: 0 !important; transform: none !important; }
+html .hx-il .hx-il-list .skills-cat-header { padding: 12px 4px 8px !important; gap: 6px !important; }
+html .hx-il .hx-il-list .skills-cat-header > span[style*="opacity"] { opacity: 1 !important; font-weight: 500; font-size: 11.5px; padding: 1px 7px; border-radius: 999px;
+  background: var(--tb-card-hover); }
+html .hx-il .hx-il-list .skill-item { display: grid !important; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px;
+  align-items: center; padding: 12px 14px !important; margin-bottom: 6px !important; cursor: pointer; }
+html .hx-il .hx-il-list .skill-item .skill-toggle { grid-row: 1 / span 2; margin: 0 !important; }
+html .hx-il .hx-il-list .skill-item .skill-name { font-size: 14.5px; font-weight: 600; color: var(--hx-text, var(--text)); }
+html .hx-il .hx-il-list .skill-item .skill-desc { grid-column: 2; font-size: 12.5px; color: var(--hx-text-2, var(--muted)); margin: 0 !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .hx-il .hx-il-list .skill-item.disabled { opacity: .55; }
+html .hx-il .hx-il-list .skill-item.disabled .skill-name { color: var(--hx-text-2, var(--muted)); }
+/* switches: the brand gradient when on */
+html .hx-il .skill-toggle { width: 34px !important; height: 20px !important; border: 0 !important; border-radius: 999px !important; background: var(--tb-card-hover) !important;
+  transition: background .2s ease; }
+html .hx-il .skill-toggle::after { top: 2px !important; left: 2px !important; width: 16px !important; height: 16px !important; background: #fff !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s var(--tb-spring) !important; }
+html .hx-il .skill-toggle.enabled { background: var(--tb-grad-cta) !important; }
+html .hx-il .skill-toggle.enabled::after { transform: translateX(14px) !important; }
+/* a skill opened: its metadata as a quiet pill, the body on glass */
+html .hx-il .skill-frontmatter { border: 0 !important; border-radius: 14px !important; background: var(--tb-card) !important; margin-bottom: 14px; }
+html .hx-il .skill-frontmatter > summary { border: 0 !important; background: transparent !important; padding: 10px 14px !important; font-size: 13px !important;
+  font-weight: 600; letter-spacing: 0 !important; text-transform: none !important; color: var(--hx-text-2, var(--muted)); cursor: pointer; }
+html .hx-il .skill-frontmatter pre { border: 0 !important; background: transparent !important; margin: 0 !important; padding: 0 14px 12px !important; }
+html .hx-il #skillDetailBody, html .hx-il .skill-detail-body, html .hx-il #mainSkills .main-view-body .skill-content {
+  border-radius: 18px; }
+html .hx-il :is(#skillDetailContent, .skill-detail-content) :is(h1, h2) { border-bottom: 0 !important; letter-spacing: -0.02em; }
+
+/* ═══════════ Agent profiles + Spaces: rows with a gradient initial ═══════════ */
+html .hx-il:is(#mainProfiles, #mainWorkspaces, #mainSkills, #mainTasks, #mainMemory) .hx-il-list :is(.profile-card, .ws-row) { position: relative; box-shadow: none !important; padding: 12px 14px !important; margin-bottom: 8px !important; border: 0 !important;
+  border-radius: 16px !important; background: var(--tb-glass) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur);
+  color: var(--hx-text, var(--text)) !important; transition: transform .18s var(--tb-spring), background-color .15s ease, box-shadow .2s ease; }
+html .hx-il:is(#mainProfiles, #mainWorkspaces, #mainSkills, #mainTasks, #mainMemory) .hx-il-list :is(.profile-card, .ws-row):hover { background: var(--tb-glass-2) !important; transform: translateY(-1px); }
+html .hx-il:is(#mainProfiles, #mainWorkspaces, #mainSkills, #mainTasks, #mainMemory) .hx-il-list :is(.profile-card, .ws-row).active { background: var(--tp-tint) !important; box-shadow: var(--tp-ring) !important; }
+html .hx-il .hx-il-list .ws-row .ws-row-path, html .hx-il .hx-il-list .ws-row.active .ws-row-path { color: var(--hx-text-2, var(--muted)) !important; opacity: 1; font-size: 12px; }
+html .hx-il .hx-il-list .ws-row .ws-row-name { font-size: 14.5px; font-weight: 600; color: var(--hx-text, var(--text)) !important; }
+html .hx-il .hx-il-list .ws-row .ws-drag-handle { opacity: .35; }
+@media (max-width: 640px), (hover: none) { html .hx-il .hx-il-list .ws-row .ws-drag-handle { display: none; } }
+html .hx-il .hx-il-list .tp-av { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: #fff;
+  font: 700 15px/1 var(--font-ui, system-ui); background: var(--tp-av, var(--tb-grad)); box-shadow: 0 6px 16px -8px rgba(110,90,255,.7); }
+html .hx-il .hx-il-list .profile-card .profile-card-header { justify-content: flex-start; gap: 12px; }
+html .hx-il .hx-il-list .profile-card .profile-card-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14.5px; color: var(--hx-text, var(--text)) !important; }
+html .hx-il .hx-il-list .profile-card .profile-card-meta { padding-left: 0 !important; margin-top: 3px; font-size: 12.5px; color: var(--hx-text-2, var(--muted)) !important; opacity: 1 !important; }
+/* the running/stopped dot sits on the initial's corner */
+html .hx-il .hx-il-list .profile-card .profile-opt-badge { position: absolute; left: 41px; top: 38px; width: 11px !important; height: 11px !important; margin: 0 !important;
+  border-radius: 50%; box-shadow: 0 0 0 2.5px var(--hx-bg, #08090E); z-index: 1; }
+html .hx-il .hx-il-list .profile-card .profile-opt-badge.running { background: #30D158 !important; }
+html .hx-il .hx-il-list .profile-card .profile-opt-badge.stopped { background: #6E6E78 !important; }
+/* "(default)" and "Active": pills, not loose words */
+html .hx-il .tp-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font: 600 11px/1 var(--font-ui, system-ui);
+  letter-spacing: 0; text-transform: none; background: var(--tb-card-hover); color: var(--hx-text-2, var(--muted)); }
+html .hx-il .tp-pill.is-active { background: var(--tb-grad-cta); color: #fff; }
+/* the explainer card on Agent profiles: a quiet tinted note */
+html .hx-il .hx-il-list .detail-alert, html .hx-il .hx-il-list .profiles-help { background: var(--tb-card) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html .hx-il .hx-il-list .detail-alert-title { color: var(--hx-text, var(--text)) !important; text-transform: none !important; font-size: 13.5px; }
+
+/* ═══════════ Todos: progress on top, each task a card with a status chip ═══════════ */
+/* phones: the page starts under the title bar like the list pages (sidebar.css still pads for an overlaid bar) */
+@media (max-width: 640px) { html #hxSidePage > .panel-view { padding-top: 14px !important; } }
+#hxSidePage #panelTodos > .panel-head { flex-direction: column; align-items: flex-start !important; gap: 4px; font-size: 28px !important; }
+#hxSidePage #panelTodos > .panel-head .tp-sub { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--hx-text-2, var(--muted)); }
+#hxSidePage .tp-prog { display: grid; gap: 8px; margin: 6px 0 18px; padding: 16px 18px; border-radius: 18px; background: var(--tb-glass);
+  -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+#hxSidePage .tp-prog-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--hx-text-2, var(--muted)); }
+#hxSidePage .tp-prog-h b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--hx-text, var(--text)); }
+#hxSidePage .tp-prog-bar { height: 8px; border-radius: 99px; background: var(--tb-card-hover); overflow: hidden; }
+#hxSidePage .tp-prog-bar i { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--tb-grad); transition: width .5s var(--tb-ease); }
+#hxSidePage #todoPanel .todos-row { align-items: center !important; gap: 12px !important; padding: 14px 16px !important; margin-bottom: 8px; border: 0 !important;
+  border-radius: 16px; background: var(--tb-glass); -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur);
+  transition: transform .18s var(--tb-spring), background-color .15s ease; }
+#hxSidePage #todoPanel .todos-row:hover { background: var(--tb-glass-2); transform: translateY(-1px); }
+#hxSidePage #todoPanel .todos-row .todos-meta { display: none !important; }
+#hxSidePage #todoPanel .todos-content { font-size: 15px !important; }
+#hxSidePage #todoPanel .todos-status { display: inline-grid !important; place-items: center; width: 26px; height: 26px; margin: 0 !important; border-radius: 50%;
+  background: var(--tb-card-hover); color: var(--hx-text-2, var(--muted)) !important; }
+#hxSidePage #todoPanel .todos-status svg { width: 14px; height: 14px; }
+#hxSidePage #todoPanel .todos-row[data-st="completed"] .todos-status { background: var(--tb-grad-cta); color: #fff !important; }
+#hxSidePage #todoPanel .todos-row[data-st="in_progress"] .todos-status { background: var(--tp-tint); color: #A894FF !important; box-shadow: var(--tp-ring); }
+#hxSidePage #todoPanel .todos-row[data-st="in_progress"] { background: color-mix(in srgb, #7B5CFF 9%, var(--tb-glass)); }
+#hxSidePage .tp-chip { flex: none; height: 24px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px;
+  font: 600 12px/1 var(--font-ui, system-ui); background: var(--tb-card-hover); color: var(--hx-text-2, var(--muted)); }
+#hxSidePage .todos-row[data-st="in_progress"] .tp-chip { background: var(--tb-grad-cta); color: #fff; }
+#hxSidePage .todos-row[data-st="completed"] .tp-chip { background: rgba(48,209,88,.14); color: #30D158; }
+html:not(.dark) #hxSidePage .todos-row[data-st="completed"] .tp-chip { color: #1E8E3E; }
+#hxSidePage .tp-empty { display: grid; justify-items: center; gap: 6px; padding: 48px 16px; text-align: center; border-radius: 24px; background: var(--tb-card);
+  position: relative; isolation: isolate; overflow: hidden; }
+#hxSidePage .tp-empty::before { content: ''; width: 104px; height: 104px; margin-bottom: 8px; background: url("brand/mascot-256.png?v=1") center / contain no-repeat;
+  filter: drop-shadow(0 14px 28px rgba(123,92,255,.45)); animation: tp-float 5s ease-in-out infinite; }
+#hxSidePage .tp-empty::after { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 55% at 50% 35%, rgba(123,92,255,.2), transparent); }
+#hxSidePage .tp-empty b { font-size: 19px; font-weight: 600; letter-spacing: -0.015em; color: var(--hx-text, var(--text)); }
+#hxSidePage .tp-empty span { max-width: 340px; font-size: 14px; color: var(--hx-text-2, var(--muted)); }
+
+/* ═══════════ Connections: the same page frame as the list pages ═══════════ */
+/* the glow sits on the page itself (it's fixed, so it doesn't scroll), beside the sidebar, never over it */
+html.hx-conn-open #hxConn { background:
+  radial-gradient(60% 50% at 70% 0%, rgba(48,84,253,.14), transparent 70%), radial-gradient(50% 45% at 15% 30%, rgba(224,107,255,.08), transparent 70%), var(--hx-bg, #08090E); }
+html:not(.dark).hx-conn-open #hxConn { background: radial-gradient(60% 50% at 70% 0%, rgba(48,84,253,.08), transparent 70%), var(--hx-bg, #fff); }
+.hxc-top { height: calc(56px + env(safe-area-inset-top, 0px)); background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; padding-left: 16px; }
+.hxc-ib { width: 40px; height: 40px; margin-left: 0 !important; border-radius: 50% !important; background: var(--tb-glass) !important;
+  -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); transition: transform .2s var(--tb-spring), background-color .15s ease; }
+.hxc-ib:hover { transform: scale(1.06); background: var(--tb-glass-2) !important; }
+.hxc-head { display: flex; align-items: center; gap: 12px; margin: 8px 0 6px; }
+.hxc-head h1 { flex: 1; min-width: 0; margin: 0; font: 700 28px/1.15 var(--font-ui, system-ui); letter-spacing: -0.02em; }
+.hxc-body { padding: 0 24px; }
+.hxc-sub { font-size: 14px; margin-bottom: 8px; }
+#hxConn h2 { margin: 22px 2px 10px; }
+.hxc-grid { gap: 10px; }
+.hxc-tile { box-shadow: none !important; background: var(--tb-glass) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur);
+  border-radius: 18px; padding: 14px 14px 14px 14px; transition: transform .2s var(--tb-spring), background-color .15s ease; }
+.hxc-tile:not(.is-open) { height: 72px; }
+.hxc-tile:not(.is-open):hover { transform: translateY(-2px); background: var(--tb-glass-2) !important; }
+.hxc-tile.is-on { background: color-mix(in srgb, #7B5CFF 7%, var(--tb-glass)) !important; }
+.hxc-ic { width: 42px; height: 42px; border-radius: 12px; box-shadow: none; background: #fff; }
+.hxc-ic:not(:has(img)) { background: var(--tb-grad); color: #fff; box-shadow: 0 6px 16px -8px rgba(110,90,255,.7); }
+.hxc-btn { background: var(--tp-sec) !important; transition: transform .18s var(--tb-spring), background-color .15s ease, box-shadow .2s ease; }
+.hxc-btn:hover { filter: none; background: var(--tp-sec-h) !important; }
+.hxc-btn:active { transform: scale(.95); }
+.hxc-btn.is-primary { background: var(--tb-grad-cta) !important; color: #fff !important; box-shadow: var(--tp-glow); }
+.hxc-btn.is-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -8px rgba(110,90,255,.75); }
+.hxc-btn.is-danger { background: #E5484D !important; }
+.hxc-btn.is-done:not(.is-warn) { color: var(--hx-text, var(--text)) !important; }
+.hxc-btn.is-done:not(.is-warn)::before { content: ''; width: 7px; height: 7px; margin-right: 2px; border-radius: 50%; background: #30D158; box-shadow: 0 0 0 3px rgba(48,209,88,.18); }
+.hxc-btn.is-done[data-state="Off"]::before { background: #6E6E78; box-shadow: none; }
+.hxc-pill { background: transparent; padding: 5px 4px; }
+.hxc-menu { background: var(--tb-card) !important; border-radius: 14px; }
+.hxc-custom .hx-apps-form, #hxConn .hx-apps-form { box-shadow: none !important; background: var(--tb-glass) !important; border-radius: 18px;
+  -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+#hxConn .hx-apps-form :is(input, select) { box-shadow: none !important; background: var(--tb-card-hover) !important; border-radius: 12px; height: 40px; }
+#hxConn .hx-apps-form :is(input, select):focus { box-shadow: var(--tp-ring) !important; }
+#hxConn .hx-apps-switch input:checked + span { background: var(--tb-grad-cta); }
+@media (min-width: 641px) {
+  .hxc-top { max-width: none; padding-left: 52px; }
+  html.hx-side-collapsed .hxc-top { padding-left: 56px; }
+  .hxc-body { padding: 0 32px; }
+}
+@media (max-width: 640px) {
+  /* Back lines up with the menu/Back circles on the other pages, the title with their titles */
+  .hxc-top { padding-left: 16px; height: calc(61px + env(safe-area-inset-top, 0px)); align-items: flex-end; }
+  .hxc-head { margin-top: 22px; }
+  .hxc-ib { width: 44px; height: 44px; }
+  .hxc-head h1 { font-size: 30px; }
+  .hxc-head .hxc-btn { width: 40px; height: 40px; padding: 0 !important; justify-content: center; border-radius: 50%; }
+  .hxc-head .hxc-btn span { display: none; }
+  .hxc-body { padding: 0 16px; }
+  .hxc-tile:not(.is-open) { height: 68px; }
+}
+
+/* ═══════════ Motion studio: glass and fills instead of hairlines, the gradient for what's chosen ═══════════ */
+html.hx-studio-open #hxStudio { background:
+  radial-gradient(55% 45% at 50% 0%, rgba(48,84,253,.13), transparent 70%), radial-gradient(40% 40% at 85% 35%, rgba(224,107,255,.07), transparent 70%), var(--hx-bg, #08090E); }
+html:not(.dark).hx-studio-open #hxStudio { background: radial-gradient(55% 45% at 50% 0%, rgba(48,84,253,.07), transparent 70%), var(--hx-bg, #fff); }
+#hxStudio .hxs-top { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#hxStudio .hxs-top::before { content: ''; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--hx-bg, #08090E) 55%, transparent);
+  -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
+#hxStudio .hxs-ib { border-radius: 50%; }
+#hxStudio .hxs-top > .hxs-ib:first-child { width: 40px; height: 40px; background: var(--tb-glass); color: var(--hx-text, inherit) !important;
+  -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+#hxStudio .hxs-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+/* fields: a fill, no line; focus is the brand ring */
+#hxStudio :is(input, textarea, select), #hxStudio .hxs-gal :is(input, textarea, select), #hxStudio .hxs-dir textarea, #hxStudio .hxs-model select,
+#hxStudio .hxs-cp-name input, #hxStudio .hxs-trim-len input {
+  border: 0 !important; background: var(--tb-card-hover) !important; border-radius: 14px; box-shadow: none; transition: box-shadow .18s ease, background-color .15s ease; }
+#hxStudio :is(input, textarea, select):focus { box-shadow: var(--tp-ring) !important; background: var(--tb-glass-2) !important; }
+#hxStudio .hxs-connect-box input { border: 0 !important; }
+/* buttons */
+#hxStudio .hxs-primary { background: var(--tb-grad-cta) !important; box-shadow: var(--tp-glow); transition: transform .2s var(--tb-spring), box-shadow .2s ease, opacity .15s ease; }
+#hxStudio .hxs-primary:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 12px 28px -8px rgba(110,90,255,.75); }
+#hxStudio .hxs-primary:disabled { box-shadow: none; }
+#hxStudio :is(.hxs-ghost, .hxs-chip, .hxs-attach, .hxs-tag, .hsc-btn, .hsc-zb, .hxs-cp, .hxs-brand-f) { border: 0 !important; background: var(--tp-sec) !important; }
+#hxStudio :is(.hxs-ghost, .hxs-chip, .hxs-attach, .hxs-tag, .hsc-btn, .hsc-zb):hover { background: var(--tp-sec-h) !important; }
+#hxStudio .hxs-tag.is-on, #hxStudio .hxs-tag[aria-pressed="true"] { background: var(--tp-tint) !important; box-shadow: var(--tp-ring); }
+/* surfaces */
+html.hx-studio-open #hxStudio :is(.hxs-card, .hxs-choice, .hxs-frame, .hxs-jc, .hxs-feed, .hxs-kp, .hxs-schip, .hxs-qc-o) { border: 0 !important; box-shadow: none !important; background: var(--tb-glass) !important;
+  -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+#hxStudio .hxs-choice { transition: transform .2s var(--tb-spring), background-color .15s ease, box-shadow .2s ease; }
+#hxStudio .hxs-choice:not(.hxs-choice-off):hover { transform: translateY(-2px); background: var(--tb-glass-2) !important; }
+html.hx-studio-open #hxStudio :is(.hxs-choice, .hxs-kp, .hxs-schip, .hxs-qc-o).is-on { background: var(--tp-tint) !important; box-shadow: var(--tp-ring) !important; }
+#hxStudio .hxs-choice svg { color: #8C7BFF; }
+#hxStudio .hxs-qc { border: 0 !important; background: var(--tp-tint) !important; }
+#hxStudio .hxs-compose { border: 0 !important; background: var(--tb-glass-2) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+#hxStudio .hxs-drop { border: 0 !important; background: var(--tb-card) !important; box-shadow: inset 0 0 0 1.5px rgba(127,127,127,.0); position: relative; }
+#hxStudio .hxs-drop::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; background: var(--tb-grad); opacity: .45;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; transition: opacity .2s ease; }
+#hxStudio .hxs-drop:hover::before { opacity: 1; }
+#hxStudio .hxs-film { border-radius: 16px; transition: background-color .15s ease, transform .2s var(--tb-spring); }
+#hxStudio .hxs-film:hover { background: var(--tb-glass) !important; transform: translateX(2px); }
+#hxStudio .hxs-film-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--tb-grad); color: #fff; }
+/* the steps: the current one in the gradient */
+#hxStudio .hxs-steps { gap: 6px; }
+#hxStudio .hxs-step.is-on { background: var(--tb-glass) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+#hxStudio .hxs-step.is-on i { background: var(--tb-grad-cta) !important; box-shadow: 0 4px 12px -4px rgba(110,90,255,.8); }
+#hxStudio .hxs-step.is-done i { background: var(--tp-tint) !important; color: #A894FF !important; }
+/* the format picker: chips filled, the chosen one in the brand ring */
+#hxStudio .hxs-fmt button { border: 0 !important; border-radius: 12px; background: var(--tp-sec) !important; color: var(--hx-text-2, #8a8a8e) !important;
+  transition: background-color .15s ease, transform .2s var(--tb-spring), box-shadow .2s ease, color .15s ease; }
+#hxStudio .hxs-fmt button:not(:disabled):hover { background: var(--tp-sec-h) !important; color: var(--hx-text, inherit) !important; transform: translateY(-1px); }
+#hxStudio .hxs-fmt button.is-on { background: var(--tp-tint) !important; box-shadow: var(--tp-ring); color: var(--hx-text, #fff) !important; }
+#hxStudio .hxs-fmt button.is-on i { border-color: #A894FF; opacity: 1; }
+#hxStudio .hxs-fmt-row { font-weight: 600; font-size: 13px; }
+/* style chip (home form, Storyboard) */
+#hxStudio .hxs-schip { border-radius: 18px; transition: transform .2s var(--tb-spring), background-color .15s ease; }
+#hxStudio .hxs-schip:hover { background: var(--tb-glass-2) !important; transform: translateY(-1px); }
+/* the home hero: Zoetie on a soft glow */
+#hxStudio .hxs-hero { position: relative; isolation: isolate; }
+#hxStudio .hxs-hero::before { content: ''; position: absolute; left: 50%; top: 70px; width: 360px; height: 220px; transform: translate(-50%, -50%); z-index: -1;
+  background: radial-gradient(closest-side, rgba(123,92,255,.28), rgba(224,107,255,.1) 60%, transparent); pointer-events: none; }
+#hxStudio .hxs-hero h1 { font-weight: 700; letter-spacing: -0.03em; }
+#hxStudio .hxs-say { background: var(--tb-glass) !important; -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur); }
+@media (max-width: 640px) {
+  #hxStudio .hxs-top > .hxs-ib:first-child { width: 44px; height: 44px; }
+  #hxStudio .hxs-hero h1 { font-size: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .hx-il > .main-view-empty::before, #hxSidePage .tp-empty::before { animation: none; }
+}

@@ -537,7 +537,7 @@
       "id": "mcp-apps",
       "name": "Apps: MCP servers connected to Tabbie, for every chat and model",
       "scripts": [
-        "mcp-apps.js?v=18"
+        "mcp-apps.js?v=19"
       ],
       "stylesheets": [
         "mcp-apps.css?v=11"
@@ -586,7 +586,7 @@
     },
     {
       "id": "hold-menu",
-      "name": "Phone drawer: hold a chat for a blurred peek with its actions (no row ⋯)",
+      "name": "Phone drawer: hold a chat for a blurred peek with its actions (no row \u22ef)",
       "scripts": [
         "hold-menu.js?v=3"
       ],
@@ -602,6 +602,16 @@
       ],
       "stylesheets": [
         "tabbie-ui.css?v=3"
+      ]
+    },
+    {
+      "id": "tabbie-pages",
+      "name": "Tabbie look for the More pages: Motion, Connections, Skills, Spaces, Agent profiles, Todos",
+      "scripts": [
+        "tabbie-pages.js?v=1"
+      ],
+      "stylesheets": [
+        "tabbie-pages.css?v=1"
       ]
     }
   ]
