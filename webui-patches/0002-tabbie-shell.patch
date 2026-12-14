@@ -47,7 +47,7 @@ index ea22dc501..257ba80c4 100644
            <span class="voice-mode-label" id="voiceModeLabel"></span>
          </div>
 -        <textarea id="msg" rows="1" enterkeyhint="enter" placeholder="Message Hermes…"></textarea>
-+        <textarea id="msg" rows="1" enterkeyhint="enter" placeholder="Message Tabbie…"></textarea>
++        <textarea id="msg" rows="1" enterkeyhint="enter" placeholder="Ask anything"></textarea>
          <div id="composerWorkspaceContext" class="sr-only"></div>
          <div class="composer-footer">
            <div class="composer-left">

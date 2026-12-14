@@ -24,6 +24,25 @@
   const phone = () => matchMedia('(max-width: 640px)').matches;
   const panelNow = () => { try { return typeof _currentPanel !== 'undefined' ? _currentPanel : 'chat'; } catch (_) { return 'chat'; } };
   const PLACEHOLDER = 'Ask anything';
+  // upstream writes "Message Tabbie…" into the box on load, on every name refresh and whenever the box empties
+  // (its busy hint); catch it at the setter so it never paints, not even for a frame
+  const IDLE_PH = /^(Message\s.*|Enter = .*)$/;
+  function lockPlaceholder() {
+    const m = document.getElementById('msg');
+    if (!m || m.__gxPh) return;
+    m.__gxPh = true;
+    const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'placeholder');
+    if (d && d.set) {
+      Object.defineProperty(m, 'placeholder', { configurable: true, enumerable: true,
+        get() { return d.get.call(this); },
+        set(v) { d.set.call(this, IDLE_PH.test(String(v)) ? PLACEHOLDER : v); } });
+    }
+    const sa = m.setAttribute;
+    m.setAttribute = function (n, v) { return sa.call(this, n, String(n).toLowerCase() === 'placeholder' && IDLE_PH.test(String(v)) ? PLACEHOLDER : v); };
+    if (IDLE_PH.test(m.placeholder) || !m.placeholder) d.set.call(m, PLACEHOLDER);
+  }
+  lockPlaceholder();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lockPlaceholder, { once: true });
 
   // ── composer: pill, focused card, typed card ────────────────────────────
   // html.gx-empty   nothing to send (no text, no files)
