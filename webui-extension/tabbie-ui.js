@@ -185,7 +185,176 @@
     window.showConfirmDialog = wrapped;
   }
 
-  function sync() { settingsPages(); noKanban(); mic(); watchSend(); ctxBar(); confirmLook(); }
+  // ── reply to a message: swipe it left (touch) or its Reply button (desktop) ──────────────────────────
+  // The reply shows as a chip above the composer. On send the message starts with one marker line
+  //   ↩ Replying to Tabbie's earlier message: "…"
+  // so the whole history still goes to the model and it knows which message this answers; in the chat
+  // that line is drawn as a quote (tap it to jump to the message).
+  const RE_REPLY = /^↩ Replying to (.+?) earlier message: "([\s\S]*?)"\n\n/;
+  let reply = null;  // { sid, who, text, anchor }
+  const botName = () => { try { return (window.hxBrand && window.hxBrand.name) || (typeof assistantDisplayName === 'function' && assistantDisplayName()) || 'Tabbie'; } catch (_) { return 'Tabbie'; } };
+  const excerptOf = (t) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > 220 ? x.slice(0, 219).trimEnd() + '…' : x; };
+  function targetOf(el) {
+    if (!el || !el.closest) return null;
+    const seg = el.closest('.assistant-segment[data-raw-text]');
+    const row = el.closest('#msgInner .msg-row');
+    if (!row) return null;
+    const role = row.dataset.role;
+    if (role !== 'user' && role !== 'assistant') return null;
+    const src = seg || (role === 'user' ? row : [...row.querySelectorAll('.assistant-segment[data-raw-text]')].pop());
+    let raw = src && src.getAttribute('data-raw-text');
+    if (!raw) return null;
+    raw = raw.replace(RE_REPLY, '');
+    if (!raw.trim()) return null;
+    return { row, role, raw, anchor: (src.getAttribute('data-message-anchor-key') || '') };
+  }
+  function chip() {
+    let c = document.getElementById('tbReply');
+    const box = document.getElementById('composerBox');
+    if (!reply || !box) { if (c) c.remove(); document.documentElement.classList.remove('tb-replying'); return; }
+    if (!c) {
+      c = document.createElement('div');
+      c.id = 'tbReply';
+      c.innerHTML = `<span class="tb-reply-ic">${icon('ArrowTurnBackwardIcon', 16)}</span><span class="tb-reply-tx"><b></b><span></span></span>`
+        + `<button type="button" class="tb-reply-x" aria-label="Cancel reply">${icon('Cancel01Icon', 16)}</button>`;
+      c.querySelector('.tb-reply-x').addEventListener('click', (e) => { e.preventDefault(); reply = null; chip(); });
+      c.querySelector('.tb-reply-tx').addEventListener('click', () => jumpTo(reply && reply.text));
+    }
+    if (c.nextElementSibling !== box) box.before(c);
+    c.querySelector('b').textContent = reply.who === 'my' ? 'Replying to your message' : `Replying to ${reply.who}`;
+    c.querySelector('.tb-reply-tx > span').textContent = reply.text;
+    document.documentElement.classList.add('tb-replying');
+  }
+  function setReply(t) {
+    let sidNow = ''; try { sidNow = S.session && S.session.session_id; } catch (_) {}
+    reply = { sid: sidNow, who: t.role === 'user' ? 'my' : botName(), text: excerptOf(t.raw), anchor: t.anchor };
+    chip();
+    const m = document.getElementById('msg');
+    if (m) { try { m.focus({ preventScroll: true }); } catch (_) { m.focus(); } }
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+  }
+  window.tbReply = { set: (el) => { const t = targetOf(el); if (t) setReply(t); return !!t; }, get: () => reply, clear: () => { reply = null; chip(); } };
+  function hookSend() {
+    const sd = window.send;
+    if (typeof sd !== 'function' || sd.tbReply) return;
+    const w = function () {
+      const m = document.getElementById('msg');
+      let sidNow = ''; try { sidNow = S.session && S.session.session_id; } catch (_) {}
+      if (reply && m && reply.sid === sidNow && m.value.trim() && !m.value.trim().startsWith('/') && !RE_REPLY.test(m.value)) {
+        const who = reply.who === 'my' ? 'my' : `${reply.who}'s`;
+        m.value = `↩ Replying to ${who} earlier message: "${reply.text.replace(/"/g, '”')}"\n\n` + m.value;
+        reply = null; chip();
+      }
+      return sd.apply(this, arguments);
+    };
+    w.tbReply = true;
+    Object.keys(sd).forEach((k) => { try { w[k] = sd[k]; } catch (_) {} });
+    window.send = w;
+  }
+  // a reply belongs to its chat: switching chats drops it
+  function replyChat() {
+    if (!reply) return;
+    let sidNow = ''; try { sidNow = S.session && S.session.session_id; } catch (_) {}
+    if (sidNow !== reply.sid) { reply = null; chip(); } else chip();
+  }
+  function jumpTo(text) {
+    if (!text) return;
+    const key = text.replace(/…$/, '').slice(0, 60);
+    const rows = [...document.querySelectorAll('#msgInner [data-raw-text]')];
+    const hit = rows.find((r) => excerptOf((r.getAttribute('data-raw-text') || '').replace(RE_REPLY, '')).startsWith(key));
+    const row = hit && (hit.closest('.msg-row') || hit);
+    if (!row) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.remove('tb-flash'); void row.offsetWidth; row.classList.add('tb-flash');
+    setTimeout(() => row.classList.remove('tb-flash'), 1400);
+  }
+  // the marker line, drawn as a quote in the sent message
+  function quotes() {
+    document.querySelectorAll('#msgInner .msg-row[data-role="user"] > .msg-body:not([data-tb-q])').forEach((b) => {
+      const raw = b.closest('.msg-row').getAttribute('data-raw-text') || b.textContent || '';
+      const m = RE_REPLY.exec(raw);
+      b.dataset.tbQ = m ? '1' : '0';
+      if (!m) return;
+      const first = b.firstChild;
+      if (!first || first.nodeType !== 3 || !first.nodeValue.startsWith('↩ Replying to')) return;
+      // drop the marker from the visible text, keep everything after it as it was
+      const cut = first.nodeValue.indexOf('\n\n');
+      first.nodeValue = cut >= 0 ? first.nodeValue.slice(cut + 2) : first.nodeValue.replace(/^↩ Replying to [^\n]*\n*/, '');
+      const q = document.createElement('button');
+      q.type = 'button';
+      q.className = 'tb-quote';
+      q.innerHTML = `<b>${esc(m[1] === 'my' ? 'You' : m[1].replace(/'s$/, ''))}</b><span>${esc(m[2])}</span>`;
+      q.addEventListener('click', (e) => { e.stopPropagation(); jumpTo(m[2]); });
+      b.prepend(q);
+    });
+  }
+  // desktop: a Reply button with each message's actions
+  function replyButtons() {
+    if (matchMedia('(hover: none)').matches) return;
+    document.querySelectorAll('#msgInner .msg-row .msg-actions:not([data-tb-r])').forEach((a) => {
+      a.dataset.tbR = '1';
+      const row = a.closest('.msg-row');
+      if (!row || (row.dataset.role !== 'user' && row.dataset.role !== 'assistant')) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'msg-action-btn tb-reply-btn';
+      b.title = 'Reply';
+      b.setAttribute('aria-label', 'Reply to this message');
+      b.innerHTML = icon('ArrowTurnBackwardIcon', 13);
+      b.addEventListener('click', (e) => { e.stopPropagation(); const seg = a.closest('.assistant-segment') || a; window.tbReply.set(seg); });
+      a.prepend(b);
+    });
+  }
+  // touch: swipe a message left to reply (right is the drawer's)
+  (function swipeReply() {
+    let g = null;
+    const hScroll = (el) => { for (; el && el.id !== 'msgInner'; el = el.parentElement) { const ox = getComputedStyle(el).overflowX; if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 2) return true; } return false; };
+    addEventListener('touchstart', (e) => {
+      g = null;
+      if (e.touches.length !== 1) return;
+      const el = e.target;
+      if (!el.closest || !el.closest('#msgInner') || el.closest('a, button, input, textarea, video, audio, pre, code, .katex-display, table, [contenteditable="true"]') || hScroll(el)) return;
+      const t = targetOf(el);
+      if (!t) return;
+      g = { x: e.touches[0].clientX, y: e.touches[0].clientY, t, on: false, dx: 0, past: false };
+    }, { passive: true, capture: true });
+    addEventListener('touchmove', (e) => {
+      if (!g) return;
+      const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+      if (!g.on) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
+        if (dx > -12 || Math.abs(dx) < Math.abs(dy) * 1.5) { if (dx > 12) g = null; return; }
+        g.on = true;
+        g.row = g.t.row;
+        g.row.classList.add('tb-swiping');
+        let ic = g.row.querySelector(':scope > .tb-swipe-ic');
+        if (!ic) { ic = document.createElement('span'); ic.className = 'tb-swipe-ic'; ic.innerHTML = icon('ArrowTurnBackwardIcon', 18); g.row.appendChild(ic); }
+        g.ic = ic;
+      }
+      if (e.cancelable) e.preventDefault();
+      const pull = Math.max(-96, dx < -64 ? -64 + (dx + 64) * 0.35 : dx);
+      g.dx = dx;
+      g.row.style.transform = `translateX(${Math.round(pull)}px)`;
+      const k = Math.min(1, -pull / 64);
+      g.ic.style.opacity = String(k); g.ic.style.transform = `translateY(-50%) scale(${(0.6 + k * 0.4).toFixed(2)})`;
+      const past = dx <= -64;
+      if (past !== g.past) { g.past = past; g.ic.classList.toggle('is-ready', past); if (past) { try { navigator.vibrate && navigator.vibrate(6); } catch (_) {} } }
+    }, { passive: false, capture: true });
+    const end = () => {
+      if (!g) return;
+      const s = g; g = null;
+      if (!s.on) return;
+      s.row.style.transition = 'transform .26s cubic-bezier(.34,1.4,.64,1)';
+      s.row.style.transform = '';
+      if (s.ic) { s.ic.style.transition = 'opacity .2s ease'; s.ic.style.opacity = '0'; }
+      setTimeout(() => { s.row.style.transition = ''; s.row.classList.remove('tb-swiping'); if (s.ic) s.ic.remove(); }, 280);
+      if (s.past) setReply(s.t);
+    };
+    addEventListener('touchend', end, { capture: true, passive: true });
+    addEventListener('touchcancel', end, { capture: true, passive: true });
+  })();
+
+  function sync() { settingsPages(); noKanban(); mic(); watchSend(); ctxBar(); confirmLook(); hookSend(); replyChat(); quotes(); replyButtons(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true }); else sync();
   if (window.hxDom) window.hxDom.on(sync); else setInterval(sync, 1000);
   setTimeout(sync, 1500);

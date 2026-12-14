@@ -350,3 +350,27 @@ html.dark .project-picker:not(.batch-project-picker) .project-picker-create { co
 html .project-picker:not(.batch-project-picker) .project-picker-create:hover { background-color: var(--tb-card-hover) !important; }
 @keyframes tb-pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { html .project-picker { animation: none; } }
+
+/* ═══════════ reply to a message: the chip above the composer, the quote in the sent message, the swipe ═══════════ */
+#tbReply { display: flex; align-items: center; gap: 10px; margin: 0 auto 8px; padding: 8px 6px 8px 12px; max-width: var(--msg-max, 760px); box-sizing: border-box;
+  border-radius: 18px; background: var(--tb-glass-2); -webkit-backdrop-filter: var(--tb-glass-blur); backdrop-filter: var(--tb-glass-blur);
+  box-shadow: 0 10px 28px -14px rgba(0,0,0,.5); color: var(--hx-text, var(--text)); font-family: var(--font-ui, system-ui); animation: tb-pop-in .2s var(--tb-ease) both; }
+#tbReply .tb-reply-ic { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--tb-grad-cta); color: #fff; }
+#tbReply .tb-reply-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; cursor: pointer; }
+#tbReply .tb-reply-tx b { font-size: 12.5px; font-weight: 600; color: #8F72FF; }
+html.dark #tbReply .tb-reply-tx b { color: #A58CFF; }
+#tbReply .tb-reply-tx span { font-size: 13.5px; color: var(--hx-text-2, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tbReply .tb-reply-x { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--hx-text-2, var(--muted)); cursor: pointer; }
+#tbReply .tb-reply-x:hover { background: var(--tb-card-hover); color: var(--hx-text, var(--text)); }
+@media (max-width: 640px) { #tbReply { margin: 0 6px 8px; } }
+.tb-quote { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 0 0 8px; padding: 7px 10px 7px 12px; border: 0; border-radius: 12px; text-align: left; cursor: pointer;
+  background: rgba(255,255,255,.12); box-shadow: inset 3px 0 0 #B79CFF; color: inherit; font: inherit; white-space: normal; }
+:root:not(.dark) .tb-quote { background: rgba(20,20,40,.06); box-shadow: inset 3px 0 0 #7B5CFF; }
+.tb-quote b { font-size: 12px; font-weight: 600; opacity: .9; }
+.tb-quote span { font-size: 13px; opacity: .8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#msgInner .msg-row.tb-swiping { position: relative; will-change: transform; }
+.tb-swipe-ic { position: absolute; top: 50%; right: -44px; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--tb-card-hover); color: var(--hx-text-2, var(--muted)); opacity: 0; transform: translateY(-50%) scale(.6); pointer-events: none; transition: background-color .15s ease, color .15s ease; }
+.tb-swipe-ic.is-ready { background: var(--tb-grad-cta); color: #fff; }
+#msgInner .msg-row.tb-flash { animation: tb-flash 1.3s ease; }
+@keyframes tb-flash { 0%, 40% { background-color: rgba(123,92,255,.18); } 100% { background-color: transparent; } }
