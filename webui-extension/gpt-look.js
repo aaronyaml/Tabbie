@@ -1,7 +1,7 @@
 /* Tabbie: the ChatGPT-app look (plain JS, no build step). Pairs with gpt-look.css, loaded last.
  * Shapes and layout only; upstream and the other extensions keep every action and all the data.
  *   composer   html.gx-empty while there's nothing to send: one slim pill (+ · "Ask anything" · mic).
- *              With text it grows into the card: + · model and effort ("Opus Latest Medium") · mic · send.
+ *              With text it grows into the card: + · model and effort ("Opus Medium") · mic · send.
  *   + menu     Take photo (phones) · Choose files · Workspace (the chip's own picker) · Files panel.
  *              The workspace chip itself is gone from the bar.
  *   drawer     (phones) big top rows, a plain list, and floating "New" + search / settings buttons.
@@ -49,7 +49,7 @@
   // html.gx-focus   the composer has focus (phones: the card is a little wider)
   // html.gx-pill    phones, empty and not focused: the slim pill (+ · "Ask anything" · mic)
   // Focusing the pill puts the caret at the start of "Ask anything", then morphs it into the card: the text
-  // rises above the +, "Opus Latest" comes in and the box turns from a pill into a wider squircle. Typing
+  // rises above the +, "Opus" comes in and the box turns from a pill into a wider squircle. Typing
   // brings the send button in (composer-mic.css). Leaving it empty goes back to the pill; leaving it with
   // text keeps the card, a touch narrower, with send.
   function pending() { try { return !!(typeof S !== 'undefined' && S && S.pendingFiles && S.pendingFiles.length); } catch (_) { return false; } }

@@ -64,7 +64,18 @@
   const sid = () => { try { return (typeof S !== 'undefined' && S && S.session && S.session.session_id) || ''; } catch (_) { return ''; } };
   const phone = () => window.matchMedia('(max-width: 640px)').matches;
 
-  let catalog = FALLBACK;
+  // "latest" rows read as the family alone ("Opus", "GPT Astra"), with "Latest" underneath: the version moves on
+  // by itself, so the name never needs it (the helper's catalog still says "Opus Latest")
+  function tidy(c) {
+    Object.values((c && c.providers) || {}).forEach((pv) => (pv.models || []).forEach((m) => {
+      if (!m || !m.latest || m.__tidy) return;
+      m.__tidy = true;
+      m.name = String(m.name || '').replace(/\s+latest$/i, '') || m.name;
+      m.desc = 'Latest';
+    }));
+    return c;
+  }
+  let catalog = tidy(FALLBACK);
   let live = false;        // catalog came from the helper (not FALLBACK)
   let choice = Object.assign({}, DEFAULT);
   let loadedSid = null;
@@ -126,7 +137,7 @@
       const j = await r.json();
       if (sid() !== s) return;
       setOffline(false);
-      if (j.catalog && j.catalog.providers) { catalog = j.catalog; live = true; }
+      if (j.catalog && j.catalog.providers) { catalog = tidy(j.catalog); live = true; }
       if (j.choice && !(s === '' && pending)) choice = pick(j.choice);
       // new-chat home: a default saved by the helper wins; without one (or an older helper) use this browser's
       if (s === '' && j.choice && !pending) {
@@ -211,7 +222,7 @@
     try {
       const j = await post(API, { id: s, provider: next.provider, model: next.model, effort: next.effort || '' });
       if (j && j.choice && sid() === s) choice = pick(j.choice);
-      if (j && j.catalog && j.catalog.providers) { catalog = j.catalog; live = true; }
+      if (j && j.catalog && j.catalog.providers) { catalog = tidy(j.catalog); live = true; }
       notice = ''; setOffline(false); pendingTries = 0;
     } catch (e) {
       const code = statusOf(e);
@@ -288,7 +299,7 @@
     const waiting = !live && !offline && !pending && !notice;
     chip.classList.toggle('is-waiting', waiting);
     const label = waiting ? 'Model' : nameOf(choice);
-    // the effort in grey after the name ("Opus Latest Medium"), only when one is picked
+    // the effort in grey after the name ("Opus Medium"), only when one is picked
     const eff = !waiting && choice.effort ? (EFFORT_LABEL[choice.effort] || choice.effort) : '';
     chip.innerHTML = `<span class="hx-mp-chip-ic">${icon(iconFor(choice.provider, catalog.providers[choice.provider]), 15)}</span>`
       + `<span class="hx-mp-chip-label">${esc(label)}</span>`
@@ -442,14 +453,11 @@
       + (grouped ? `<button type="button" class="hx-mp-row hx-mp-more${pinnedOn ? ' is-current' : ''}" data-more>`
         + `<span class="hx-mp-text"><span class="hx-mp-name">More</span><span class="hx-mp-desc">${esc(pinnedOn ? 'Using ' + pinnedOn.name : 'Pick a specific version')}</span></span>`
         + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>` : '');
-    const levels = ['', ...(catalog.efforts || [])];
-    const eff = choice.effort || '';
-    const seg = levels.map((l) => `<button type="button" class="hx-mp-seg${eff === l ? ' is-on' : ''}" data-effort="${l}" aria-pressed="${eff === l}">${EFFORT_LABEL[l] || l}</button>`).join('');
+    // no effort control here: the first screen's slider sets it
     return subHead(pv.name || '')
       + (pv.billing_label ? `<p class="hx-mp-cap hx-mp-bill">${esc((BILLING_NOTE[pv.billing] || (() => ''))(pv.name))}</p>` : '')
       + (many ? `<div class="hx-mp-searchwrap">${icon('Search01Icon', 15)}<input type="search" class="hx-mp-search" data-search placeholder="Search ${(pv.models || []).length} models" value="${esc(query)}" autocomplete="off" spellcheck="false"></div>` : '')
       + `<div class="hx-mp-list${many ? ' is-long' : ''}">${rows}</div>`
-      + (pv.effort === false ? '' : `<div class="hx-mp-effort"><span class="hx-mp-effort-label">Effort</span><div class="hx-mp-segs" role="group" aria-label="Effort">${seg}</div></div>`)
       + (notice ? noteHtml() : '');
   }
   const isGrouped = (pv) => (pv.models || []).some((m) => m.latest) && (pv.models || []).some((m) => m.pinned);
@@ -491,7 +499,7 @@
     const f = familiesOf(pv).find((x) => x.id === family);
     if (!f) return subHead('Versions');
     return subHead(f.name) + `<div class="hx-mp-list">${f.versions.map((m) => modelRow(m, '')).join('')}</div>`
-      + `<p class="hx-mp-cap">Stays on this version. ${esc(f.name)} Latest moves to each new one.</p>`;
+      + `<p class="hx-mp-cap">Stays on this version. ${esc(f.name)} on its own moves to each new one.</p>`;
   }
 
   // ── step 3: providers ───────────────────────────────────────────────────
