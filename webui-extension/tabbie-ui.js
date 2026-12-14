@@ -131,6 +131,13 @@
     const b = $('#btnSend');
     if (!b) return;
     // upstream draws its own outlined square for Stop; the CSS fills and rounds it (no icon swap to fight over)
+    // after a reload the reply reattaches a moment later: if it's running and nothing is typed, make sure the
+    // button has caught up (it must be the stop square, never the send arrow)
+    try {
+      const m = $('#msg');
+      if (S.busy && S.activeStreamId && m && !m.value.trim() && !b.classList.contains('stop') && typeof updateSendBtn === 'function'
+        && typeof getComposerPrimaryAction === 'function' && getComposerPrimaryAction() === 'stop') updateSendBtn();
+    } catch (_) {}
     const stop = b.classList.contains('stop') || b.dataset.action === 'stop';
     if (document.documentElement.classList.contains('hx-replying') !== stop) document.documentElement.classList.toggle('hx-replying', stop);
   }
@@ -139,6 +146,7 @@
     if (!b || b.__hxStop) return;
     b.__hxStop = true;
     new MutationObserver(stopBtn).observe(b, { attributes: true, attributeFilter: ['class', 'data-action'] });
+    setInterval(stopBtn, 1000);
     stopBtn();
   }
 

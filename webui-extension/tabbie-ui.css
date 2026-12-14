@@ -43,9 +43,10 @@ html #btnMic::before, html #btnMic::after { display: none !important; content: n
 /* send → stop while a reply is still coming: a filled, slightly rounded square on the brand button */
 html #btnSend.stop { background: var(--tb-grad-cta) !important; color: #fff !important; opacity: 1 !important; }
 /* the icon layer turns any svg in #btnSend into the send arrow, so the stop square is drawn here */
-html #btnSend.stop svg { display: none !important; }
-html #btnSend.stop::before { display: none !important; }
-html #btnSend.stop::after {
+html #btnSend.stop svg, html .composer-footer .composer-right button#btnSend.send-btn.stop > svg { display: none !important; }
+/* the arrow is gpt-look's ::before: hide it at a higher specificity than the rule that draws it */
+html #btnSend.stop::before, html body .composer-footer .composer-right button#btnSend.send-btn.stop::before { display: none !important; content: none !important; }
+html #btnSend.stop::after, html body .composer-footer .composer-right button#btnSend.send-btn.stop::after {
   content: '' !important; display: block !important; position: static !important; inset: auto !important;
   width: 13px !important; height: 13px !important; border-radius: 3.5px !important; background: currentColor !important;
   margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; opacity: 1 !important;
