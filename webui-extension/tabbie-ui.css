@@ -284,8 +284,13 @@ html .gx-dialog-input:focus { box-shadow: inset 0 0 0 1.5px #7B5CFF !important; 
     background: var(--tb-grad-cta); color: #fff; font: 600 17px/1 var(--font-ui, system-ui); box-shadow: 0 10px 26px -10px rgba(110,90,255,.7); cursor: pointer;
     transition: transform .18s var(--tb-spring); -webkit-tap-highlight-color: transparent; }
   .hx-mp-root.is-sheet .hx-mp-done:active { transform: scale(.97); }
-  .hx-mp-root.is-sheet .hx-mp-slider { height: 34px; }
+  /* --pad is half the track's height: the gradient's end is then a true circle (Auto included), and the 28px thumb
+     sits 3px inside it on every side (top, bottom and the leading edge), at every stop */
+  .hx-mp-root.is-sheet .hx-mp-slider { height: 34px; --pad: 17px; }
   .hx-mp-root.is-sheet .hx-mp-sl-thumb { top: 3px; width: 28px; height: 28px; left: calc(var(--pad) + (100% - var(--pad) * 2) * var(--i) / var(--n) - 14px); }
+  .hx-mp-root.is-sheet .hx-mp-sl-labels span { left: calc(17px + (100% - 34px) * var(--k) / 3); }
+  .hx-mp-root.is-sheet .hx-mp-sl-labels span:first-child { transform: translateX(-17px); }
+  .hx-mp-root.is-sheet .hx-mp-sl-labels span:last-child { transform: translateX(calc(-100% + 17px)); }
   .hx-mp-root.is-sheet .hx-mp-pane { padding: 4px 6px 6px; }
 }
 html main.main > .hx-il.hx-il-stack > .main-view-header .main-view-title { display: none; }

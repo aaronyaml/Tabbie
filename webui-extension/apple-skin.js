@@ -210,7 +210,9 @@
     addEventListener('touchstart', (e) => {
       if (!phone() || e.touches.length !== 1) return;
       const t = e.touches[0], el = e.target;
-      if (el.closest('input, textarea, select, [contenteditable="true"], .app-dialog-overlay, .session-item') || hScroller(el)) return;
+      // nothing that drags sideways itself (the model picker's effort slider, a file being swiped) or sits in a
+      // sheet/dialog over the page opens the drawer
+      if (el.closest('input, textarea, select, [contenteditable="true"], .app-dialog-overlay, .session-item, .hx-mp-root, .hx-mp-slider, [data-hx-noswipe], [aria-modal="true"], .gx-dialog') || hScroller(el)) return;
       const open = isOpen();
       if (!open && t.clientX < (standalone() ? 80 : 24)) return;
       g = { x: t.clientX, y: t.clientY, open, w: sb.getBoundingClientRect().width || innerWidth * 0.86, claimed: false, dx: 0, t: performance.now(), lx: t.clientX, lt: performance.now(), v: 0 };
