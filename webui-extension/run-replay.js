@@ -43,7 +43,6 @@
   }
 
   const clock = (t) => { try { return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (_) { return ''; } };
-  const stateLine = (d) => d.paused ? 'Paused' : ({ executing: 'Still working', planning: 'Still planning', done: 'Finished', failed: 'Interrupted', stopped: 'Stopped', awaiting_answer: 'Waiting for your answer', awaiting_answers: 'Waiting for your answer', awaiting_approval: 'Waiting for your approval' }[d.status] || d.status || '');
 
   function host() {
     const fly = document.querySelector('#composerWrap .composer-flyout');
@@ -107,16 +106,11 @@
         <div class="hx-replay-actions"><button type="button" class="hx-replay-btn is-primary" data-act="retry">Send again</button><button type="button" class="hx-replay-btn" data-act="close">Not now</button></div>`;
     } else {
       const n = evs.length;
-      const extra = [];
-      if (d.artifacts && d.artifacts.length) extra.push(`${d.artifacts.length} picture${d.artifacts.length === 1 ? '' : 's'} attached`);
-      if (d.question) extra.push('a question is waiting for you');
       const live = /^(executing|planning)$/.test(d.status || '') && !d.paused;
-      const latest = evs.length ? evs[evs.length - 1].text : '';
-      const sub = [stateLine(d), extra.join(', ') || latest || d.prompt || ''].filter(Boolean).join(' · ');
-      // one slim glass strip; tap it for the list of updates, × dismisses
+      // a small pill with just the count; tap it for the list of updates, × dismisses
       body = `<button type="button" class="hx-replay-head" data-act="toggle" aria-expanded="false">
           <span class="hx-replay-dot${live ? ' is-live' : ''}" aria-hidden="true"></span>
-          <span class="hx-replay-txt"><b>${n} update${n === 1 ? '' : 's'} while you were away</b><span class="hx-replay-sub">${esc(sub)}</span></span>
+          <span class="hx-replay-txt"><b>${n} update${n === 1 ? '' : 's'} while you were away</b></span>
           <span class="hx-replay-chev" aria-hidden="true">${icon('ArrowUp01Icon', 16)}</span>
         </button><button type="button" class="hx-replay-x" data-act="close" aria-label="Dismiss">${icon('Cancel01Icon', 14)}</button>
         <div class="hx-replay-more">${d.prompt ? `<p class="hx-replay-prompt">${esc(d.prompt)}</p>` : ''}

@@ -70,3 +70,14 @@ button.hx-replay-head { display: flex; align-items: center; gap: 12px; width: 10
   .hx-replay-list { max-height: 36vh; }
 }
 @media (prefers-reduced-motion: reduce) { .hx-replay-inner, .hx-replay-dot.is-live { animation: none; } }
+
+/* compact: a small pill centred above the composer (just the count), not a second composer-sized bar.
+   Opened, it grows into the list card. */
+.hx-replay:not(.is-open) { display: flex; justify-content: center; }
+.hx-replay:not(.is-open) .hx-replay-inner:not(.is-recovery) { width: max-content; max-width: calc(100% - 24px); padding: 2px 2px 2px 4px; border-radius: 999px; }
+.hx-replay:not(.is-open) button.hx-replay-head { min-height: 34px; gap: 8px; padding: 0 38px 0 10px; border-radius: 999px; }
+.hx-replay:not(.is-open) .hx-replay-txt > b { font-size: 13px; font-weight: 600; }
+.hx-replay:not(.is-open) .hx-replay-dot { width: 8px; height: 8px; }
+.hx-replay:not(.is-open) .hx-replay-x { top: 2px; right: 2px; width: 34px; height: 34px; border-radius: 50%; }
+.hx-replay:not(.is-open) .hx-replay-chev svg { width: 14px; height: 14px; }
+@media (max-width: 640px) { .hx-replay:not(.is-open) .hx-replay-txt > b { font-size: 13.5px; } }
