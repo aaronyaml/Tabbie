@@ -381,12 +381,13 @@
       + `<div class="hx-mp-list hx-mp-card">${rows}</div>`
       + effortSlider()
       + `<div class="hx-mp-card hx-mp-card-2">`
+      + `<button type="button" class="hx-mp-row hx-mp-agentsnav" data-agentsnav><span class="hx-mp-tile">${icon('SlidersHorizontalIcon', 17)}</span>`
+      + `<span class="hx-mp-text"><span class="hx-mp-name">Agents &amp; behaviour</span><span class="hx-mp-desc">${esc(sum)}</span></span>`
+      + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>`
       + `<button type="button" class="hx-mp-row hx-mp-add" data-manage><span class="hx-mp-tile">${icon('Add01Icon', 17)}</span>`
       + `<span class="hx-mp-text"><span class="hx-mp-name">More models</span><span class="hx-mp-desc">DeepSeek, Kimi, GLM, OpenRouter, Ollama…</span></span>`
       + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button>`
-      + `<button type="button" class="hx-mp-row hx-mp-agentsnav" data-agentsnav><span class="hx-mp-tile">${icon('SlidersHorizontalIcon', 17)}</span>`
-      + `<span class="hx-mp-text"><span class="hx-mp-name">Agents &amp; behaviour</span><span class="hx-mp-desc">${esc(sum)}</span></span>`
-      + `<span class="hx-mp-go">${icon('ArrowRight01Icon', 15)}</span></button></div>`
+      + `</div>`
       + (notice ? noteHtml() : '')
       + `<button type="button" class="hx-mp-done" data-done>Done</button>`;
   }
@@ -619,6 +620,9 @@
       if (k === focused) i.focus({ preventScroll: true });
     });
     if (worker && worker.cworker) setWorker(c, worker.cworker);
+    // four slots: step 1 | one of steps 2, 3, 4 | step 5 | step 6. Lay out the right one BEFORE fit():
+    // measuring a pane that is still display:none reads 0 and collapses the frame to a sliver.
+    [b, c, d].forEach((p, i) => { p.classList.toggle('is-off', sub !== i + 2); });
     fit();
     // panes are the scrollers: put back where each was (a pane's own scroll survives a repaint)
     panes.forEach((p, i) => {
@@ -627,8 +631,6 @@
       if (l) l.scrollTop = scrolls[i][1];
     });
     panes.forEach((p, i) => { p.inert = step !== i + 1; });
-    // four slots: step 1 | one of steps 2, 3, 4 | step 5 | step 6
-    [b, c, d].forEach((p, i) => { p.classList.toggle('is-off', sub !== i + 2); });
     track.style.transform = depth(step) ? `translateX(-${depth(step) * 25}%)` : '';
   }
   // Agents & behaviour: update the switches in place (aria-checked / is-on / disabled) instead of redrawing

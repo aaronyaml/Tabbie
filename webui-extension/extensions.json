@@ -363,10 +363,10 @@
       "id": "model-picker",
       "name": "Model picker",
       "scripts": [
-        "model-picker.js?v=38"
+        "model-picker.js?v=39"
       ],
       "stylesheets": [
-        "model-picker.css?v=19"
+        "model-picker.css?v=20"
       ]
     },
     {

@@ -165,7 +165,6 @@
 .hx-mp-search { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--hx-text); font: 400 14px/1 var(--font-ui); }
 .hx-mp-list.is-long { max-height: min(52vh, 440px); overflow-y: auto; overscroll-behavior: contain; }
 .is-sheet .hx-mp-list.is-long { max-height: 50vh; }
-.hx-mp-add .hx-mp-tile { background: transparent; box-shadow: inset 0 0 0 1px var(--hx-hair); color: var(--hx-text-2); }
 .hx-mp-group { margin: 8px 10px 4px; font: 600 11px/1.2 var(--font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--hx-text-2); }
 .hx-mp-provlist .hx-mp-row { min-height: 48px; }
 .hx-mp-provlist .hx-mp-name { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; }

@@ -97,12 +97,12 @@ def flow(tag):
     js("localStorage.clear()")
     cdp("Page.reload"); time.sleep(2.5)
     cdp("Page.bringToFront")  # a background headless tab gets no animation frames (the panel opens on one)
-    check(state()["chip"] == "Opus Latest", f"{tag}: chip starts on Opus Latest")
+    check(state()["chip"] == "Opus", f"{tag}: chip starts on Opus")
     click("#hxModelChip"); st = state()
     check(st["open"] and st["step"] == 1 and names(st)[:2] == ["Anthropic", "OpenAI"], f"{tag}: chip opens the provider list as before")
     shot(f"mp-{tag}-1-providers")
     click(pane('[data-provider="anthropic"]')); st = state()
-    want = [m["name"] for m in CAT["anthropic"]["models"] if m.get("latest")] + ["More"]
+    want = [m["name"].removesuffix(" Latest") for m in CAT["anthropic"]["models"] if m.get("latest")] + ["More"]
     check(st["step"] == 2 and st["inView"] and names(st) == want, f"{tag}: Anthropic shows only the latest rows + More: {names(st)}")
     check(not any(r["name"].endswith(("5.5", "5.2", "5.1")) for r in st["rows"]), f"{tag}: no pinned versions on the provider page")
     shot(f"mp-{tag}-2-anthropic")
@@ -132,7 +132,7 @@ def flow(tag):
     key("Escape"); check(state()["step"] == 2, f"{tag}: Escape from families goes to the provider page")
     key("ArrowLeft"); check(state()["step"] == 1, f"{tag}: ArrowLeft goes back to providers")
     click(pane('[data-provider="openai"]')); st = state()
-    want = [m["name"] for m in CAT["openai"]["models"] if m.get("latest")] + ["More"]
+    want = [m["name"].removesuffix(" Latest") for m in CAT["openai"]["models"] if m.get("latest")] + ["More"]
     check(st["step"] == 2 and names(st) == want, f"{tag}: OpenAI shows the latest rows + More: {names(st)}")
     shot(f"mp-{tag}-6-openai")
     click(pane("[data-more]")); click(pane('[data-family="sol"]')); st = state()
@@ -141,7 +141,7 @@ def flow(tag):
     shot(f"mp-{tag}-7-sol-versions")
     click(pane("[data-back]")); click(pane("[data-back]"))
     click(pane('[data-model="gpt-sol-latest"]')); time.sleep(0.3)
-    st = state(); check(not st["open"] and st["chip"] == "GPT Sol Latest", f"{tag}: picking GPT Sol Latest from the provider page still works")
+    st = state(); check(not st["open"] and st["chip"] == "GPT Sol", f"{tag}: picking GPT Sol from the provider page still works")
     click("#hxModelChip"); click(pane('[data-provider="openai"]')); st = state()
     check([r for r in st["rows"] if r["name"] == "More"][0]["desc"] == "Pick a specific version", f"{tag}: More row back to neutral with a latest pick")
     key("Escape"); key("Escape"); check(not state()["open"], f"{tag}: Escape twice closes")
@@ -155,25 +155,54 @@ def newchat(tag):
     js("window.S={session:{session_id:'abcdef123456'}}"); time.sleep(1.5)
     js("window.__posts=[]")
     click("#hxModelChip"); click(pane('[data-provider="openai"]')); click(pane('[data-model="gpt-sol-latest"]')); time.sleep(0.5)
-    check(state()["chip"] == "GPT Sol Latest", f"{tag}: picking GPT Sol Latest in a chat shows it")
+    check(state()["chip"] == "GPT Sol", f"{tag}: picking GPT Sol in a chat shows it")
     posts = js("window.__posts")
     check(any(p.get("id") == "abcdef123456" and p.get("model") == "gpt-sol-latest" for p in posts) and not any(p.get("default") for p in posts),
           f"{tag}: the chat's pick is saved for that chat only {posts}")
     check("sol" not in (js("localStorage.getItem('hx-new-chat-model')") or ""), f"{tag}: the new-chat default is untouched")
     js("window.S.session=null")
     for _ in range(30):
-        if state()["chip"] == "Opus Latest": break
+        if state()["chip"] == "Opus": break
         time.sleep(0.2)
-    check(state()["chip"] == "Opus Latest", f"{tag}: a new chat starts back on the default model ({state()['chip']})")
+    check(state()["chip"] == "Opus", f"{tag}: a new chat starts back on the default model ({state()['chip']})")
+
+def subpages(tag):
+    # every sub-page opens at its full height, whichever sub-page was open last (the frame was once
+    # measured while the new page was still display:none and collapsed to a sliver)
+    js("localStorage.clear()")
+    cdp("Page.reload"); time.sleep(2.5); cdp("Page.bringToFront")
+    def reopen():
+        # close (a tap outside) and open again on step 1, as the user does
+        js("document.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); time.sleep(0.5)
+        click("#hxModelChip")
+    def frame_h(): return js("document.querySelector('.hx-mp-frame').getBoundingClientRect().height")
+    click("#hxModelChip"); st = state()
+    order = names(st)
+    check(order.index("More models") == order.index("Agents & behaviour") + 1, f"{tag}: More models sits under Agents & behaviour: {order}")
+    bg = js("getComputedStyle(document.querySelector('.hx-mp-add .hx-mp-tile')).backgroundColor")
+    ref = js("getComputedStyle(document.querySelector('.hx-mp-agentsnav .hx-mp-tile')).backgroundColor")
+    check(bg == ref and bg not in ("transparent", "rgba(0, 0, 0, 0)"), f"{tag}: the + tile has the same background as the others ({bg} vs {ref})")
+    for sel, nxt in (("[data-manage]", '[data-provider="anthropic"]'), ("[data-agentsnav]", "[data-manage]"),
+                     ('[data-provider="openai"]', "[data-agentsnav]"), ("[data-manage]", '[data-provider="openai"]')):
+        click(pane(sel)); time.sleep(0.4); h = frame_h()
+        check(h > 120, f"{tag}: {sel} opens at full height ({h:.0f}px)")
+        click(pane("[data-back]"))
+        click(pane(nxt)); time.sleep(0.4); h = frame_h()
+        check(h > 120, f"{tag}: {nxt} after {sel} opens at full height ({h:.0f}px)")
+        reopen()
+    shot(f"mp-{tag}-8-subpage-height")
+    js("document.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); time.sleep(0.5)
 
 new_tab(URL); wait_for_load(); time.sleep(1)
 cdp("Page.addScriptToEvaluateOnNewDocument", source="window.__jsErrs=[];addEventListener('error',e=>__jsErrs.push(String(e.message)))")
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=860, deviceScaleFactor=2, mobile=False)
 flow("desktop")
 newchat("desktop")
+subpages("desktop")
 cdp("Emulation.setDeviceMetricsOverride", width=430, height=932, deviceScaleFactor=3, mobile=True)
 cdp("Emulation.setSafeAreaInsetsOverride", insets={"top": 59, "bottom": 34, "left": 0, "right": 0})
 flow("iphone")
+subpages("iphone")
 cdp("Page.close")
 print("RESULT", "FAILED: " + "; ".join(fails) if fails else "ALL PASSED")
 '''
