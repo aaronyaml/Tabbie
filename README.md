@@ -949,6 +949,9 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
 - **While you were away**: workers run on your Mac, so closing the app or losing signal never stops them.
   When a phone or another browser comes back, a small centred pill above the composer (dot, count) expands
   into the updates it missed, in order with their times, plus pictures and any question waiting for you.
+- **Hooked back up by itself**: if a chat loses its turn while the worker is still going (a limit or a
+  dropped connection on the hub's side), Tabbie reconnects the chat to that same run after about 30 seconds, no
+  message needed. Anything you type meanwhile goes to that run, and its reply is shown even if it finished unseen.
 - **Recovery after a restart**: each Claude run keeps a checkpoint (its session, every step and whether it
   finished). If Tabbie restarts mid-run, the chat resumes that same session, once, and the worker is told
   which actions started but never reported back so it checks them before redoing anything. A run that

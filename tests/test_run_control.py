@@ -316,7 +316,8 @@ def test_restart_mid_run_records_what_finished_what_is_uncertain_and_resumes_onc
     monkeypatch.setattr(cc, "_limit_block", lambda *a, **k: None)
     out = json.loads(cc._tool_claude_execute({"request_id": r.id}))
     again = json.loads(cc._tool_claude_execute({"request_id": r.id}))
-    assert out["ok"] and len(calls) == 1 and "already" in again["error"]  # one run, no double charge
+    # one run, no double charge: until the chat has shown the reply, asking again hands over the same one
+    assert out["ok"] and len(calls) == 1 and again == out
     prompt, kw = calls[0]
     assert kw["resume_session"] == "sess-9"                  # the same session: finished model calls not redone
     assert "gh release create v1.2" in prompt and "may or may not have happened" in prompt

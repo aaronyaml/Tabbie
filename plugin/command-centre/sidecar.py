@@ -183,6 +183,7 @@ def _request_row(rid: str) -> dict:
     if summary:
         summary["waiting"] = any(a.get("status") == "waiting" for a in ags)
     return {"id": rid, "status": req.get("status"), "route": req.get("route"), "created": req.get("created"),
+            "attached_at": (common.read_json(common.REQUESTS_DIR / rid / "attached.json", {}) or {}).get("at"),
             "session_id": req.get("session_id"), "prompt": agents._short(req.get("original_prompt"), 120),
             "summary": summary, "agents_list": ags,
             "questions": question_rounds(req), "changes": req.get("changes"), **narration_of(rid, data, req)}
@@ -371,7 +372,7 @@ def session_messages(sid: str, limit: int = 40) -> list[dict]:
     idx = common.read_json(agents.AGENTS_INDEX_DIR / f"{agents._safe(sid)}.json", None) or {"requests": {}}
     out: list[dict] = []
     for rid in sorted(idx["requests"], reverse=True):
-        out = [{**m, "request_id": rid} for m in runctl.inbox_messages(rid)] + out
+        out = [{**m, "request_id": rid} for m in runctl.inbox_messages(rid) if m.get("via") != "chat"] + out
         if len(out) >= limit:
             break
     return out[-limit:]

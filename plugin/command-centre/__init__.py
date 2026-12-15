@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import executor_choice, limits_gate, model_value, prep, projects, providers, questions, review, routing_policy, runctl, worker_profile
+from . import executor_choice, limits_gate, model_value, prep, projects, providers, questions, reattach, review, routing_policy, runctl, worker_profile
 from .agents import AgentRun, attach_docs, strip_attach
 from .attachments import Manifest, find_candidates, kind_of
 from .common import REQUESTS_DIR, STATE_DIR, load_config, log_decision, read_json, write_json
@@ -349,11 +349,13 @@ def _on_transform_llm_output(response_text=None, session_id: str = "", **kwargs)
             used.add((m.group(1), m.group(2)))
             return body
         new = _REPLY_RX.sub(sub, response_text)
+        _mark_shown({rid for rid, _ in used})
         for rid, tok in pending:  # the hub dropped the placeholder: the reply is still shown
             if (rid, tok) in used:
                 continue
             try:
                 new = new.rstrip() + "\n\n" + (REQUESTS_DIR / rid / f"reply-{tok}.md").read_text(encoding="utf-8").rstrip()
+                _mark_shown({rid})
             except OSError:
                 pass
         return new if new != response_text else None
@@ -368,6 +370,22 @@ def _on_transform_llm_output(response_text=None, session_id: str = "", **kwargs)
 
 _JOBS: dict[str, dict] = {}
 _JOBS_LOCK = threading.Lock()
+# Finished runs whose reply the chat hasn't shown yet: {rid: {session_id, result}}. Normally emptied seconds
+# later; if the chat's turn was lost, reattach.Keeper starts a new one that shows it.
+_UNSHOWN: dict[str, dict] = {}
+
+
+def _mark_shown(rids) -> None:
+    with _JOBS_LOCK:
+        for rid in rids:
+            _UNSHOWN.pop(rid, None)
+
+
+def _open_runs() -> list[tuple[str, str]]:
+    """(session, request) of every run still going or not shown yet, oldest first. Not ones you stopped."""
+    with _JOBS_LOCK:
+        runs = {rid: j["session_id"] for rid, j in [*_JOBS.items(), *_UNSHOWN.items()]}
+    return [(sid, rid) for rid, sid in sorted(runs.items()) if not (REQUESTS_DIR / rid / providers.STOP_MARKER).exists()]
 
 
 class _FeedHolder:
@@ -400,33 +418,53 @@ class _FeedHolder:
 
 
 def _early_start(r: Request, cfg: dict) -> None:
-    if not (cfg.get("executor", {}) or {}).get("early_start", False):
-        return
+    if (cfg.get("executor", {}) or {}).get("early_start", False) and _start_job(r):
+        log_decision(event="early_start", request=r.id)
+
+
+def _start_job(r: Request, **kw) -> bool:
+    """Run the request on its own thread, so it doesn't depend on the chat turn that asked for it."""
     with _JOBS_LOCK:
         if r.id in _JOBS:
-            return
+            return False
         job = {"done": threading.Event(), "result": None, "feed": _FeedHolder(), "session_id": r["session_id"],
-               "started": time.time(), "attached": False}
+               "started": time.time(), "attached": False, "waiter": None}
         _JOBS[r.id] = job
 
     def go():
         try:
-            job["result"] = _execute(Request(r.id), feed=job["feed"])
+            _wait_for_earlier(r.data.get("after"))
+            job["result"] = _execute(Request(r.id), feed=job["feed"], **kw)
         except Exception as exc:
             log_decision(event="early_start_failed", request=r.id, error=repr(exc)[:300])
             job["result"] = {"request_id": r.id, "ok": False, "error": f"worker failed to start: {exc!r}"}
         finally:
+            if r["session_id"]:
+                with _JOBS_LOCK:
+                    _UNSHOWN[r.id] = {"session_id": r["session_id"], "result": job["result"]}
             job["done"].set()
     threading.Thread(target=go, daemon=True, name=f"cc-early-{r.id}").start()
-    log_decision(event="early_start", request=r.id)
+    return True
+
+
+def _wait_for_earlier(rid: str | None) -> None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(rid or "")
+    if job:
+        job["done"].wait()
 
 
 def _attach_job(rid: str):
-    """The early-started job's result, waiting for it with this tool call's live feed. None = no job."""
+    """The running job's result, waiting for it with this tool call's live feed (or the result of one that
+    finished before the chat could show it). None = no job. A later call takes over from an earlier one
+    whose turn was lost."""
+    me = object()
     with _JOBS_LOCK:
         job = _JOBS.get(rid)
         if job:
-            job["attached"] = True
+            job["attached"], job["waiter"] = True, me
+        elif rid in _UNSHOWN:
+            return _UNSHOWN[rid]["result"]
     if not job:
         return None
     feed = _live_feed()
@@ -434,8 +472,93 @@ def _attach_job(rid: str):
         job["feed"].attach(feed)
     job["done"].wait()
     with _JOBS_LOCK:
-        _JOBS.pop(rid, None)
+        if job["waiter"] is me:
+            _JOBS.pop(rid, None)
     return job["result"]
+
+
+def _run_job(r: Request, **kw) -> dict:
+    _start_job(r, **kw)
+    return _attach_job(r.id)
+
+
+def _load_lost_replies() -> None:
+    """After a restart: replies that finished but never reached their chat go back on the list."""
+    home = Path(os.environ.get("HERMES_WEBUI_STATE_DIR") or Path.home() / ".hermes" / "webui").expanduser()
+    for x in reattach.lost_replies(REQUESTS_DIR, home / "sessions"):
+        r = Request(x["request_id"])
+        with _JOBS_LOCK:
+            _UNSHOWN.setdefault(r.id, {"session_id": x["session_id"], "result": {
+                "request_id": r.id, "ok": True, "route": _route_line(r), "reply": f"[[cc:reply {r.id}:{x['token']}]]",
+                "note": "Reply with the `route` line, a blank line, then the `reply` line EXACTLY as written, "
+                        "alone on its line. Write nothing else."}})
+        log_decision(event="lost_reply_found", request=r.id)
+
+
+_KEEPER_ON = threading.Event()
+
+
+def _keep_attached() -> None:
+    """Thread: hook a chat back up to its run when the turn showing it was lost (WebUI process only)."""
+    keeper, loaded = reattach.Keeper(_open_runs, log=log_decision), False
+    while True:
+        time.sleep(reattach.TICK_S)
+        try:
+            if not reattach.WebUI.here():
+                continue
+            if not loaded:
+                loaded = True
+                _load_lost_replies()
+            keeper.tick()
+        except Exception as exc:
+            log_decision(event="reattach_failed", error=repr(exc)[:300])
+
+
+def _route_earlier(session_id: str, text: str, user_message):
+    """This chat's earlier run is still going (or finished unseen) and its turn is gone: the message goes to
+    that run and the reply is that run's, instead of queueing a second one behind it. None = route as usual."""
+    asked = reattach.parse(text)
+    mine = [r for s, r in _open_runs() if s == session_id and asked in (None, r)]
+    with _JOBS_LOCK:
+        going = {x for x in mine if x in _JOBS and not _JOBS[x]["done"].is_set()}
+    rid = next((x for x in mine if x in going), mine[0] if mine else None)
+    if not rid:
+        return (f"{TAG} That run's reply is already in the chat. Reply with exactly: \"All caught up.\" "
+                "Do not call any tools.") if asked else None
+    r = Request(rid)
+    if not r.exists:
+        return None
+    running = rid in going
+    resent = running and (r.data.get("raw_message") or "").strip() == text  # the same message sent again
+    if not asked and not resent:
+        kind, words = runctl.classify(text, paused=runctl.is_paused(rid))
+        if runctl.is_continue(text):
+            runctl.resume(rid)
+        elif not running or classify(text, load_config()).forced:
+            return None
+        elif kind == "cancel":
+            _stop_worker(rid, "you")
+        elif (isinstance(user_message, list) and any(isinstance(p, dict) and p.get("type") not in ("text", "input_text")
+                                                     for p in user_message)) or not runctl.tell(rid, words):
+            return None  # pictures, or a worker that can't take messages mid-run: a new request, after this one
+    try:
+        write_json(r.dir / "attached.json", {"at": time.time()})  # the chat shows the live run under this turn
+    except OSError:
+        pass
+    log_decision(event="reattached", request=rid, by="tabbie" if asked else "message", running=running)
+    return _directive_execute(r)
+
+
+def _stop_worker(rid: str, by: str) -> None:
+    d = REQUESTS_DIR / rid
+    try:
+        (d / providers.STOP_MARKER).write_text(json.dumps({"at": time.time(), "by": by}), encoding="utf-8")
+    except OSError:
+        pass
+    pid = (read_json(d / "live.json", {}) or {}).get("pid")
+    if isinstance(pid, int) and pid > 1:
+        procutil.stop(pid)
+    runctl.continue_if_paused(rid)
 
 
 def _key_has_session(session_key, sid: str) -> bool:
@@ -452,14 +575,7 @@ def _on_agent_loop_stopped(session_key: str = "", **kwargs):
             jobs = [(rid, j) for rid, j in _JOBS.items() if not j["attached"] and not j["done"].is_set()
                     and j["session_id"] and _key_has_session(session_key, j["session_id"])]
         for rid, j in jobs:
-            d = REQUESTS_DIR / rid
-            try:
-                (d / providers.STOP_MARKER).write_text(json.dumps({"at": time.time(), "by": "hub stop"}), encoding="utf-8")
-            except OSError:
-                pass
-            pid = (read_json(d / "live.json", {}) or {}).get("pid")
-            if isinstance(pid, int) and pid > 1:
-                procutil.stop(pid)
+            _stop_worker(rid, "hub stop")
             log_decision(event="early_start_cancelled", request=rid)
     except Exception:
         pass
@@ -484,6 +600,11 @@ def _lift_hub_deadline(name: str) -> None:
 def _on_api_request(**kw):
     """P0 observer: the hub's own calls (size, tools, latency, usage) into decisions.jsonl."""
     try:
+        if int(kw.get("api_call_count") or 0) > 1:  # the hub is reading the tool's answer: short notices (no
+            sid = str(kw.get("session_id") or "")   # saved reply to wait for) count as shown
+            with _JOBS_LOCK:
+                read = [k for k, v in _UNSHOWN.items() if v["session_id"] == sid and not (v["result"] or {}).get("reply")]
+            _mark_shown(read)
         log_decision(event="hub_api", model=kw.get("model"), call=kw.get("api_call_count"),
                      tools=kw.get("tool_count"), approx_in=kw.get("approx_input_tokens"),
                      chars=kw.get("request_char_count"), session=str(kw.get("session_id") or "")[:60])
@@ -914,6 +1035,8 @@ def _route_turn(session_id: str, user_message, history=None):
     except Exception:
         pass
     write_json(STATE_DIR / "last_session.json", {"session_id": session_id, "at": time.time()})
+    if reattach.parse(text):
+        return _route_earlier(session_id, text, user_message)
     st0 = session_state(session_id)
     if text.startswith(f"{TAG}-resume") or (st0.get("takeover") and text.lower() in ("continue", "go", "resume")):
         limited = [d for d in (read_json(f, {}) for f in sorted(REQUESTS_DIR.glob("*/request.json"))[-20:])
@@ -950,6 +1073,10 @@ def _route_turn(session_id: str, user_message, history=None):
     cfg = load_config()
     st = session_state(session_id)
     overridden = classify(text, cfg).forced
+
+    earlier = _route_earlier(session_id, text, user_message)
+    if earlier:
+        return earlier
 
     # 0) a worker (Claude / Astra executor) asked the user a question: this message is the answer
     answered = _route_answer(session_id, st, text, overridden)
@@ -1066,7 +1193,10 @@ def _route_turn(session_id: str, user_message, history=None):
         r["project_id"] = registry_project["id"]
     if extra_dirs:
         r["extra_dirs"] = extra_dirs
-    if registry_project or extra_dirs:
+    after = next((rid for s, rid in reversed(_open_runs()) if s == session_id), None)
+    if after:  # this chat's run is still going and can't take the message: start when it ends
+        r["after"] = after
+    if registry_project or extra_dirs or after:
         r.save()
     added = Manifest(r.dir).ingest(user_message, cfg.get("attachments", {}) or {})
     log_decision(event="routed", request=r.id, route=decision.route, reason=decision.reason,
@@ -1921,16 +2051,16 @@ def _tool_claude_execute(params, **kwargs):
     if not r.exists:
         return json.dumps({"ok": False, "error": "unknown request_id"})
     if r["status"] == "answered":
-        return json.dumps(_execute(r))
+        return json.dumps(_run_job(r))
     if r["status"] == "resuming":  # continue the interrupted Claude session (its model, not the chat's pick)
         rec = r.data.get("recovery_resume") or {}
-        return json.dumps(_execute(r, force={"provider": "anthropic", "model": rec.get("model") or executor_choice.DEFAULT["model"]}))
+        return json.dumps(_run_job(r, force={"provider": "anthropic", "model": rec.get("model") or executor_choice.DEFAULT["model"]}))
     if r["route"] == ASTRA and r["status"] != "approved":
         return json.dumps({"ok": False, "error": f"request {r.id} is on the planning route and not "
                            f"approved (status={r['status']}). Execution refused."})
     if r["status"] in ("executing", "done"):
         return json.dumps({"ok": False, "error": f"request already {r['status']}", "result": r["result"]})
-    return json.dumps(_execute(r))
+    return json.dumps(_run_job(r))
 
 
 def _cmd_takeover(raw_args: str = "", session_id: str = "", session_key: str = "", **kwargs):
@@ -2110,7 +2240,7 @@ def _tool_execute_approved(params, **kwargs):
     r["brief"] = data["brief_markdown"]
     r.write_text("brief.md", r["brief"])
     r.save()
-    out = _execute(r)
+    out = _run_job(r)
     out["changed_points"] = data.get("changed_points", [])
     out["specialists_planned"] = data.get("specialists", [])
     out["brief_path"] = str(r.dir / "brief.md")
@@ -2249,6 +2379,10 @@ def register(ctx):
                          description="Toggle Codex takeover (executes instead of Claude) for this session")
     ctx.register_command("cc", _cmd_cc, description="Command Centre: status, project, cancel, route, planner",
                          args_hint="[status|project <name>|projects|cancel|route <text>|planner]")
+
+    if not _KEEPER_ON.is_set():
+        _KEEPER_ON.set()
+        threading.Thread(target=_keep_attached, daemon=True, name="tabbie-keep-attached").start()
 
     def _ensure_services():
         # A service added by an update (e.g. the cc-sidecar on installs older than it) gets installed

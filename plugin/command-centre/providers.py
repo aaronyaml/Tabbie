@@ -861,7 +861,7 @@ class WorkerSlot:
         self.key = "".join(c if c.isalnum() else "-" for c in (session_key or ""))[:80]
         self.fh = self.session_fh = None
 
-    def _take(self, path: Path, deadline: float):
+    def _take(self, path: Path, deadline: float | None):
         while True:
             fh = open(path, "w", encoding="utf-8")
             try:
@@ -869,17 +869,16 @@ class WorkerSlot:
                 return fh
             except BlockingIOError:
                 fh.close()
-            if time.time() > deadline:
+            if deadline is not None and time.time() > deadline:
                 return None
             time.sleep(3)
 
     def __enter__(self):
         LOCKS_DIR.mkdir(parents=True, exist_ok=True)
+        if self.key:  # this conversation's own queue: however long its earlier job takes (the lock goes with
+            # that process, so a crashed one never holds it)
+            self.session_fh = self._take(LOCKS_DIR / f"claude-session-{self.key}.lock", None)
         deadline = time.time() + self.wait
-        if self.key:  # this conversation's own queue
-            self.session_fh = self._take(LOCKS_DIR / f"claude-session-{self.key}.lock", deadline)
-            if self.session_fh is None:
-                raise TimeoutError("this conversation is still running an earlier Claude job")
         while True:  # machine-wide cap
             for i in range(self.max):
                 fh = open(LOCKS_DIR / f"claude-worker-{i}.lock", "w", encoding="utf-8")

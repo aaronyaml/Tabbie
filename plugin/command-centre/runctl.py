@@ -26,6 +26,7 @@ import os
 import re
 import signal
 import time
+import uuid
 from pathlib import Path
 
 from . import common
@@ -494,6 +495,32 @@ def inbox_messages(rid: str) -> list[dict]:
             state = "missed"
         out.append({**m, "state": state, **({"read_at": ack.get("at")} if ack else {})})
     return out
+
+
+def is_continue(text: str) -> bool:
+    return bool(_RESUME.match((text or "").strip()))
+
+
+def tell(rid: str, text: str, wait: float = 8.0) -> bool:
+    """Give a typed chat message to the run that is already going. True = the worker has it. Marked `via: chat`:
+    the chat already shows it as a normal message, so it isn't listed again as one sent mid-run."""
+    d = _dir(rid)
+    live = common.read_json(d / "live.json", {}) or {}
+    if not live.get("open") or not live_pid(rid) or not procutil.alive(live_pid(rid)):
+        return False
+    mid = uuid.uuid4().hex[:12]
+    with (d / "inbox.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"id": mid, "text": text, "mode": "queue", "at": time.time(), "via": "chat"}) + "\n")
+    log_event(rid, "steer", f"You steered: {text}", mode="queue", message_id=mid)
+    if is_paused(rid):
+        resume(rid)
+    end = time.time() + wait
+    while time.time() < end:
+        if any(a.get("id") == mid for a in _jsonl(d / "inbox-acks.jsonl")):
+            return True
+        time.sleep(0.2)
+    # not read: it finished meanwhile (take the message back), or it's slow and will still read it
+    return claim_missed(rid, mid) is None
 
 
 def claim_missed(rid: str, mid: str) -> dict | None:

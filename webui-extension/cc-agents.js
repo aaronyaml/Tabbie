@@ -103,7 +103,7 @@
   const REQ_END = { done: 'done', failed: 'stopped', cancelled: 'stopped', stopped: 'stopped' };
   const settle = (a, st) => (a.status === 'running' && REQ_END[st] ? Object.assign({}, a, { status: REQ_END[st] }) : a);
   const settled = (j) => { (j.requests || []).forEach((r) => { if (r.agents_list) r.agents_list = r.agents_list.map((a) => settle(a, r.status)); }); return j; };
-  const allAgents = () => (data ? data.requests.flatMap((r) => (r.agents_list || []).map((a) => Object.assign({ request: r.id, reqStatus: r.status, paused: !!r.paused }, a))) : []);
+  const allAgents = () => (data ? data.requests.flatMap((r) => (r.agents_list || []).map((a) => Object.assign({ request: r.id, reqStatus: r.status, paused: !!r.paused, attached: r.attached_at || 0 }, a))) : []);
 
   // ── formatting ──────────────────────────────────────────────────────────
   function fmtTokens(n) {
@@ -222,8 +222,10 @@
 
   function renderBlocks() {
     const agents = allAgents();
-    for (const w of turnWindows()) {
-      const list = agents.filter((a) => a.started >= w.start - 1 && a.started < w.end);
+    const wins = turnWindows();
+    for (const [i, w] of wins.entries()) {
+      // a run the chat was hooked back up to (its first turn was lost) shows once, under the newest turn
+      const list = agents.filter((a) => { const t = Math.max(a.started, a.attached); return t >= w.start - 1 && t < w.end && !(a.attached && wins[i + 1] && wins[i + 1].start === w.start); });
       let el = w.row.querySelector(':scope .hx-agents');
       if (!list.length) { if (el) el.remove(); continue; }
       const host = w.row.querySelector('.assistant-turn-blocks') || w.row;
