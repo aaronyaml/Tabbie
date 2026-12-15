@@ -259,3 +259,57 @@ def test_execute_attaches_delegate_only_when_allowed(tmp_path, monkeypatch):
     monkeypatch.setenv("TABBIE_LINKED", "claude,codex")
     cc._execute(request("three", project=proj))
     assert calls[-1]["delegate"] is None
+
+
+# ---- a usage limit on the other side: a fresh agent on the caller's own side does the part -------
+
+def _gates(dm, monkeypatch, blocked):
+    _agents().save(["claude", "codex"], takeover=True)
+    gate = dm.limits_gate
+    monkeypatch.setattr(gate, "check", lambda agent, *a, **k: gate.Gate(
+        agent, "blocked" if agent in blocked else "ok", message=f"{agent} is at 100% of its 5-hour window"))
+
+
+def _claude_ok(cmd, text="LGTM"):
+    return 0, json.dumps({"type": "result", "result": text, "usage": {}}) + "\n", ""
+
+
+def test_codex_at_its_limit_hands_the_part_to_a_fresh_claude(dm, monkeypatch):
+    _gates(dm, monkeypatch, {"codex"})
+    cmds = []
+    ok, text = dm.Delegator(runner=lambda cmd, **k: cmds.append(cmd) or _claude_ok(cmd)).call(
+        {"task": "review the diff", "why": "independent", "mode": "read"})
+    assert ok and "LGTM" in text and "did this part instead" in text and "don't wait" in text, text
+    assert len(cmds) == 1 and cmds[0][0].endswith("claude") and cmds[0][cmds[0].index("--model") + 1] == "claude-opus-5-5"
+    assert "--resume" not in cmds[0]  # a separate agent, not the caller's own session
+    note = json.loads((dm.RDIR / "notes.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert note["kind"] == "delegate_switched" and "Opus 5.5" in note["note"]
+
+
+def test_codex_hitting_its_limit_midway_switches_too_but_other_errors_do_not(dm, monkeypatch):
+    _gates(dm, monkeypatch, set())
+    msg, prompts = ["You've hit your usage limit. Try again at 6:42 PM."], []
+
+    def run(cmd, stdin=None, **k):
+        prompts.append(stdin)
+        if len(prompts) % 2:
+            return 1, json.dumps({"type": "turn.failed", "error": {"message": msg[0]}}) + "\n", ""
+        return _claude_ok(cmd, "finished it")
+    ok, text = dm.Delegator(runner=run).call({"task": "x", "why": "y", "mode": "write"})
+    assert ok and "finished it" in text and len(prompts) == 2 and "git diff" in prompts[1], text
+    prompts.clear(); msg[0] = "stream disconnected"
+    ok, text = dm.Delegator(runner=run).call({"task": "x", "why": "y", "mode": "read"})
+    assert not ok and len(prompts) == 1
+
+
+def test_no_stand_in_when_takeover_is_off(dm, monkeypatch):
+    _gates(dm, monkeypatch, {"codex"})
+    _agents().save(["claude", "codex"], takeover=False)
+    ok, text = dm.Delegator(runner=lambda *a, **k: pytest.fail("must not run")).call({"task": "x", "why": "y", "mode": "read"})
+    assert not ok and "Do this part yourself" in text
+
+
+def test_worker_rules_say_a_limit_is_never_waited_out(dm):
+    for provider in ("claude", "codex"):
+        rules = dm.providers.worker_rules(provider, dynamic=True, step_commits=False, uat=False, writing=False)
+        assert "A usage limit never means waiting" in rules and "Never wait for a reset" in rules

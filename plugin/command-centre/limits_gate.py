@@ -26,14 +26,16 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .flockcompat import fcntl
 from .common import STATE_DIR, load_config, log_decision, read_json, write_json
 
 CACHE_FILE = STATE_DIR / "limits_cache.json"
+HITS_FILE = Path(os.environ.get("TABBIE_HITS_FILE") or STATE_DIR / "limits_hits.json")
 CACHE_TTL = 60
+HIT_S = 15 * 60  # a run was refused but nothing says until when
 STALE_S = 15 * 60
 LABEL = {"claude": "Claude", "codex": "Codex"}
 _LIMITS_INIT = Path(__file__).resolve().parents[1] / "limits" / "__init__.py"
@@ -86,6 +88,7 @@ class Gate:
     resets_at: float | None = None
     message: str = ""
     details: list[dict] = field(default_factory=list)
+    free_at: float | None = None     # when every full window has reset (resets_at: the fullest one only)
 
     @property
     def blocked(self) -> bool:
@@ -148,6 +151,61 @@ def applicable(agent: str, rows_: list[dict], model: str | None = None) -> list[
     return out
 
 
+_CLOCK = re.compile(r"(?:resets?|try again|available again)\s*(?:at|on)?\s*(?:(\w{3})\w*\s+(\d{1,2})(?:st|nd|rd|th)?,?"
+                    r"(?:\s+\d{4})?\s*(?:at|,)?\s*)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m", re.I)
+_IN = re.compile(r"(?:resets?|try again|available again)\s+in\s+((?:\d+\s*(?:d|h|m|s)[a-z]*[\s,and]*)+)", re.I)
+_EPOCH = re.compile(r"\b(1[6-9]\d{8}|2\d{9})\b")
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+
+
+def parse_reset(text: str, now: float | None = None) -> float | None:
+    """The reset time a refusal names: "try again at 6:42 PM", "resets 3pm", "resets Dec 19 at 11am",
+    "try again in 2 hours 5 minutes", or a raw epoch. None when it names none."""
+    now = time.time() if now is None else now
+    text = str(text or "")
+    if m := _EPOCH.search(text):
+        at = float(m.group(1))
+        return at if now < at < now + 32 * 86400 else None
+    if m := _IN.search(text):
+        unit = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+        return now + sum(int(n) * unit[u.lower()] for n, u in re.findall(r"(\d+)\s*([dhms])", m.group(1), re.I))
+    if m := _CLOCK.search(text):
+        mon, day, hour, minute, half = m.groups()
+        t = datetime.fromtimestamp(now)
+        try:
+            at = t.replace(hour=int(hour) % 12 + (12 if half.lower() == "p" else 0), minute=int(minute or 0),
+                           second=0, microsecond=0)
+            if mon and mon.lower() in _MONTHS:
+                at = at.replace(month=_MONTHS.index(mon.lower()) + 1, day=int(day))
+                return (at if at.timestamp() > now else at.replace(year=at.year + 1)).timestamp()
+        except ValueError:
+            return None
+        return at.timestamp() if at.timestamp() > now else (at + timedelta(days=1)).timestamp()
+    return None
+
+
+def mark_hit(agent: str, model: str | None, text: str = "", *, now: float | None = None) -> float:
+    """A run was just refused at its limit, whatever the usage numbers say (they can lag): nothing starts there
+    until the reset it named, else for HIT_S. Keeps two agents from handing a job back and forth."""
+    now = time.time() if now is None else now
+    until = parse_reset(text, now) or now + HIT_S
+    HITS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(HITS_FILE.with_suffix(".lock"), "w", encoding="utf-8") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        hits = {k: v for k, v in (read_json(HITS_FILE, {}) or {}).items() if isinstance(v, dict) and v.get("until", 0) > now}
+        hits[f"{agent}:{_family(model) or ''}"] = {"until": until}
+        write_json(HITS_FILE, hits)
+    return until
+
+
+def hit(agent: str, model: str | None = None, *, now: float | None = None) -> float | None:
+    """Until when this agent (for this model's family) is out, from a refused run."""
+    now = time.time() if now is None else now
+    hits = read_json(HITS_FILE, {}) or {}
+    until = [float((hits.get(k) or {}).get("until") or 0) for k in {f"{agent}:{_family(model) or ''}", f"{agent}:"}]
+    return max(until) if max(until) > now else None
+
+
 def check(agent: str, model: str | None = None, *, purpose: str = "work", cfg: dict | None = None,
           now: float | None = None, fetch=None, refresh: bool = False) -> Gate:
     """purpose: work (a worker or planner the user asked for) | delegate | subagent."""
@@ -159,6 +217,10 @@ def check(agent: str, model: str | None = None, *, purpose: str = "work", cfg: d
     reserve = float(lcfg.get("reserve_for_hub_pct", 90))
     got, at = rows(agent, refresh=refresh, now=now, fetch=fetch)
     who = LABEL.get(agent, agent)
+    refused = hit(agent, model, now=now)
+    if refused:
+        return Gate(agent, "blocked", 100.0, None, refused,
+                    f"{who} is at its usage limit (resets {clock(refused, now)})", free_at=refused)
     if got is None or at is None or now - at > STALE_S:
         g = Gate(agent, "unknown", message=f"{who} usage unknown (no recent data); starting anyway")
         log_decision(event="limits_unknown", agent=agent, purpose=purpose)
@@ -167,6 +229,7 @@ def check(agent: str, model: str | None = None, *, purpose: str = "work", cfg: d
     if not rel or all(r.get("pct") is None and not r.get("note") for r in rel):
         return Gate(agent, "unknown", message=f"{who} usage unknown; starting anyway")
     worst: dict | None = None
+    full: list = []
     unknown = True
     for r in rel:
         note = str(r.get("note") or "")
@@ -182,13 +245,15 @@ def check(agent: str, model: str | None = None, *, purpose: str = "work", cfg: d
         if pct is not None or hard:
             unknown = False
         if hard or (pct is not None and float(pct) >= thr):
+            full.append(r.get("resets_at"))
             if worst is None or float(pct or 100) > float(worst.get("pct") or 0):
                 worst = {**r, "pct": float(pct) if pct is not None else 100.0, "_thr": thr}
     if worst:
         when = clock(worst.get("resets_at"), now)
         msg = (f"{who} is at {worst['pct']:g}% of its {window_name(worst.get('window'))}"
                + (f" (resets {when})" if when else ""))
-        return Gate(agent, "blocked", worst["pct"], worst.get("window"), worst.get("resets_at"), msg, rel)
+        return Gate(agent, "blocked", worst["pct"], worst.get("window"), worst.get("resets_at"), msg, rel,
+                    free_at=max(full) if all(full) else None)
     if unknown:
         return Gate(agent, "unknown", message=f"{who} usage unknown; starting anyway", details=rel)
     top = max((r for r in rel if r.get("pct") is not None), key=lambda r: float(r["pct"]))

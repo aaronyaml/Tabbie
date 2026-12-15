@@ -38,6 +38,7 @@ GET /secrets[?force=1], POST /secrets/{add,update,delete,rotate,connect} -> Sett
                                      returns the new value once)
 GET /apps, GET /apps/tools?id=[&force=1], POST /apps/{connect,callback,token,disconnect,toggle} -> Settings → Apps (mcp_apps.py): MCP servers
                                      connected in Tabbie and given to every worker; tokens stay in the Keychain
+127.0.0.1:8796/v1 (own thread, hub_relay.py) -> the hub's stand-in model when its subscription is at the limit
 127.0.0.1:8795/mcp/<id> (own thread, mcp_proxy.py) -> workers' route to those apps: the live token is added per
                                      request and refreshed on expiry or a 401, so runs never hold a stale one
 GET /draft?id=<session>              -> the reply the running worker is writing right now (live typing)
@@ -101,6 +102,7 @@ usage_insights = importlib.import_module("cc_sidecar_pkg.usage_insights")
 linkicons = importlib.import_module("cc_sidecar_pkg.linkicons")
 mcp_apps = importlib.import_module("cc_sidecar_pkg.mcp_apps")
 mcp_proxy = importlib.import_module("cc_sidecar_pkg.mcp_proxy")
+hub_relay = importlib.import_module("cc_sidecar_pkg.hub_relay")
 procutil = importlib.import_module("cc_sidecar_pkg.procutil").procutil
 runctl = importlib.import_module("cc_sidecar_pkg.runctl")
 _HERMES_HOME = str(PKG.parents[1])  # ~/hermes: hmem (memory + Projects) lives here
@@ -527,6 +529,15 @@ def _codex_running(sid: str):
     return None, None, None
 
 
+def _limit_waiting(sid: str) -> str | None:
+    """This chat's request that is waiting for a usage limit to reset (limit_wait.py)."""
+    for row in reversed(agents.session_view(sid)["requests"]):
+        req = common.read_json(common.REQUESTS_DIR / row["id"] / "request.json", {}) or {}
+        if req.get("status") == "executing" and req.get("limit_wait"):
+            return row["id"]
+    return None
+
+
 def worker_stop(body: dict) -> tuple[int, dict]:
     """Stop this chat's running worker (the live Agents block's Stop). Only the session's own live
     request: the pid comes from its live.json (Claude) or its takeover pid file (Codex), never the body."""
@@ -539,6 +550,10 @@ def worker_stop(body: dict) -> tuple[int, dict]:
         pid = (common.read_json(d / "live.json", {}) or {}).get("pid")
     else:
         rid, d, pid = _codex_running(sid)
+    if not rid and (rid := _limit_waiting(sid)):  # no process: it is waiting for a usage reset
+        (common.REQUESTS_DIR / rid / STOP_MARKER).write_text(json.dumps({"at": __import__("time").time()}), encoding="utf-8")
+        runctl.log_event(rid, "cancel", "Stopped by you")
+        return 200, {"ok": True, "request_id": rid}
     if not rid or not isinstance(pid, int) or pid <= 1:
         return 200, {"ok": False, "reason": "nothing running"}
     try:
@@ -1458,6 +1473,7 @@ def main():
     ThreadingHTTPServer.allow_reuse_address = True
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
+    hub_relay.start_background()  # the hub's stand-in at its usage limit, 127.0.0.1:8796 (Hermes fallback_providers)
     mcp_proxy.start_background()  # workers reach connected apps through 127.0.0.1:8795 (fresh token per request)
     updates.resume(after_reply=_exit_soon)  # a restart deferred until Tabbie is idle
     push.Watcher(WEBUI_STATE).start()  # phone / browser push when a job finishes or needs you

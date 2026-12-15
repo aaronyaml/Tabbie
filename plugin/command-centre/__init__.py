@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import executor_choice, limits_gate, model_value, prep, projects, providers, questions, reattach, review, routing_policy, runctl, worker_profile
+from . import executor_choice, limit_wait, limits_gate, model_value, prep, projects, providers, questions, reattach, review, routing_policy, runctl, worker_profile
 from .agents import AgentRun, attach_docs, strip_attach
 from .attachments import Manifest, find_candidates, kind_of
 from .common import REQUESTS_DIR, STATE_DIR, load_config, log_decision, read_json, write_json
@@ -232,7 +232,7 @@ def _relay_on(cfg: dict | None = None) -> bool:
 
 
 def _note_lines(r: Request, since: float = 0.0) -> list[str]:
-    """One Note line per hand-off the delegate server had to refuse (limit, busy) during this run."""
+    """One Note line per hand-off the delegate server refused (limit, busy) or moved to another agent in this run."""
     out = []
     for ln in (r.dir / "notes.jsonl").read_text(encoding="utf-8").splitlines() if (r.dir / "notes.jsonl").exists() else []:
         try:
@@ -243,6 +243,8 @@ def _note_lines(r: Request, since: float = 0.0) -> list[str]:
             line = f"Note: hand-off skipped: {n.get('note')}"
             if line not in out:
                 out.append(line)
+        elif n.get("at", 0) >= since and n.get("kind") == "delegate_switched" and (line := f"Note: {n.get('note')}") not in out:
+            out.append(line)
     return out
 
 
@@ -434,7 +436,7 @@ def _start_job(r: Request, **kw) -> bool:
     def go():
         try:
             _wait_for_earlier(r.data.get("after"))
-            job["result"] = _execute(Request(r.id), feed=job["feed"], **kw)
+            job["result"] = _execute_or_wait(Request(r.id), feed=job["feed"], **kw)
         except Exception as exc:
             log_decision(event="early_start_failed", request=r.id, error=repr(exc)[:300])
             job["result"] = {"request_id": r.id, "ok": False, "error": f"worker failed to start: {exc!r}"}
@@ -495,6 +497,21 @@ def _load_lost_replies() -> None:
         log_decision(event="lost_reply_found", request=r.id)
 
 
+def _load_waiting() -> None:
+    """After a restart: jobs that were waiting for a usage reset wait on (the keeper reopens their chat's turn).
+    One whose chat isn't in this WebUI has nowhere to show its reply: it ends as interrupted."""
+    home = Path(os.environ.get("HERMES_WEBUI_STATE_DIR") or Path.home() / ".hermes" / "webui").expanduser()
+    for rid in limit_wait.unfinished(REQUESTS_DIR, mine=lambda x: x in _JOBS):
+        r = Request(rid)
+        if (home / "sessions" / f"{r['session_id']}.json").exists():
+            log_decision(event="limit_wait_resumed", request=rid)
+            _start_job(r, waiting=True)
+        else:
+            r["limit_wait"], r["status"] = None, "failed"
+            r["result"] = {"ok": False, "error": "Interrupted while waiting for a usage limit to reset"}
+            r.save()
+
+
 _KEEPER_ON = threading.Event()
 
 
@@ -508,6 +525,7 @@ def _keep_attached() -> None:
                 continue
             if not loaded:
                 loaded = True
+                _load_waiting()
                 _load_lost_replies()
             keeper.tick()
         except Exception as exc:
@@ -656,7 +674,7 @@ def _endpoint_peer(provider: str, model: str | None) -> dict | None:
         peer = executor_choice.peer_model(provider, model, exclude=tuple(executor_choice.CATALOG))
     except Exception:
         return None
-    if not executor_choice.is_endpoint(peer["provider"]):
+    if not executor_choice.is_endpoint(peer["provider"]) or limits_gate.hit(peer["provider"]):
         return None
     return {**peer, "label": executor_choice.label(peer["provider"], peer["name"])}
 
@@ -716,13 +734,16 @@ def _out_of_limits(first: str, second: str | None) -> str:
 
 
 def _limit_text(agent: str, text: str, model: str | None = None) -> str:
-    """A mid-run limit hit, worded with the gate's reset time when the usage data has it."""
+    """A mid-run limit hit (text: what the CLI said), worded with the gate's reset time when the usage data has
+    it. Data that doesn't show it yet: the refusal itself blocks that agent until the reset it names."""
     try:
         g = limits_gate.check(agent, model, purpose="work", refresh=True)
     except Exception:
         g = None
     if g is not None and g.blocked:
         return g.message
+    if text:
+        limits_gate.mark_hit(agent, model, text)
     who = _WHO.get(agent, agent.title())
     when = re.search(r"(?i)(?:resets?|try again)\s+(?:at\s+|in\s+)?([^.;|\n]{1,40})", text or "")
     return f"{who} hit its usage limit" + (f" (resets {when.group(1).strip()})" if when else "")
@@ -1513,7 +1534,7 @@ def _record_changes(r: Request, cwd: str, snap: str | None) -> None:
 
 
 def _auto_review(r: Request, cwd: str, snap: str, claude_model: str | None, feed=None) -> str | None:
-    """Codex reviews a finished Claude job's sensitive changes (see review.py). Never fails the request."""
+    """Codex (at its limit: a separate Claude) reviews a finished Claude job's sensitive changes (review.py). Never fails the request."""
     try:
         hot = review.risky(review.changed(cwd, snap))
         if not hot or not agents().has("codex") or not _cross_ok(r):
@@ -1521,15 +1542,136 @@ def _auto_review(r: Request, cwd: str, snap: str, claude_model: str | None, feed
         cfg = load_config()
         peer = executor_choice.peer_model("anthropic", claude_model or executor_choice.DEFAULT["model"],
                                           (cfg.get("dynamic_agents") or {}).get("models") or {}, _codex_models_safe())
-        if limits_gate.check("codex", peer["model"], purpose="delegate").blocked:
-            return None
-        (feed or (lambda _t: None))(f"{peer['name']} is reviewing the sensitive changes…")
-        text = review.run_review(cwd, review.diff_text(cwd, snap, hot), hot, model=peer["model"])
-        log_decision(event="auto_review", request=r.id, files=len(hot), ok=bool(text))
-        return review.note(text, peer["name"]) if text else None
+        diff, tell = review.diff_text(cwd, snap, hot), feed or (lambda _t: None)
+        text, who = None, peer["name"]
+        if not limits_gate.check("codex", peer["model"], purpose="delegate").blocked:
+            tell(f"{who} is reviewing the sensitive changes…")
+            text = review.run_review(cwd, diff, hot, model=peer["model"])
+        if not text and _handover_on():  # at its limit, or it failed: a separate Claude reviews instead
+            mine = model_value.tame(executor_choice.run_model(claude_model or executor_choice.DEFAULT["model"])
+                                    or executor_choice.DEFAULT["model"], cfg)
+            if not limits_gate.check("claude", mine, purpose="delegate").blocked:
+                who = f"a separate {executor_choice.run_name('anthropic', mine)}, {who} wasn't available"
+                tell("A separate Claude is reviewing the sensitive changes…")
+                text = review.run_claude_review(cwd, diff, hot, model=mine)
+        log_decision(event="auto_review", request=r.id, files=len(hot), ok=bool(text), by=who)
+        return review.note(text, who) if text else None
     except Exception as exc:
         log_decision(event="auto_review_failed", request=r.id, error=repr(exc)[:200])
         return None
+
+
+_WAIT = {"on": os.environ.get("TABBIE_LIMIT_WAIT") != "off"}  # off in tests: a job at its limit returns at once
+
+
+def _carry_on(r: Request, agent: str, cwd: str) -> str:
+    p = r.data.get("limit_progress") or {}
+    tail = claude_transcript_tail(cwd, p.get("claude")) if p.get("last") == "claude" and agent != "claude" else ""
+    return limit_wait.carry_on(p, agent, transcript=tail, repo=git_state(cwd))
+
+
+def _endpoint_limit(r: Request, res: dict, pid: str, model: str | None, effort: str | None, feed) -> dict | None:
+    """A linked provider (DeepSeek, an API key...) ran out: Claude or GPT carries on if it has usage left, else the
+    job waits for the first of them. None = it didn't run out, or Takeover is off."""
+    limit = None if res.get("stopped_by_user") else usage_limit_info(res)
+    if not limit or not _handover_on() or not _cross_ok(r):
+        return None
+    limits_gate.mark_hit(pid, None, limit)
+    log_decision(event="endpoint_limit", request=r.id, provider=pid)
+    r = Request(r.id)
+    r["limit_progress"] = {"last": pid, "words": str(res.get("result") or "")[-4000:]}
+    r["status"] = "executing"
+    r.save()
+    who = executor_choice.provider_name(pid)
+    cands = _wait_candidates(r)
+    if not cands:
+        return None
+    free, gates = limit_wait.look(cands)
+    if free:
+        (feed or (lambda _t: None))(f"{who} hit its usage limit, so {_WHO[free[0]]} is carrying on with the task…")
+        return _execute(r, force=_force_for(free, effort), feed=feed)
+    msg = f"{who} is at its usage limit, and " + ", and ".join(g.message for g in gates)
+    return {"request_id": r.id, "ok": False, "usage_limit": msg, "note": f"Tell the user in one line: {msg}."}
+
+
+def _force_for(free: tuple, effort: str | None) -> dict:
+    return {"provider": "anthropic" if free[0] == "claude" else "openai", "model": free[1], "effort": effort}
+
+
+def _wait_candidates(r: Request) -> list[tuple[str, str | None]]:
+    """Who may run this request, the chat's own pick first: (agent, model). The other side only with Takeover
+    on and no single-provider profile."""
+    rt = r.data.get("routing") or {}
+    ch = executor_choice.get_choice(r["session_id"])
+    prov, model = rt.get("provider") or ch["provider"], rt.get("model") or ch["model"]
+    cfg, out = load_config(), []
+    over = (cfg.get("dynamic_agents") or {}).get("models") or {}
+    if prov not in ("anthropic", "openai"):  # a linked provider that ran out: both subscriptions may take it
+        prov, model = "anthropic", executor_choice.DEFAULT["model"]
+        if not (agents().has("claude") and providers.linked("claude")):
+            prov, model = "openai", "gpt-sol-latest"
+    own = "claude" if prov == "anthropic" else "codex"
+    out.append((own, model))
+    other = limits_gate.other(own)
+    if _handover_on() and _cross_ok(r) and agents().has(other) and providers.linked(other):
+        out.append((other, executor_choice.peer_model(prov, model, over, _codex_models_safe())["model"]))
+    return out
+
+
+def _wait_for_usage(r: Request, feed=None) -> tuple | None:
+    """Wait in the chat until an agent has usage left: (agent, model), or None when the user stopped it."""
+    cands, since = _wait_candidates(r), time.time()
+    run = AgentRun.load(r.id, r["session_id"] or "")
+    own = cands[0][0]
+    marker = r.dir / providers.STOP_MARKER
+
+    def save(info: dict) -> None:
+        x = Request(r.id)
+        x["limit_wait"] = {"since": since, "at": time.time(), "pid": os.getpid(), **info}
+        x.save()
+
+    def tell(text: str) -> None:
+        with run.lock:
+            if not any(a["id"] == run._main and a["status"] == "running" for a in run.agents):
+                run.start_main("Waiting for usage", "astra" if own == "codex" else "claude", description="usage limit")
+            run.main()["step"] = text[:300]
+            run.say(text)
+            run.save(force=True)
+        (feed or (lambda _t: None))(text)
+        runctl.log_event(r.id, "limit_wait", text)
+        log_decision(event="limit_wait", request=r.id, text=text[:300])
+    free = limit_wait.wait(cands, tell=tell, stopped=marker.exists, save=save)
+    x = Request(r.id)
+    x["limit_wait"] = None
+    x.save()
+    with run.lock:
+        if run.main():
+            run.finish_main(bool(free), step=f"{_WHO[free[0]]} has usage again" if free else None, stopped=not free)
+            run.save(force=True)
+    if free:
+        (feed or (lambda _t: None))(f"{_WHO[free[0]]} has usage again, carrying on…")
+        log_decision(event="limit_wait_over", request=r.id, to=free[0], waited=round(time.time() - since))
+    return free
+
+
+def _execute_or_wait(r: Request, feed=None, force: dict | None = None, waiting: bool = False) -> dict:
+    """A whole job: run it, and when nobody has usage left wait for the first reset and go on from where it
+    stopped, as often as it takes. waiting: it was already waiting when Tabbie restarted."""
+    out = None if waiting else _execute(r, feed=feed, force=force)
+    while _WAIT["on"] and (waiting or (out.get("usage_limit") and not out.get("paused"))):
+        waiting = False
+        r = Request(r.id)
+        r["status"] = "executing"
+        r.save()
+        free = _wait_for_usage(r, feed)
+        r = Request(r.id)
+        if not free:
+            r["status"], r["result"] = "stopped", {"ok": False, "stopped_by_user": True, "error": "stopped by you"}
+            r.save()
+            return {**limit_wait.stop_result(r.id), "route": _route_line(r)}
+        answered = bool(r.data.get("pending_answer"))  # goes back to the agent that asked
+        out = _execute(r, feed=feed, force=None if answered else _force_for(free, (r.data.get("routing") or {}).get("effort")))
+    return out
 
 
 def _execute(r: Request, feed=None, force: dict | None = None) -> dict:
@@ -1628,11 +1770,16 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
     rkey = _resume_key(r) + (f":{endpoint}" if endpoint else "")  # a provider's sessions stay its own
     sessions = read_json(_CLAUDE_SESSIONS, {}) or {}
     recovering = r.data.get("recovery_resume")
+    progress = r.data.get("limit_progress")
     if recovering:  # cut off by a restart: the same session continues from its checkpoint (runctl)
         resume = recovering.get("session_id")
         prompt = recovering.get("prompt") or runctl.recovery_prompt(r.data.get("recovery") or {})
         r.write_text("recovery_prompt.md", prompt)
         r["recovery_resume"] = None
+    elif progress and not answer and not endpoint and not studio:  # stopped at a limit earlier: never start over
+        resume = progress.get("claude")
+        prompt = _carry_on(r, "claude", cwd) + "\n\n" + _claude_prompt(r, manifest)
+        r.write_text("carry_on_prompt.md", prompt)
     elif answer:  # the worker asked; continue exactly that Claude session with the answers
         resume = (r.data.get("executor") or {}).get("session_id")
         prompt = questions.answer_prompt(q, answer)
@@ -1656,6 +1803,8 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
             if resume and not plan.get("reopen", True):
                 resume = None  # a big session: start fresh from the digest instead of re-reading all of it
         prompt = _claude_prompt(r, manifest, history=not resume)
+        if progress:
+            prompt = _carry_on(r, "claude", cwd) + "\n\n" + prompt
         r.write_text("claude_prompt.md", prompt)
     r["status"] = "executing"
     r.save()
@@ -1755,19 +1904,23 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
         out["route"] = _route_line(r)
         return out
     st = session_state(r["session_id"])
-    limit = usage_limit_info(res) if not endpoint else None  # a provider's own errors are reported as they are
+    limit = usage_limit_info(res) if not endpoint else None  # a provider's own errors are reported as they are...
+    if endpoint and not studio and (moved := _endpoint_limit(r, res, endpoint, claude_model, claude_effort, feed)):
+        return moved  # ...except its usage limit, which hands the job on
     if res.get("ok") and st.get("takeover_declined"):
         st["takeover_declined"] = False  # Claude works again: the next limit may prompt again
         save_session_state(r["session_id"], st)
     if limit:
         r["status"] = "claude_limited"
+        if not studio:
+            r["limit_progress"] = limit_wait.note_progress(r.data, "claude", {"session_id": resume, **res})
         r.save()
         log_decision(event="claude_limit", request=r.id, detail=limit)
         mine = _limit_text("claude", limit, claude_model)
         if studio:
             return _studio_pause(r, mine, started=True)
         theirs = None
-        if not force and _handover_on() and agents().has("codex") and providers.linked("codex"):
+        if _handover_on() and _cross_ok(r) and agents().has("codex") and providers.linked("codex"):
             # the same task carries on in Codex from where Claude stopped (takeover prompt), no question asked
             peer = executor_choice.peer_model("anthropic", claude_model or ecfg.get("model") or executor_choice.DEFAULT["model"],
                                               (cfg.get("dynamic_agents") or {}).get("models") or {}, _codex_models_safe())
@@ -1778,9 +1931,7 @@ def _run_request(r: Request, feed=None, force: dict | None = None) -> dict:
                 r = Request(r.id); r["status"] = "executing"; r["claude_limit"] = mine; r.save()
                 return _astra_takeover(r, reason=f"{mine}, so Codex took over from where it stopped", feed=feed, offer=False)
             theirs = cg.message
-        elif force:  # Claude was already standing in for Codex at its limit
-            theirs = _limit_text("codex", "")
-        alt = _endpoint_peer("anthropic", claude_model) if not force and _handover_on() else None
+        alt = _endpoint_peer("anthropic", claude_model) if _handover_on() and _cross_ok(r) else None
         if alt:  # both subscriptions are out: a linked provider carries on
             log_decision(event="claude_limit_endpoint", request=r.id, to=alt["provider"], model=alt["model"])
             (feed or (lambda _t: None))(f"Claude hit its usage limit, so {alt['label']} is carrying on with the task…")
@@ -1912,6 +2063,9 @@ def _astra_takeover(r: Request, reason: str, choice: dict | None = None, feed=No
     run.save(force=True)
     delegate = _delegate_env(r, run, parent="codex", cwd=cwd, add_dirs=add_dirs, model=model,
                              effort=effort) if choice else None
+    progress = r.data.get("limit_progress")
+    if progress and not answer and not endpoint:  # stopped at a limit earlier: its own thread goes on
+        thread = progress.get("codex")
     if answer and thread:
         prompt = questions.answer_prompt(r.data.get("question") or {}, answer)
         r.write_text(f"answer-{len(r.data.get('question_log') or [])}.md", prompt)
@@ -1920,6 +2074,8 @@ def _astra_takeover(r: Request, reason: str, choice: dict | None = None, feed=No
               skip=bool(endpoint), feed=feed)
         prompt = _codex_worker_prompt(r, dynamic=bool(delegate)) + (
             f"\n\nTHE USER ANSWERED YOUR QUESTIONS:\n{answer}" if answer else "")
+        if progress:
+            prompt += "\n\n" + _carry_on(r, "codex", cwd)
         r.write_text("codex_prompt.md", prompt)
     else:
         prompt = _takeover_prompt(r) + (f"\n\nTHE USER ANSWERED YOUR QUESTIONS:\n{answer}" if answer else "")
@@ -1953,11 +2109,15 @@ def _astra_takeover(r: Request, reason: str, choice: dict | None = None, feed=No
                         stopped=bool(res.get("stopped_by_user")))
         run.save(force=True)
     limit = providers.usage_limit_info(res) if not res.get("stopped_by_user") and not endpoint else None
+    if endpoint and (moved := _endpoint_limit(r, res, endpoint, model, effort, feed)):
+        return moved
     if limit:
         log_decision(event="codex_limit", request=r.id, detail=limit[:200])
+        r["limit_progress"] = limit_wait.note_progress(r.data, "codex", {"thread_id": thread, **res})
+        r.save()
         mine = _limit_text("codex", limit, res.get("model") or model)
         theirs = None
-        if choice and _handover_on() and agents().has("claude") and providers.linked("claude"):
+        if choice and _handover_on() and _cross_ok(r) and agents().has("claude") and providers.linked("claude"):
             peer = executor_choice.peer_model("openai", res.get("model") or model,
                                               (cfg.get("dynamic_agents") or {}).get("models") or {}, _codex_models_safe())
             cg = limits_gate.check("claude", peer["model"], purpose="work", refresh=True)
@@ -1969,7 +2129,7 @@ def _astra_takeover(r: Request, reason: str, choice: dict | None = None, feed=No
             theirs = cg.message
         elif not choice:  # Codex was standing in for Claude, which is out too
             theirs = r.data.get("claude_limit") or _limit_text("claude", "")
-        alt = _endpoint_peer("openai", res.get("model") or model) if _handover_on() else None
+        alt = _endpoint_peer("openai", res.get("model") or model) if _handover_on() and _cross_ok(r) else None
         if alt:  # both subscriptions are out: a linked provider carries on
             log_decision(event="codex_limit_endpoint", request=r.id, to=alt["provider"], model=alt["model"])
             (feed or (lambda _t: None))(f"Codex hit its usage limit, so {alt['label']} is carrying on with the task…")
@@ -2149,7 +2309,12 @@ def _planner_cfg(r: Request, cfg: dict) -> tuple[dict, str, str | None]:
 
 def _planner_run(r: Request, cfg: dict, phase: str, manifest: Manifest):
     """run_planner with an agent record (Astra · discover / revise / finalize). Checks the limits first."""
-    cfg, note, refusal = _planner_cfg(r, cfg)
+    asked, feed = cfg, _live_feed()
+    cfg, note, refusal = _planner_cfg(r, asked)
+    while refusal and _WAIT["on"]:  # nobody can plan right now: wait for the first reset, then plan
+        if not _wait_for_usage(r, feed):
+            return providers.PlanResult(False, None, "limits", "", "stopped by you while waiting for a usage limit")
+        cfg, note, refusal = _planner_cfg(r, asked)
     if refusal:
         return providers.PlanResult(False, None, "limits", "", refusal)
     run = AgentRun.load(r.id, r.data.get("session_id") or "")
@@ -2168,6 +2333,10 @@ def _planner_run(r: Request, cfg: dict, phase: str, manifest: Manifest):
     run.finish_main(res.ok, waiting=bool(res.ok and res.data and res.data.get("kind") == "questions"),
                     step=step if res.ok else res.error)
     run.save(force=True)
+    limit = None if res.ok else providers.usage_limit_info({"error": res.error})
+    if limit and _WAIT["on"]:  # it ran out while planning: the other one plans, or this waits
+        limits_gate.mark_hit("codex" if kind == "codex" else "claude", pcfg.get("model"), limit)
+        return _planner_run(r, asked, phase, manifest)
     res.note = note
     res.cfg = cfg
     return res

@@ -11,7 +11,8 @@ folders, and returns its result.
   Codex worker  -> delegate -> `claude -p --no-session-persistence` (same-tier Claude model, lean profile)
 
 Guards, in order: depth limit 1 (a delegate never gets this tool), the Hand-offs setting and both agents
-signed in, the limits gate (purpose=delegate: Codex stops early to keep the hub's shared pool), one
+signed in, the limits gate (purpose=delegate: Codex stops early to keep the hub's shared pool; at a limit
+a fresh agent on the caller's own side does the part instead, when Takeover is on), one
 hand-off at a time per worker, and a machine-wide worker slot (waits at most SLOT_WAIT_S). A refusal is
 returned as text so the caller does that part itself; it is also appended to requests/<id>/notes.jsonl,
 which the reply relay adds as one Note line.
@@ -54,6 +55,7 @@ agents_mod = importlib.import_module("cc_delegate_pkg.agents")
 common = importlib.import_module("cc_delegate_pkg.common")
 limits_gate = importlib.import_module("cc_delegate_pkg.limits_gate")
 executor_choice = importlib.import_module("cc_delegate_pkg.executor_choice")
+model_value = importlib.import_module("cc_delegate_pkg.model_value")
 
 SLOT_WAIT_S = 120
 CAP_ORIGINAL, CAP_TASK, CAP_CONTEXT, CAP_EXPECT, MAX_FILES, CAP_RESULT = 2000, 6000, 8000, 1500, 30, 12000
@@ -158,6 +160,7 @@ class Delegator:
     def __init__(self, runner=None):
         self.busy = threading.Lock()
         self.procs: set = set()
+        self.hit_limit = False  # the last hand-off stopped on a usage limit
         self.runner = runner or self._run
 
     # -- the child CLI -------------------------------------------------------------------------
@@ -206,7 +209,8 @@ class Delegator:
         peer = executor_choice.peer_model(parent_provider, parent_model, dcfg.get("models") or {}, available)
         model, effort = peer["model"], (_env("TABBIE_PARENT_EFFORT") or None)
         gate = limits_gate.check(target, model, purpose="delegate", cfg=cfg)
-        if gate.blocked:
+        instead = self._stand_in(caller, parent_provider, parent_model, cfg)
+        if gate.blocked and not instead:
             return refuse("limit", gate.message)
         if not self.busy.acquire(blocking=False):
             return False, "One hand-off at a time: wait for the running one, or do this part yourself."
@@ -217,12 +221,40 @@ class Delegator:
             except TimeoutError:
                 return refuse("busy", "every worker slot on this computer is busy")
             try:
-                return self._delegate(args, rdir=rdir, caller=caller, target=target, mode=mode, model=model,
-                                      effort=effort, peer=peer, ecfg=ecfg, task=task)
+                if not gate.blocked:
+                    ok, text = self._delegate(args, rdir=rdir, caller=caller, target=target, mode=mode, model=model,
+                                              effort=effort, peer=peer, ecfg=ecfg, task=task)
+                    if ok or not self.hit_limit or not instead:
+                        return ok, text
+                    if mode == "write":  # it may have stopped halfway
+                        args = {**args, "context": "Another agent started this part and hit its usage limit. Check "
+                                "what it already changed (git diff) and carry on from there.\n\n"
+                                + str(args.get("context") or "")}
+                why = gate.message if gate.blocked else f"{who} hit its usage limit"
+                _note(rdir, kind="delegate_switched", to=caller, reason="limit", task=task,
+                      note=f"{why}, so a separate {instead['name']} did this part")
+                ok, text = self._delegate(args, rdir=rdir, caller=caller, target=caller, mode=mode,
+                                          model=instead["model"], effort=effort, peer=instead, ecfg=ecfg, task=task)
+                return ok, (f"{why}, so a separate, fresh {instead['name']} did this part instead. Say so in one "
+                            f"Note line; don't wait for the reset.\n{text}")
             finally:
                 slot.__exit__()
         finally:
             self.busy.release()
+
+    @staticmethod
+    def _stand_in(caller: str, provider: str, model: str, cfg: dict) -> dict | None:
+        """The caller's own side, for when the other one is at its limit: its model (never an unasked frontier
+        one) on a fresh agent. None: Takeover is off, or this side is at its limit too."""
+        try:
+            if not common.agents().takeover_enabled():
+                return None
+        except Exception:
+            pass
+        model = model_value.tame(executor_choice.run_model(model) or model, cfg) or model
+        if limits_gate.check(caller, model, purpose="delegate", cfg=cfg).blocked:
+            return None
+        return {"provider": provider, "model": model, "name": executor_choice.run_name(provider, model)}
 
     def _delegate(self, args, *, rdir, caller, target, mode, model, effort, peer, ecfg, task):
         cwd = _env("TABBIE_CWD") or os.getcwd()
@@ -296,7 +328,7 @@ class Delegator:
         except Exception as exc:
             code, out, err = 1, "", repr(exc)
         dur = round(time.time() - started, 1)
-        text, tokens = "", 0
+        text, tokens, failed = "", 0, ""
         if target == "codex":
             text = out_file.read_text(encoding="utf-8") if out_file.exists() else ""
             for ln in out.splitlines():
@@ -304,6 +336,8 @@ class Delegator:
                     ev = json.loads(ln)
                 except json.JSONDecodeError:
                     continue
+                if isinstance(ev, dict) and ev.get("type") in ("error", "turn.failed"):  # its limit shows up here
+                    failed = str(ev.get("message") or (ev.get("error") or {}).get("message") or "")
                 if isinstance(ev, dict) and ev.get("type") == "turn.completed":
                     u = ev.get("usage") or {}
                     tokens += int(u.get("input_tokens") or 0) + int(u.get("output_tokens") or 0)
@@ -322,6 +356,7 @@ class Delegator:
                         code = code or 1
                     break
         ok = code == 0 and bool(text.strip())
+        self.hit_limit = False
         if not ok and rdir and (rdir / providers.STOP_MARKER).exists():
             text = text or "stopped by the user"
         with run.lock:
@@ -332,7 +367,10 @@ class Delegator:
         (ddir / "result.md").write_text(text or (err or "")[-4000:], encoding="utf-8")
         changed = sorted(_changed_files(cwd) - before) if mode == "write" else []
         if not ok:
-            limit = providers.usage_limit_info({"ok": False, "error": err, "result": text})
+            limit = providers.usage_limit_info({"ok": False, "error": f"{failed} {err}".strip(), "result": text})
+            self.hit_limit = bool(limit)
+            if limit:
+                limits_gate.mark_hit(target, model, limit)
             _note(rdir, kind="delegate_failed", to=target, task=task,
                   note=f"{LABEL[target]} hand-off failed" + (" (usage limit)" if limit else ""))
             return False, (f"{LABEL[target]} ({peer['name']}) failed after {dur}s"

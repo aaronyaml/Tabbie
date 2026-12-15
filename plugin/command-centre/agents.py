@@ -619,6 +619,12 @@ class AgentRun:
             pass
 
     # -- narration + attached images -------------------------------------------------------
+    def say(self, text: str) -> None:
+        """Tabbie's own line in the live steps (e.g. which usage reset a job is waiting for)."""
+        narr = self.data.setdefault("narration", [])
+        narr.append({"at": time.time(), "agent": self._main, "kind": "text", "text": text, "acts": -1})
+        del narr[:-NARRATION_MAX]
+
     def _act(self, a: dict) -> None:
         self._acts[a["id"]] = self._acts.get(a["id"], 0) + 1
 

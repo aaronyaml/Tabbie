@@ -4,6 +4,8 @@ import importlib.util, json, shutil, sys, tempfile
 from importlib import import_module
 from pathlib import Path
 
+import pytest
+
 PKG = Path(__file__).resolve().parents[1] / "plugin" / "command-centre"
 if "command_centre" not in sys.modules:
     spec = importlib.util.spec_from_file_location("command_centre", PKG / "__init__.py",
@@ -215,6 +217,19 @@ def test_risky_changes_get_a_codex_review_line(monkeypatch, tmp_path):
     cc._execute(_req("chatR2", "fix typo", proj))
     assert not reviewed  # nothing sensitive changed
     assert rv.note("LGTM", "GPT-6.1 Sol").endswith("no problems found in the sensitive changes.")
+    # Codex at its limit: a separate Claude reviews; both out: no review
+    gate, out_of = cc.limits_gate, {"codex"}
+    monkeypatch.setattr(gate, "check", lambda agent, *a, **k: gate.Gate(agent, "blocked" if agent in out_of else "ok"))
+    monkeypatch.setattr(cc, "_handover_on", lambda: True)
+    monkeypatch.setattr(rv, "run_review", lambda *a, **k: pytest.fail("Codex is at its limit"))
+    by = []
+    monkeypatch.setattr(rv, "run_claude_review", lambda cwd, diff, why, **k: by.append(k["model"]) or "LGTM")
+    snap = rv.snapshot(str(proj))
+    (proj / "auth2.py").write_text("x = 1\n", encoding="utf-8")
+    req = _req("chatR3", "x", proj)
+    assert "separate Opus" in cc._auto_review(req, str(proj), snap, "claude-opus-5-5") and by == ["claude-opus-5-5"]
+    out_of.add("claude")
+    assert cc._auto_review(req, str(proj), snap, "claude-opus-5-5") is None and len(by) == 1
 
 
 def test_a_job_records_what_it_changed(monkeypatch, tmp_path):

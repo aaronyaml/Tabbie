@@ -28,6 +28,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import limit_wait
 from .common import ROOT, STATE_DIR
 
 DEFAULTS = {"repo": "aaronyaml/Tabbie", "branch": "main", "check": True}
@@ -505,6 +506,8 @@ def reap_orphans(min_age: float = 120.0) -> list[str]:
         except (OSError, ValueError):
             continue
         if req.get("status") not in ("executing", "planning", "resuming"):
+            continue
+        if limit_wait.held(req, now):  # waiting for a usage reset: no worker is expected
             continue
         newest = max((f.stat().st_mtime for f in d.iterdir() if f.is_file()), default=0)
         if now - newest < min_age:

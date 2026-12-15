@@ -662,6 +662,11 @@ WORKER_RULES = """You are the execution worker of the user's command centre (dis
   acceptance criteria), never the whole conversation.
 - GPT Astra and Claude Fable run only when the user asks for them by name. If you start `codex exec` yourself,
   always name a Sol model (`-m gpt-<version>-sol`): with no -m, Codex may run Astra. Never `--model fable`.
+- A usage limit never means waiting. If Sol / Codex is at its limit, give that part (a review too) to a
+  separate, fresh Opus subagent straight away; if Claude is, use Sol. This holds when the user named the
+  model for the job ("get Sol to review"): its equivalent does it, and a Note line says which model did.
+  A reviewer stand-in gets the brief and the diff, not your conclusions. Never sleep, poll or schedule
+  anything until a reset unless BOTH are at their limits, and then finish everything else first.
 - Your run ends when your final message is written. Never end with work still running in the
   background ("I'll check once they report back"): wait for every background subagent and command,
   check their results, then write the final message.
@@ -767,7 +772,8 @@ DYNAMIC_RULES = """DYNAMIC AGENTS — your judgement:
   file paths, what to return. (It is given the user's original request and the project folders.)
 - mode="write" only for files you will not touch until it returns; otherwise mode="read".
 - Check its result; you own the final answer. Name a hand-off in one Note line.
-- If it says unavailable, busy or near its limit, do that part yourself and add one Note line saying so.
+- At {other}'s limit the tool runs the part on a fresh agent of your own kind by itself and says so. If it
+  still says unavailable or busy, do that part yourself and add one Note line. Never wait for a reset.
 {extra}"""
 
 _DYN = {
@@ -1273,6 +1279,7 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
     timings = timings if timings is not None else {}
     timings.setdefault("run_start", started)
     thread = {"id": resume_thread}
+    failed = {"why": ""}
     usage: dict = {}
 
     def on_ev(ev):
@@ -1282,6 +1289,8 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
             timings.setdefault("first_reply", time.time())
         if ev.get("type") == "thread.started" and ev.get("thread_id"):
             thread["id"] = ev["thread_id"]
+        if ev.get("type") in ("error", "turn.failed"):  # e.g. its usage limit: on stdout, not stderr
+            failed["why"] = str(ev.get("message") or (ev.get("error") or {}).get("message") or "")
         if ev.get("type") == "turn.completed" and isinstance(ev.get("usage"), dict):
             for k, v in ev["usage"].items():  # one per turn (an answered question resumes): add them up
                 if isinstance(v, (int, float)):
@@ -1313,6 +1322,6 @@ def run_astra_executor(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict,
     by_user = stopped and bool(stop_marker) and Path(stop_marker).exists()
     return {"ok": code == 0 and bool(result), "result": result, "thread_id": thread["id"],
             "error": ("stopped by you" if by_user else "stopped by /takeover") if stopped
-            else (None if code == 0 else (err or "")[-800:]),
+            else (None if code == 0 else f"{failed['why']} {(err or '')[-800:]}".strip()),
             **({"stopped_by_user": True} if by_user else {}),
             "billing": why, "model": model, "duration_s": round(time.time() - started, 1), "usage": usage}

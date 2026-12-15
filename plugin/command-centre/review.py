@@ -1,7 +1,7 @@
 """Second opinion on risky changes: after a Claude job changes auth, payments, migrations, secrets handling
 or legal text in a git project, Codex (same-tier GPT model, read-only, low effort) reviews that diff and
-the reply gets one short Review line. Subscription only, never an API key; skipped when Codex is off or
-near its limit, the folder isn't a git repo, or nothing risky changed."""
+the reply gets one short Review line. Codex at its limit: a separate, fresh Claude reviews it instead.
+Subscription only, never an API key; skipped when Codex is off, both are at their limits, the folder isn't a git repo, or nothing risky changed."""
 from __future__ import annotations
 
 import re
@@ -111,6 +111,21 @@ def run_review(cwd: str, diff: str, why: list[str], *, model: str, effort: str =
             return None
         text = out_file.read_text(encoding="utf-8").strip() if out_file.exists() else ""
     return text or None
+
+
+def run_claude_review(cwd: str, diff: str, why: list[str], *, model: str, timeout: int = 420) -> str | None:
+    """The same review by a separate Claude that has seen nothing of the job: the diff only, no tools."""
+    from .procutil import procutil
+    from .providers import _ANTHROPIC_BILLING_VARS, _clean_env
+    cmd = [procutil.local_bin("claude"), "-p", "--model", model, "--tools", "", "--strict-mcp-config",
+           "--no-session-persistence", "--setting-sources", ""]
+    try:
+        r = subprocess.run(cmd, cwd=cwd, input=PROMPT.format(why=", ".join(why[:6]), diff=diff), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                           env=_clean_env(_ANTHROPIC_BILLING_VARS))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() or None if r.returncode == 0 else None
 
 
 def note(text: str, who: str) -> str:

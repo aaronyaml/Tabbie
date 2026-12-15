@@ -13,6 +13,8 @@ os.environ["HMEM_NO_LLM"] = "1"  # never a real `claude -p` call; tests stub the
 os.environ["TABBIE_LIMITS_GATE"] = "off"  # never a real usage-endpoint call (tests pass their own rows)
 os.environ["TABBIE_LIMITS_FILE"] = os.path.join(_TMP, "limits_view.json")  # never the real last-known limits
 os.environ["TABBIE_NEW_CHAT_FILE"] = os.path.join(_TMP, "new-chat-choice.json")  # never the real new-chat model
+os.environ["TABBIE_HITS_FILE"] = os.path.join(_TMP, "limits_hits.json")  # never the real refused-run record
+os.environ["TABBIE_LIMIT_WAIT"] = "off"  # a job at its limit returns at once (tests of the wait turn it on)
 os.environ["TABBIE_LINKED"] = ""  # no `claude auth` / `codex login` subprocess: nothing linked unless a test says so
 os.environ["TABBIE_NO_SERVICES"] = "1"  # never install or reload real LaunchAgents
 os.environ["TABBIE_SIDECAR_PEER_CHECK"] = "off"  # test clients are not the WebUI process
@@ -81,3 +83,16 @@ def _isolated_hub_login(monkeypatch):
         m = sys.modules.get(name)
         if m is not None:
             monkeypatch.setattr(m, "hub_login", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_limit_wait(tmp_path, monkeypatch):
+    """A job at its limit returns at once (tests of the wait turn it on), and refused runs are per test."""
+    import sys
+    for name, m in list(sys.modules.items()):
+        if m is None:
+            continue
+        if isinstance(getattr(m, "_WAIT", None), dict) and hasattr(m, "_execute_or_wait"):
+            monkeypatch.setitem(m._WAIT, "on", False)
+        if name.endswith(".limits_gate") and hasattr(m, "HITS_FILE"):
+            monkeypatch.setattr(m, "HITS_FILE", tmp_path / "limits_hits.json")
