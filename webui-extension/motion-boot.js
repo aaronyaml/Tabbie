@@ -245,7 +245,7 @@
     css.textContent = ''
       // the skeleton itself (also used inside the loading cover)
       + '.hx-csk{display:flex;flex-direction:column;gap:11px;width:100%;max-width:720px;margin:0 auto;padding:0 24px 26px;box-sizing:border-box}'
-      + '.hx-csk-l,.hx-csk-av,.hx-csk-u{display:block;border-radius:6px;background:linear-gradient(90deg,rgba(127,127,127,.11) 0%,rgba(127,127,127,.2) 50%,rgba(127,127,127,.11) 100%);'
+      + '.hx-csk-l,.hx-csk-av,.hx-csk-u{display:block;border-radius:6px;background:linear-gradient(90deg,rgba(127,127,127,.09) 0%,rgba(123,92,255,.22) 50%,rgba(127,127,127,.09) 100%);'
       + 'background-size:200% 100%;animation:hx-csk-sh 1.5s ease-in-out infinite}'
       + '.hx-csk-l{height:11px;flex:none}'
       + '.hx-csk .hx-csk-who{display:flex;align-items:center;gap:8px;margin:2px 0 3px}'

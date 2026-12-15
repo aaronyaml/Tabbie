@@ -32,6 +32,36 @@ CACHE_TTL = 60
 TIMEOUT = 8
 CLI_TIMEOUT = 20  # the higgsfield/elevenlabs CLIs are slow to start when the computer is busy
 _cache: dict = {"at": 0.0, "rows": None}
+# The last numbers, kept across restarts (percentages and reset times only, never a token). The WebUI shows them at
+# once and then asks for fresh ones; the CLIs behind two of the sources can take seconds to answer.
+LAST_MAX_AGE = 24 * 3600
+
+
+def _last_file() -> Path:
+    return Path(os.environ.get("TABBIE_LIMITS_FILE")
+                or Path(os.environ.get("COMMAND_CENTRE_HOME", HOME / "hermes")).expanduser() / "state" / "limits_view.json")
+
+
+def _save_last(at: float, rows: list[dict]) -> None:
+    try:
+        f = _last_file()
+        tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"at": at, "rows": rows}), encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError:
+        pass  # only a head start: the next /limit fetches as usual
+
+
+def last_known() -> tuple[list[dict], float] | None:
+    """(rows, when) from this process or the saved copy, whichever is newer; None when there's nothing recent."""
+    at, rows = _cache["at"], _cache["rows"]
+    try:
+        d = json.loads(_last_file().read_text(encoding="utf-8"))
+        if isinstance(d["rows"], list) and float(d["at"]) > (at if rows else 0):
+            at, rows = float(d["at"]), d["rows"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return (rows, at) if rows and _now() - at < LAST_MAX_AGE else None
 
 CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
@@ -427,6 +457,8 @@ def collect(refresh: bool = False) -> list[dict]:
         rows = [r for r in rows if not str(r.get("service", "")).split(" · ", 1)[-1].startswith(CODEX_LABEL)]
     rows = [r for r in rows if connected(r)]
     _cache.update(at=_now(), rows=rows)
+    if rows:
+        _save_last(_cache["at"], rows)
     return rows
 
 
@@ -552,10 +584,15 @@ _MESSAGING = {"telegram", "discord", "slack", "whatsapp", "signal", "matrix", "s
 
 def _cmd_limit(raw_args: str = "", platform: str | None = None, **kwargs):
     refresh = "refresh" in (raw_args or "").lower()
+    web = not platform or platform in ("webui", "web")
+    if web and not refresh:
+        last = last_known()
+        if last:  # limits-view.js shows these now and asks for `/limit refresh` itself when they're over CACHE_TTL old
+            return format_webui(*last)
     rows = collect(refresh=refresh)
     if not rows:
         return "No connected accounts to show. Sign in with `bin/setup` on the computer; `bin/hub health` lists what's missing."
-    if not platform or platform in ("webui", "web"):
+    if web:
         return format_webui(rows)  # WebUI (no platform passed): cards via limits-view.js
     if platform == "api_server":
         return format_readable(rows)

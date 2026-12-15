@@ -1,0 +1,35 @@
+/* Tabbie: one look for every loading placeholder (chat, chat list, /limit, settings, files, upstream's own):
+   a soft pill with a slow violet-pink sheen. Loaded after the files that draw them. */
+:root { --hx-sk-base: rgba(48,40,90,.07); --hx-sk-a: rgba(123,92,255,.15); --hx-sk-b: rgba(224,107,255,.13); }
+:root.dark { --hx-sk-base: rgba(255,255,255,.055); --hx-sk-a: rgba(123,92,255,.26); --hx-sk-b: rgba(224,107,255,.17); }
+html:root :is(.hx-sk, .hx-csk-l, .hx-csk-av, .hx-skel i, .hx-st-skel i, .hx-list-loading i, .skeleton-bar, .skeleton-glyph, .skeleton-group-label, .skeleton-empty-hint) {
+  background: linear-gradient(100deg, transparent 25%, var(--hx-sk-a) 45%, var(--hx-sk-b) 55%, transparent 75%) 150% 0 / 220% 100% no-repeat var(--hx-sk-base) !important;
+  border-radius: 999px; opacity: 1; animation: hx-sk-sheen 1.6s cubic-bezier(.4,0,.2,1) infinite !important; }
+html:root .hx-skel i.hx-skel-user { border-radius: 20px 20px 6px 20px; }
+html:root .skeleton-tree-row .skeleton-glyph { border-radius: 5px; }
+/* rows start one after another, so the sheen runs down the list */
+html:root :is(.hx-list-loading, .hx-skel, .hx-csk) > :nth-child(3n+2), html:root .skeleton-row:nth-child(3n+2) .skeleton-bar { animation-delay: .12s !important; }
+html:root :is(.hx-list-loading, .hx-skel, .hx-csk) > :nth-child(3n), html:root .skeleton-row:nth-child(3n) .skeleton-bar { animation-delay: .24s !important; }
+@keyframes hx-sk-sheen { to { background-position: -70% 0; } }
+@media (prefers-reduced-motion: reduce) { html:root :is(.hx-sk, .hx-csk-l, .hx-csk-av, .hx-skel i, .hx-st-skel i, .hx-list-loading i, .skeleton-bar, .skeleton-glyph, .skeleton-group-label, .skeleton-empty-hint) { animation: none !important; } }
+
+/* /limit: the cards' own shape while the first numbers load */
+html .hx-lim-skel .hx-lim-ic { background: var(--hx-sk-base); }
+
+/* ── the / command list: the same raised sheet as the + and chat menus ── */
+html:root #cmdDropdown.cmd-dropdown { bottom: calc(100% + 8px); padding: 6px; box-sizing: border-box; max-height: min(336px, 42vh); border: 0; border-radius: 24px;
+  background: var(--hx-pop-bg, var(--hx-raised)); box-shadow: var(--hx-pop-shadow, var(--hx-shadow)); font-family: var(--font-ui); overscroll-behavior: contain; scrollbar-width: none; scroll-padding: 6px; }
+html:root #cmdDropdown::-webkit-scrollbar { display: none; }
+html:root #cmdDropdown.open { animation: hx-cmd-in .2s cubic-bezier(.32,.72,0,1) both; transform-origin: bottom center; }
+@keyframes hx-cmd-in { from { opacity: 0; transform: translateY(6px) scale(.985); } }
+html:root #cmdDropdown .cmd-item { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; box-sizing: border-box; padding: 7px 14px; border-radius: 18px; outline: none; -webkit-tap-highlight-color: transparent; }
+html:root #cmdDropdown .cmd-item.selected, html:root #cmdDropdown .cmd-item.selected:hover, html:root #cmdDropdown .cmd-item:active { background: color-mix(in srgb, var(--hx-text) 10%, transparent); outline: none; }
+@media (hover: hover) { html:root #cmdDropdown .cmd-item:hover { background: color-mix(in srgb, var(--hx-text) 7%, transparent); } }
+html:root #cmdDropdown .cmd-item-name { font-size: 15px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; color: var(--hx-text); display: flex; align-items: center; gap: 6px; min-width: 0; }
+html:root #cmdDropdown .cmd-item-arg, html:root #cmdDropdown .cmd-item-parent { color: var(--hx-text-2); font-style: normal; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+html:root #cmdDropdown .cmd-item-desc { margin: 0; font-size: 13px; line-height: 1.35; color: var(--hx-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root #cmdDropdown .cmd-item-desc:empty { display: none; }
+html:root #cmdDropdown .cmd-item-badge { margin-left: auto; border: 0; padding: 3px 9px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--hx-text-2); background: var(--hx-fill-2, var(--hx-fill)); }
+html:root #cmdDropdown .cmd-item-badge-skill { color: var(--hx-text); background: linear-gradient(100deg, rgba(48,84,253,.2), rgba(123,92,255,.22), rgba(224,107,255,.2)); }
+@media (max-width: 640px) { html:root #cmdDropdown .cmd-item { min-height: 52px; } html:root #cmdDropdown .cmd-item-name { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { html:root #cmdDropdown.open { animation: none; } }

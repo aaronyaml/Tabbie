@@ -119,3 +119,31 @@ def test_codex_worker_rows_hidden_when_codex_off(monkeypatch):
     monkeypatch.setitem(L._cache, "at", 0)
     services = [r["service"] for r in L.collect(refresh=True)]
     assert services == ["ChatGPT Plus · Hub gpt-6.1-sol", "ChatGPT Plus · Codex + Hub (shared pool)"]
+
+
+def test_web_limit_answers_from_the_last_numbers(monkeypatch, tmp_path):
+    """/limit in the WebUI never waits for the slow CLIs when there are numbers to show, even after a restart."""
+    monkeypatch.setenv("TABBIE_LIMITS_FILE", str(tmp_path / "last.json"))
+    monkeypatch.setitem(L._cache, "rows", None)
+    monkeypatch.setitem(L._cache, "at", 0)
+    calls = []
+    monkeypatch.setattr(L, "SOURCES", (lambda: calls.append(1) or [L._row("Higgsfield Pro", "credits", note="243 credits left")],))
+    monkeypatch.setattr(L, "_enabled_agents", lambda: ["claude", "codex"])
+    clock = [1_800_000_000.0]
+    monkeypatch.setattr(L, "_now", lambda: clock[0])
+    block = lambda out: json.loads(out.split("\n")[1])
+    L._cmd_limit("")  # nothing saved: fetched
+    assert calls == [1]
+    L._cache.update(at=0, rows=None)  # a restart
+    clock[0] += 3600
+    d = block(L._cmd_limit(""))
+    assert calls == [1] and d["rows"][0]["note"] == "243 credits left"
+    assert d["as_of"] == 1_800_000_000.0  # says how old they are
+    assert block(L._cmd_limit("refresh"))["as_of"] == clock[0] and calls == [1, 1]
+    L._cmd_limit("", platform="telegram")  # within the minute: cached
+    clock[0] += 61
+    L._cmd_limit("", platform="telegram")  # a chat app can't refresh itself: always fresh
+    assert len(calls) == 3
+    clock[0] += L.LAST_MAX_AGE + 1  # too old to show
+    L._cmd_limit("")
+    assert len(calls) == 4

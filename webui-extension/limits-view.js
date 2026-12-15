@@ -194,6 +194,18 @@
     if (card.__html !== html) { card.innerHTML = html; card.__html = html; }
   }
 
+  // The last numbers this device saw: what /limit shows while it asks (no blank wait).
+  const LAST = 'hx-limits-last-v1';
+  function remember(m) {
+    const old = recall();
+    if (m && m.rows.length && (!old || m.asOf >= old.asOf)) { try { localStorage.setItem(LAST, JSON.stringify(m)); } catch (_) {} }
+  }
+  function recall() {
+    try { const m = JSON.parse(localStorage.getItem(LAST)); return m && Array.isArray(m.rows) && Date.now() - m.asOf < 864e5 ? m : null; } catch (_) { return null; }
+  }
+  let asked = 0; // when /limit was last typed here: its reply updates itself if the numbers are old
+  const STALE = 60000;
+
   async function refresh(card) {
     if (card.__busy) return;
     card.__busy = true; paint(card);
@@ -203,7 +215,7 @@
         ? await window.api('/api/commands/exec', { method: 'POST', body })
         : null;
       const m = d && parse(String(d.output || ''));
-      if (m) { card.__model = m; fresh.set(card.__raw, m); }
+      if (m) { card.__model = m; fresh.set(card.__raw, m); remember(m); }
     } catch (_) { /* keep the old numbers */ }
     card.__busy = false; paint(card);
   }
@@ -229,6 +241,11 @@
       card.__raw = raw; card.__model = model;
       body.classList.add('hx-lim-host');
       paint(card);
+      remember(model);
+      if (asked && Date.now() - asked < 120000 && !fresh.has(raw) && Date.now() - model.asOf < 864e5) {
+        asked = 0;
+        if (Date.now() - model.asOf > STALE) refresh(card);
+      }
     });
   }
 
@@ -249,8 +266,8 @@
 
   // ── /limit feedback ─────────────────────────────────────────────────────
   // Upstream runs plugin commands (POST /api/commands/exec) before it renders anything, so /limit
-  // looked frozen for a second or two. Show the user's message and a skeleton card right away; the
-  // real reply replaces both when upstream re-renders.
+  // looked frozen for a second or two. Show the user's message and the last known numbers right away (a skeleton
+  // the first time); the real reply replaces both when upstream re-renders.
   function skeleton() {
     const inner = document.getElementById('msgInner') || document.getElementById('messages');
     if (!inner) return null;
@@ -260,7 +277,11 @@
     el.setAttribute('aria-label', 'Checking usage limits');
     const card = '<div class="hx-lim-card"><div class="hx-lim-svc"><span class="hx-lim-ic"></span><span class="hx-sk hx-sk-t"></span></div>'
       + '<span class="hx-sk"></span><span class="hx-sk hx-sk-bar"></span><span class="hx-sk hx-sk-s"></span></div>';
-    el.innerHTML = `<div class="hx-lim"><div class="hx-lim-head"><span class="hx-lim-title">Usage limits</span>`
+    const last = recall();
+    if (last) {
+      el.className += ' has-last';
+      el.innerHTML = `<div class="hx-lim">${cardHtml(last, true)}</div>`;
+    } else el.innerHTML = `<div class="hx-lim"><div class="hx-lim-head"><span class="hx-lim-title">Usage limits</span>`
       + `<span class="hx-lim-meta">Checking your accounts…</span></div><div class="hx-lim-grid">${card}${card}</div></div>`;
     inner.appendChild(el);
     if (typeof window.scrollToBottom === 'function') window.scrollToBottom();
@@ -277,6 +298,7 @@
         const box = document.getElementById('msg');
         if (box) { box.value = ''; if (typeof window.autoResize === 'function') window.autoResize(); }
         sk = skeleton();
+        asked = Date.now();
       } catch (_) { /* feedback only */ }
       try { return await orig.apply(this, arguments); } finally { if (sk) sk.remove(); }
     };
