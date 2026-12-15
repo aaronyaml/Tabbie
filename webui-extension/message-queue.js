@@ -157,7 +157,7 @@
     try {
       const all = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
       delete all[sid]; // re-added last: the oldest chats fall off first
-      all[sid] = (notes.get(sid) || []).map((n) => Object.fromEntries(FIELDS.map((f) => [f, n[f]])));
+      all[sid] = (notes.get(sid) || []).filter((n) => !n.tmp).map((n) => Object.fromEntries(FIELDS.map((f) => [f, n[f]])));
       const keep = Object.keys(all).slice(-30);
       localStorage.setItem(NOTES_KEY, JSON.stringify(Object.fromEntries(keep.map((k) => [k, all[k]]))));
     } catch (_) {}
@@ -331,9 +331,12 @@
     saveNotes(sid);
     watchTranscript();
     placeNotes();
-    n.el.classList.add('is-new');
-    setTimeout(() => n.el.classList.remove('is-new'), 600);
+    if (n.tmp || !(notes.get(sid) || []).some((x) => x.tmp)) { // taking over from its own chip: no second entrance
+      n.el.classList.add('is-new');
+      setTimeout(() => n.el.classList.remove('is-new'), 600);
+    }
     try { scrollIfPinned(); } catch (_) {}
+    return n;
   }
 
   // The helper's record of what was sent into this chat's runs: adds the ones this page doesn't have (after a
@@ -446,7 +449,20 @@
     if (!sid || ts == null || pushing.has(ts)) return;
     const held = liveQueue(sid).find((e) => e && e._queued_at === ts);
     if (held) inflight.set(ts, { sid, entry: held });
-    try { await push(sid, ts, mode); } finally { inflight.delete(ts); mirrorWrite(sid, liveQueue(sid)); }
+    const chip = held ? sendingChip(sid, held) : null;
+    try { await push(sid, ts, mode); } finally { if (chip) chip(); inflight.delete(ts); mirrorWrite(sid, liveQueue(sid)); }
+  }
+  // It has left the queue card and the helper hasn't confirmed it yet (a slow line, an upload): show it on its way
+  // meanwhile, so it's never nowhere. Not saved: the real note, or the queue, takes over.
+  function sendingChip(sid, entry) {
+    if (!runningFor(sid)) return null;
+    const text = entryText(entry) || realFiles(entry).map((f) => f.name).join(', ');
+    const n = noteSent(sid, text, '', '', { tmp: true, state: 'waiting' });
+    return () => {
+      n.el.remove();
+      notes.set(sid, (notes.get(sid) || []).filter((x) => x !== n));
+      placeNotes();
+    };
   }
   async function push(sid, ts, mode) {
     const taken = takeEntry(sid, ts); // out of the queue first so a drain can't also send it
@@ -722,7 +738,7 @@
   // handed to it (like typing ahead in Claude Code), oldest first, with its files.
   let forwarding = false;
   const askTried = new Set(); // queued while no live Claude worker: offered to Tabbie once as Ask / Pause / Cancel
-  setInterval(async () => {
+  async function forward() {
     const sid = curSid();
     hookLoadSession(); // no-op once hooked
     hookMirror();
@@ -740,7 +756,8 @@
       if (await workerOpen(sid)) await pushNow(sid, next._queued_at, 'queue');
       else { askTried.add(next._queued_at); await pushNow(sid, next._queued_at, 'ask-only'); } // Codex / no live worker
     } finally { forwarding = false; }
-  }, 2500);
+  }
+  setInterval(forward, 2500);
 
   // ── restyle/augment upstream's card after each render ─────────────────────
   function decorate(sid) {
@@ -944,6 +961,23 @@
     try { hideCmdDropdown(); markSlashDropdownDismissed(); } catch (_) { return; }
   }
 
+  // The queue card and the "while you were away" strip share the space above the composer: the strip (and the
+  // jump button) sit on top of the card while it shows, instead of over it.
+  function watchCard() {
+    const card = document.getElementById('queueCard'), inner = document.getElementById('queueChips');
+    if (!card || !inner || card.__hxqWatch) return;
+    card.__hxqWatch = true;
+    const sync = () => {
+      const h = card.classList.contains('visible') ? Math.ceil(inner.offsetHeight) : 0; // the card itself is a zero-height wrapper
+      if (document.documentElement.style.getPropertyValue('--hxq-h') === h + 'px') return;
+      document.documentElement.style.setProperty('--hxq-h', h + 'px');
+      window.dispatchEvent(new Event('hxq-height'));
+    };
+    new MutationObserver(sync).observe(card, { attributes: true, attributeFilter: ['class'] });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(inner);
+    sync();
+  }
+
   let tries = 0;
   (function init() {
     const ready = ['_renderQueueChips', 'updateSendBtn', 'send'].every(has);
@@ -961,6 +995,9 @@
     document.addEventListener('keydown', onKeyAfter);
     document.addEventListener('beforeinput', onBeforeInput, true);
     document.addEventListener('input', onInput, true);
+    watchCard();
+    // don't sit in the queue for up to a whole check: it's on its way as soon as you send it
+    wrap('queueSessionMessage', () => setTimeout(forward, 30));
     watchTranscript();
     setInterval(watchTranscript, 2000); // the transcript node can be replaced
     hookLoadSession();

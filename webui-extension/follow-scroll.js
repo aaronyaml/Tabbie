@@ -95,7 +95,7 @@
   css.textContent = `
     #scrollToBottomBtn, .msg-question-jump-btn { display: none !important; }
     .messages-shell { position: relative; }
-    #hxJumpBottom { position: absolute; left: 50%; bottom: 12px; z-index: 30; width: 38px; height: 38px;
+    #hxJumpBottom { position: absolute; left: 50%; bottom: calc(12px + var(--hxq-h, 0px) + var(--hx-replay-h, 0px)); z-index: 30; width: 38px; height: 38px;
       display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px;
       border: 0.5px solid var(--hx-hair, rgba(127,127,127,.25)); color: var(--hx-text, inherit);
       background: var(--hx-glass, rgba(30,30,34,.8)); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);

@@ -3,7 +3,7 @@
    a wing-gradient dot (breathing while the run still works), "N updates while you were away" and one line
    of state; tapping it opens the list in place, × dismisses. */
 .hx-replay {
-  position: absolute; left: 0; right: 0; bottom: 10px; z-index: 3;
+  position: absolute; left: 0; right: 0; bottom: calc(10px + var(--hxq-h, 0px)); z-index: 3;
   max-width: var(--msg-max, 760px); margin: 0 auto; padding: 0; box-sizing: border-box;
   pointer-events: none;
 }
@@ -63,7 +63,7 @@ button.hx-replay-head { display: flex; align-items: center; gap: 12px; width: 10
 .hx-replay-btn.is-primary { background: var(--hx-text, #141413); color: var(--hx-bg, #fff); }
 .hx-replay-btn:focus-visible, .hx-replay-x:focus-visible, button.hx-replay-head:focus-visible { outline: 2px solid var(--accent, #3B82F6); outline-offset: 2px; }
 @media (max-width: 640px) {
-  .hx-replay { padding: 0 6px; bottom: 8px; }
+  .hx-replay { padding: 0 6px; bottom: calc(8px + var(--hxq-h, 0px)); }
   .hx-replay-btn { height: 38px; padding: 0 16px; font-size: 14px; }
   .hx-replay-txt > b { font-size: 15px; }
   .hx-replay-sub { font-size: 13px; }

@@ -70,12 +70,16 @@ fails = []
 def check(ok, what, extra=None):
     print(("PASS " if ok else "FAIL ") + what + ("" if ok else "  " + json.dumps(extra)[:900]), flush=True)
     if not ok: fails.append(what)
+    return ok
 def wait(cond, secs=40):
     end = time.time() + secs
     while time.time() < end:
         if js("return !!(" + cond + ")"): return True
         time.sleep(0.25)
     return False
+def until(f, secs=12):  # frames are slow here (no GPU): wait for the result rather than a fixed time
+    end = time.time() + secs
+    while time.time() < end and not f(): time.sleep(0.25)
 STUB = """(()=>{const f=window.fetch,K='stub-inbox';const get=()=>JSON.parse(sessionStorage.getItem(K)||'[]'),put=v=>sessionStorage.setItem(K,JSON.stringify(v));
  window.__inbox={get,read(){put(get().map(m=>m.state==='waiting'?{...m,state:'delivered',read_at:Date.now()/1000}:m))},miss(){put(get().map(m=>m.state==='waiting'?{...m,state:'missed'}:m))}};
  const J=o=>new Response(JSON.stringify(o),{headers:{'Content-Type':'application/json'}});
@@ -107,7 +111,7 @@ def run(tag, sid):
     time.sleep(0.5); i = js(INFO)
     check(i and i[0]["label"] == "Sending to Tabbie" and i[0]["h"] <= 34 and i[0]["seen"] and i[0]["fits"], f"{tag}: a small 'Sending to Tabbie' chip, on screen", i)
     pshot(f"sn-{tag}-1-sending")
-    js("window.__rest.slice(0,2).forEach(c=>window.__b.appendChild(c));return 1"); time.sleep(0.8)
+    js("window.__rest.slice(0,2).forEach(c=>window.__b.appendChild(c));return 1"); until(lambda: js(INFO)[0]["prev"] == "Step 22:")
     check(js(INFO)[0]["prev"] == "Step 22:", f"{tag}: the chip keeps to the end of the reply", js(INFO))
     js("window.__inbox.read();return 1")
     check(wait("document.querySelector('.hxq-sent:not(.is-waiting)')"), f"{tag}: it turns into a message once read")
@@ -116,14 +120,14 @@ def run(tag, sid):
     check(i[0]["img"] == 320, f"{tag}: with its picture", i)
     check(len(s) == 1 and js(SHOWN) == [], f"{tag}: the reply so far is folded to a summary", [s, js(SHOWN)])
     js("const p=document.createElement('p');p.textContent='So far: checked 22 parts of the change, all hold up. Next is the student button.';window.__b.appendChild(p);window.__rest.slice(2,6).forEach(c=>window.__b.appendChild(c));return 1")
-    time.sleep(2.6); s = js(SUMS)
+    until(lambda: js(SUMS) and js(SUMS)[0]["text"].startswith("Checked 22") and js(SHOWN) == [23, 24, 25, 26]); s = js(SUMS)
     check(s and s[0]["text"].startswith("Checked 22 parts") and js(SHOWN) == [23, 24, 25, 26], f"{tag}: the worker's 'So far' line is the summary, the reply carries on under the message", [s, js(SHOWN)])
     js("document.querySelector('.hxq-sum').scrollIntoView({block:'center'});return 1"); time.sleep(0.6)
     pshot(f"sn-{tag}-2-sent")
     js("document.querySelector('.hxq-sum').shadowRoot.querySelector('button').click();return 1"); time.sleep(0.4)
     check(len(js(SHOWN)) == 26, f"{tag}: tapping the summary opens the whole reply", js(SHOWN))
     js("document.querySelector('.hxq-sum').shadowRoot.querySelector('button').click();return 1"); time.sleep(0.4)
-    js("const h=[...window.__b.children].filter(c=>!c.matches('.hxq-sent,.hxq-sum')).map(c=>{c=c.cloneNode(true);c.removeAttribute('data-hxq-fold');return c.outerHTML}).join('');window.__b.innerHTML='';window.__b.innerHTML=h;return 1"); time.sleep(0.8)
+    js("const h=[...window.__b.children].filter(c=>!c.matches('.hxq-sent,.hxq-sum')).map(c=>{c=c.cloneNode(true);c.removeAttribute('data-hxq-fold');return c.outerHTML}).join('');window.__b.innerHTML='';window.__b.innerHTML=h;return 1"); until(lambda: js(INFO) and js(INFO)[0]["prev"] == "Step 22:" and js(SHOWN) == [23, 24, 25, 26])
     i = js(INFO)
     check(i[0]["prev"] == "Step 22:" and js(SHOWN) == [23, 24, 25, 26], f"{tag}: the same after the reply is rebuilt", [i, js(SHOWN)])
     check("student button should" not in js("return window.__b.textContent"), f"{tag}: the reply's own text doesn't contain the message")
@@ -188,7 +192,7 @@ cdp("Page.close")
 print("RESULT", "FAILED: " + "; ".join(fails) if fails else "ALL PASSED")
 '''
 
-if __name__ == "__main__":
+def main(DRIVER):
     SHOTS.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="tabbie-sent-notes-"))
     (tmp / "home").mkdir()
@@ -225,3 +229,7 @@ if __name__ == "__main__":
             srv.kill()
         shutil.rmtree(tmp, ignore_errors=True)
     sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main(DRIVER)

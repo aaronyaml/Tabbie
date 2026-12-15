@@ -55,6 +55,8 @@
   function unlift() {
     if (!lift) return;
     lift.ro.disconnect();
+    window.removeEventListener('hxq-height', lift.apply);
+    document.documentElement.style.removeProperty('--hx-replay-h');
     const m = document.getElementById('messages');
     if (m) m.style.paddingBottom = lift.base;
     document.documentElement.classList.remove('hx-replay-on');
@@ -71,12 +73,15 @@
       if (!c.isConnected) return unlift();
       const atEnd = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
       const h = Math.ceil(inner.getBoundingClientRect().height) + 12;
-      m.style.paddingBottom = (basePx + h) + 'px';
+      const q = parseFloat(document.documentElement.style.getPropertyValue('--hxq-h')) || 0; // the queue card under it
+      m.style.paddingBottom = (basePx + h + q) + 'px';
+      document.documentElement.style.setProperty('--hx-replay-h', h + 'px');
       if (atEnd) m.scrollTop = m.scrollHeight;
     };
     const ro = new ResizeObserver(apply);
     ro.observe(inner);
-    lift = { ro, base };
+    window.addEventListener('hxq-height', apply);
+    lift = { ro, base, apply };
     document.documentElement.classList.add('hx-replay-on');
     apply();
   }
