@@ -132,6 +132,7 @@ def flow(tag):
     key("Escape"); check(state()["step"] == 2, f"{tag}: Escape from families goes to the provider page")
     key("ArrowLeft"); check(state()["step"] == 1, f"{tag}: ArrowLeft goes back to providers")
     click(pane('[data-provider="openai"]')); st = state()
+    check(all(r["desc"].startswith("Latest · ") and len(r["desc"]) > 12 for r in st["rows"] if r["name"] != "More"), f"{tag}: Latest rows say what each model is good at: {[r['desc'] for r in st['rows']]}")
     want = [m["name"].removesuffix(" Latest") for m in CAT["openai"]["models"] if m.get("latest")] + ["More"]
     check(st["step"] == 2 and names(st) == want, f"{tag}: OpenAI shows the latest rows + More: {names(st)}")
     shot(f"mp-{tag}-6-openai")

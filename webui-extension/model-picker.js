@@ -45,15 +45,15 @@
     providers: {
       // "latest" rows only: the helper's answer adds the concrete versions (from the CLIs' own model lists)
       anthropic: { name: 'Anthropic', worker: 'Claude Code', models: [
-        { id: 'claude-opus-latest', name: 'Opus Latest', desc: 'Most capable', latest: true },
-        { id: 'claude-fable-latest', name: 'Fable Latest', desc: 'Deepest reasoning, slower', latest: true },
-        { id: 'claude-sonnet-latest', name: 'Sonnet Latest', desc: 'Fast and capable', latest: true },
-        { id: 'claude-haiku-latest', name: 'Haiku Latest', desc: 'Quickest', latest: true }] },
+        { id: 'claude-opus-latest', name: 'Opus Latest', desc: 'Complex coding work', latest: true },
+        { id: 'claude-fable-latest', name: 'Fable Latest', desc: 'Hardest problems, slower', latest: true },
+        { id: 'claude-sonnet-latest', name: 'Sonnet Latest', desc: 'Fast everyday coding', latest: true },
+        { id: 'claude-haiku-latest', name: 'Haiku Latest', desc: 'Quick simple tasks', latest: true }] },
       openai: { name: 'OpenAI', worker: 'Codex', models: [
-        { id: 'gpt-astra-latest', name: 'GPT Astra Latest', desc: 'Frontier intelligence', latest: true },
-        { id: 'gpt-sol-latest', name: 'GPT Sol Latest', desc: 'Everyday workhorse', latest: true },
-        { id: 'gpt-terra-latest', name: 'GPT Terra Latest', desc: 'Balanced', latest: true },
-        { id: 'gpt-luna-latest', name: 'GPT Luna Latest', desc: 'Quickest', latest: true }] },
+        { id: 'gpt-astra-latest', name: 'GPT Astra Latest', desc: 'Hardest problems, research', latest: true },
+        { id: 'gpt-sol-latest', name: 'GPT Sol Latest', desc: 'Everyday coding, reviews', latest: true },
+        { id: 'gpt-terra-latest', name: 'GPT Terra Latest', desc: 'Balanced, lighter work', latest: true },
+        { id: 'gpt-luna-latest', name: 'GPT Luna Latest', desc: 'Quick simple tasks', latest: true }] },
     },
     efforts: ['low', 'medium', 'high'],
   };
@@ -64,14 +64,14 @@
   const sid = () => { try { return (typeof S !== 'undefined' && S && S.session && S.session.session_id) || ''; } catch (_) { return ''; } };
   const phone = () => window.matchMedia('(max-width: 640px)').matches;
 
-  // "latest" rows read as the family alone ("Opus", "GPT Astra"), with "Latest" underneath: the version moves on
-  // by itself, so the name never needs it (the helper's catalog still says "Opus Latest")
+  // "latest" rows read as the family alone ("Opus", "GPT Astra"), with "Latest · <what it is good at>"
+  // underneath: the version moves on by itself, so the name never needs it (the helper's catalog still says "Opus Latest")
   function tidy(c) {
     Object.values((c && c.providers) || {}).forEach((pv) => (pv.models || []).forEach((m) => {
       if (!m || !m.latest || m.__tidy) return;
       m.__tidy = true;
       m.name = String(m.name || '').replace(/\s+latest$/i, '') || m.name;
-      m.desc = 'Latest';
+      m.desc = ['Latest', m.desc].filter(Boolean).join(' · ');
     }));
     return c;
   }
