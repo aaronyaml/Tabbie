@@ -280,8 +280,6 @@ html .sidebar .hx-side-brand > .hx-side-ic { margin-left: auto; }
   html .sidebar .hx-side .hx-side-row { font-size: 17px; height: 46px; padding: 0 14px; }
   html #sessionList .session-item { height: 46px !important; min-height: 46px !important; padding-left: 14px !important; background: transparent !important; }
   html #sessionList .session-item .session-title { font-size: 17px !important; font-weight: 400 !important; color: var(--hx-text) !important; }
-  html #sessionList .session-item.active { background: rgba(48, 84, 253, .09) !important; border-radius: 14px; }
-  :root.dark #sessionList .session-item.active { background: rgba(124, 92, 255, .16) !important; }
   html #sessionList { padding-bottom: 110px !important; }
   html .sidebar .hx-side-foot { display: none !important; }
   .gx-drawer-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;

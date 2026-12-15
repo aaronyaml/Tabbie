@@ -79,6 +79,18 @@ html #sessionList .session-project-dot { display: none !important; }
 /* the dot that stays: unread / needs attention (upstream clears it when you open the chat) */
 html #sessionList .session-item:not(.unread):not(.needs-attention):not(.streaming) .session-attention-indicator { display: none !important; }
 
+/* pressing a sidebar button never draws a ring round it (its press animation stays). Reaching one with the keyboard
+   tints it instead. */
+html:root .sidebar :is(button, a, [role="button"], [tabindex]):not(input, textarea):is(:focus, :focus-visible, :active) { outline: none !important; -webkit-tap-highlight-color: transparent; }
+html:root .sidebar :is(button, a, [role="button"], [tabindex]):not(input, textarea):focus-visible:not(.gx-new) { background-color: var(--hover-bg, var(--hx-fill)); }
+
+/* no highlight on the chat you're in (hover still shows) */
+html:root #sessionList .session-item.active:not(:hover), html:root #sessionList .session-child-session-fork.active:not(:hover) { background: transparent !important; }
+/* the dot / spinner sits right after the title, not out at the row's edge */
+html #sessionList .session-item:is(.unread, .needs-attention, .streaming):not(.hx-has-kids-open) .session-text { flex: 0 1 auto; }
+html #sessionList .session-item:not(.hx-has-kids-open) > .session-attention-indicator { position: static; order: 1; flex: none; transform: none; width: 14px; height: 14px; margin-left: 0; }
+html #sessionList .session-item:not(.hx-has-kids-open) > .session-text { order: 0; }
+
 .hx-need-tag { flex: none; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font: 600 10.5px/1.5 var(--font-ui, system-ui);
   background: var(--hx-accent, #3054FD); color: #fff; }
 

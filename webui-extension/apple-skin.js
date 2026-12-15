@@ -193,6 +193,12 @@
   // it closed. The drawer follows the finger and settles by distance or flick speed.
   // Skips chat rows (they have their own swipe actions), text fields, horizontal scrollers (suggestion strip, code blocks), the
   // Safari back-swipe edge, and the PWA edge zone upstream already handles.
+  // Opening the drawer lets go of the box you were typing in, so the keyboard drops and the page is back to its
+  // normal height behind it (the draft stays).
+  function dropKeyboard() {
+    const a = document.activeElement;
+    if (a && a.matches('input, textarea, [contenteditable="true"]') && !a.closest('.sidebar')) a.blur();
+  }
   function sidebarSwipe() {
     const sb = document.querySelector('.sidebar'), ov = document.getElementById('mobileOverlay');
     if (!sb || !ov) return;
@@ -224,6 +230,7 @@
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
         if (Math.abs(dx) < 10 || (g.open ? dx > 0 : dx < 0)) return;
         g.claimed = true;
+        if (!g.open) dropKeyboard();
         sb.style.transition = 'none'; sb.style.visibility = 'visible';
         ov.style.transition = 'none'; ov.style.display = 'block';
       }
@@ -262,7 +269,13 @@
   function sidebarScrim() {
     const sb = document.querySelector('.sidebar'), ov = document.getElementById('mobileOverlay');
     if (!sb || !ov) return;
-    const sync = () => ov.classList.toggle('visible', sb.classList.contains('mobile-open') && innerWidth <= 640);
+    let was = false;
+    const sync = () => {
+      const open = sb.classList.contains('mobile-open') && innerWidth <= 640;
+      ov.classList.toggle('visible', open);
+      if (open && !was) dropKeyboard(); // however it was opened: swipe, edge swipe, menu button
+      was = open;
+    };
     new MutationObserver(sync).observe(sb, { attributes: true, attributeFilter: ['class'] });
     addEventListener('resize', sync);
     sync();
