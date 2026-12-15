@@ -86,6 +86,11 @@ html:root .sidebar :is(button, a, [role="button"], [tabindex]):not(input, textar
 /* nor does touching, holding or focusing a chat (upstream rings the row the moment a finger lands; its sink stays) */
 html:root #sessionList :is(.session-item, .session-child-session-fork):is(.long-pressing, .dragging, .menu-open, :active, :focus-within) { box-shadow: none !important; outline: none !important; }
 
+/* leftovers from the old archive: one quiet row at the end of the list */
+.hx-old-arch { display: block; width: calc(100% - 16px); min-height: 44px; margin: 10px 8px 4px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--hx-fill); color: var(--hx-text-2, var(--muted));
+  font: 500 13.5px/1.3 var(--font-ui, system-ui); text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+.hx-old-arch:active { transform: scale(.98); }
+
 /* phones: the drawer is the same on every page, your chats, whatever page it was opened from (upstream swaps in that
    page's own list, which the page already shows itself) */
 @media (max-width: 640px) {

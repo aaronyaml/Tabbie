@@ -801,6 +801,53 @@
       .observe(sb, { attributes: true, attributeFilter: ['class'], subtree: true });
   })();
 
+  // ── chats archived before Tabbie dropped the archive: one row at the end of the list deletes them all (after
+  // asking), then it's gone for good ──
+  (function oldArchive() {
+    let left = null, row = null, busy = false;
+    const word = (n) => `${n} archived chat${n === 1 ? '' : 's'}`;
+    async function count() {
+      try {
+        const r = await fetch('api/sessions?include_archived=1&archived_limit=500', { credentials: 'same-origin' });
+        if (!r.ok) return;
+        left = ((await r.json()).sessions || []).filter((s) => s.archived && s.session_id && !s.read_only && !(typeof _isExternalSession === 'function' && _isExternalSession(s))).map((s) => s.session_id);
+        place();
+      } catch (_) {}
+    }
+    function place() {
+      const list = $('#sessionList');
+      if (!list || !left || !left.length) { if (row) row.remove(); return; }
+      if (!row) {
+        row = document.createElement('button');
+        row.type = 'button'; row.className = 'hx-old-arch';
+        row.addEventListener('click', go);
+      }
+      if (!busy) row.textContent = `Delete ${word(left.length)}`;
+      if (list.querySelector('.session-item') && list.lastElementChild !== row) list.append(row);
+    }
+    async function go() {
+      if (busy || typeof window.showConfirmDialog !== 'function') return;
+      if (!await window.showConfirmDialog({ title: `Delete ${word(left.length)}?`, message: 'They go for good. Your other chats stay.', confirmLabel: 'Delete', danger: true })) return;
+      busy = true; row.disabled = true;
+      const all = left.slice(), failed = [];
+      for (let i = 0; i < all.length; i++) {
+        row.textContent = `Deleting ${i + 1} of ${all.length}…`;
+        try {
+          const r = await fetch('api/session/delete', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: all[i] }) });
+          if (!r.ok) failed.push(all[i]);
+        } catch (_) { failed.push(all[i]); }
+      }
+      busy = false; row.disabled = false; left = failed; place();
+      if (typeof window.showToast === 'function') window.showToast(failed.length ? `${word(failed.length)} couldn’t be deleted: tap to try again` : 'Archived chats deleted', 3500);
+    }
+    (function watch() {
+      const list = $('#sessionList');
+      if (!list) return setTimeout(watch, 500);
+      new MutationObserver(place).observe(list, { childList: true });
+      setTimeout(count, 2500); // after the list itself has loaded
+    })();
+  })();
+
   // ── the chat list while it loads: placeholder rows and a word on what's happening, never a blank list ──
   let loadEl = null, loadTick = 0;
   function listLoading() {

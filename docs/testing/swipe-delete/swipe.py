@@ -95,11 +95,23 @@ v = js("return {n:document.querySelectorAll('.hxq-sent').length,gap:window.__gap
 check(v == {"n": 1, "gap": 0, "q": 0}, "handed over: still one, and it was never out of sight for a frame", v)
 # one that has to stay queued: the card and the strip, one above the other
 js("clearInterval(window.__busy);S.busy=false;S.activeStreamId=null;const q=_getSessionQueue(S.session.session_id,true);q.push({text:'then check the footer',files:[],_queued_at:Date.now()});updateQueueBadge(S.session.session_id);window.fetch=(f=>function(u){return String(u&&u.url||u).includes('sidecar/worker')?new Promise(()=>{}):f.apply(this,arguments)})(window.fetch);return 1")
-v = js(BOX + "const q=document.getElementById('queueCard');if(!q.classList.contains('visible'))return null;return new Promise(r=>setTimeout(()=>r({q:b(document.getElementById('queueChips')),s:b(s),c:b(document.getElementById('composerBox')),var:document.documentElement.style.cssText,bot:getComputedStyle(document.querySelector('.hx-replay')).bottom,par:b(document.querySelector('.hx-replay').offsetParent),on:q.classList.contains('visible')}),600))")
+v = js(BOX + "const q=document.getElementById('queueCard');if(!q.classList.contains('visible'))return null;return new Promise(r=>setTimeout(()=>r({q:b(document.getElementById('queueChips')),s:b(s),c:b(document.getElementById('composerBox')),var:document.documentElement.style.cssText,bot:getComputedStyle(document.querySelector('.hx-replay')).bottom,par:b(document.querySelector('.hx-replay').offsetParent),on:q.classList.contains('visible')}),1500))")
 pshot("sd-phone-5-queue-and-strip")
-check(v and v["on"] and v["s"]["b"] <= v["q"]["t"] + 1, "the strip sits above the queue card", v)
+check(v and v["on"] and v["s"]["b"] <= v["q"]["t"] - 4, "the strip sits above the queue card", v)
 js("hxRunReplay.close(true);return 1"); time.sleep(0.4)
 check(js("return getComputedStyle(document.documentElement).getPropertyValue('--hx-replay-h')") == "", "closing the strip gives its room back")
+# chats archived before the archive went: one row deletes them, after asking
+A = list(IDS.values())[-2:]
+for x in A: js("return fetch('/api/session/archive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:'%s',archived:true})}).then(r=>r.status)" % x)
+js("clearInterval(window.__busy);return 1"); go(BASE + "/session/" + S1); later(); js(NOBLUR)
+js("if(!document.querySelector('.sidebar.mobile-open'))toggleMobileSidebar();return 1")
+check(wait("/^Delete 2 archived chats$/.test((document.querySelector('.hx-old-arch')||{}).textContent)", 20), "old archived chats: one row offers to delete them")
+time.sleep(1); pshot("sd-phone-6-old-archive"); total = at(0)["n"]
+js("document.querySelector('.hx-old-arch').click();return 1"); wait(BTN + ".length", 10)
+js(BTN + ".find(b=>/delete/i.test(b.textContent)).click();return 1")
+check(wait("!document.querySelector('.hx-old-arch')", 30), "and the row goes once they're deleted")
+check([js("return fetch('/api/session?session_id=%s').then(r=>r.status)" % x) for x in A] == [404, 404] and at(0)["n"] == total, "they are gone, the other chats stay")
+js("closeMobileSidebar();return 1"); time.sleep(.6)
 e = [x for x in errs() if "JS " in x or "PROMISE" in x]
 check(not e, "no page errors", e)
 js("clearInterval(window.__busy);toggleMobileSidebar();return 1"); wait(ROWS + "[2].getBoundingClientRect().left>=0"); time.sleep(1.5); js(NOBLUR); pull(2, range(-8, -104, -6), hold=True); pshot("sd-phone-1-swipe")

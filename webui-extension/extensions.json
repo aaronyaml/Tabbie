@@ -80,10 +80,10 @@
       "id": "sidebar",
       "name": "Chat sidebar (ChatGPT-style)",
       "scripts": [
-        "sidebar.js?v=34"
+        "sidebar.js?v=35"
       ],
       "stylesheets": [
-        "sidebar.css?v=38"
+        "sidebar.css?v=39"
       ]
     },
     {
@@ -411,7 +411,7 @@
       "id": "message-queue",
       "name": "Message queue & send now",
       "scripts": [
-        "message-queue.js?v=14",
+        "message-queue.js?v=15",
         "run-replay.js?v=4"
       ],
       "stylesheets": [

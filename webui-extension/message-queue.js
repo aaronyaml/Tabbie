@@ -968,7 +968,7 @@
     if (!card || !inner || card.__hxqWatch) return;
     card.__hxqWatch = true;
     const sync = () => {
-      const h = card.classList.contains('visible') ? Math.ceil(inner.offsetHeight) : 0; // the card itself is a zero-height wrapper
+      const h = card.classList.contains('visible') ? Math.ceil(inner.offsetHeight) + 10 : 0; // the card itself is a zero-height wrapper; 10 = its own gap to the box
       if (document.documentElement.style.getPropertyValue('--hxq-h') === h + 'px') return;
       document.documentElement.style.setProperty('--hxq-h', h + 'px');
       window.dispatchEvent(new Event('hxq-height'));
