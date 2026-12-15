@@ -20,8 +20,9 @@
 
   // ── chat menus: drop what Tabbie doesn't need ─────────────────────────────────────────────────────
   const DROP_KEYS = [['session_copy_link', 'Copy link'], ['session_share', 'Share'], ['session_export_html', 'Export as HTML'],
-    ['session_title_regenerate', 'Regenerate title'], ['session_unshare', 'Stop sharing']];
-  const DROP_RE = /^(copy (share )?link|share( conversation| link| publicly)?|stop sharing|export( as)? (html|markdown|json)|export|regenerate title|new title)$/i;
+    ['session_title_regenerate', 'Regenerate title'], ['session_unshare', 'Stop sharing'],
+    ['session_archive', 'Archive conversation'], ['session_restore', 'Restore conversation']]; // Tabbie has no archive: a chat is kept or deleted
+  const DROP_RE = /^(copy (share )?link|share( conversation| link| publicly)?|stop sharing|export( as)? (html|markdown|json)|export|regenerate title|new title|(un)?archive|restore)$/i;
   function gxDropAction(opt) {
     const name = ((opt.querySelector('.ws-opt-name') || opt).textContent || '').trim();
     if (!name) return false;

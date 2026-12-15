@@ -188,7 +188,8 @@ html .app-titlebar-hamburger::before { content: '' !important; display: block !i
 
 /* ═══════════════════════════ home ═══════════════════════════ */
 /* the mascot over the greeting, the name in the wing gradient (home.css), a quiet second line */
-#emptyState .gx-sub { margin: 4px 0 0; color: var(--hx-text-2); font-weight: 400; letter-spacing: -0.01em; }
+/* tucked up under the greeting; relative, so the mascot and greeting don't move */
+#emptyState .gx-sub { position: relative; top: -6px; margin: 4px 0 0; color: var(--hx-text-2); font-weight: 400; letter-spacing: -0.01em; }
 #emptyState .empty-logo { display: block !important; width: 76px !important; height: 76px !important; margin: 0 auto 14px !important; flex: none; }
 @media (min-width: 641px) {
   #emptyState:not([style*="none"]) { flex-direction: column !important; gap: 0 !important; text-align: center !important; }
@@ -199,6 +200,7 @@ html .app-titlebar-hamburger::before { content: '' !important; display: block !i
 @media (max-width: 640px) {
   #emptyState h2 { font-size: 22px !important; font-weight: 500 !important; letter-spacing: -0.01em !important; margin: 0 !important; }
   #emptyState .gx-sub { font-size: 22px; }
+  #emptyState .gx-sub { top: -12px; }
   #emptyState { text-align: center; }
   #hxHome { display: none !important; }
 }

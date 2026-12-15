@@ -69,7 +69,7 @@
   const chipName = (c) => (c.querySelector('span:not(.color-dot)') || c).textContent.trim();
   function listExtras() {
     const tabs = stash.src ? [...stash.src.querySelectorAll('.session-source-tab')] : [];
-    return { tabs, arch: stash.arch };
+    return { tabs };
   }
 
   // ── the nav block above the list ─────────────────────────────────────────
@@ -96,9 +96,8 @@
   function paint() {
     if (!nav) return;
     const c = chips();
-    const { tabs, arch } = listExtras();
+    const { tabs } = listExtras();
     const cli = tabs.find((t, i) => i > 0 && t.classList.contains('active'));
-    const archOn = !!arch && /^hide/i.test(arch.textContent.trim());
     const noneOn = !!(c.none && c.none.classList.contains('active'));
     const dotOf = (ch) => { const d = ch.querySelector('.color-dot'); return (d && d.style.background) || ''; };
     const projects = c.list.map((ch, i) => {
@@ -116,37 +115,17 @@
         <span class="hx-filter-txt"><b>${esc(chipName(act))}</b><small>${n} chat${n === 1 ? '' : 's'} in this project</small></span>
         <button type="button" class="hx-filter-x" data-act="clearproj" aria-label="Show all chats">${icon('Cancel01Icon', 14)}<span>All chats</span></button>
       </div>` : '';
-    const showing = cli ? cli.textContent.replace(/\s*\(\d+\)\s*$/, '') : noneOn ? 'Unassigned' : archOn ? 'With archived' : '';
+    const showing = cli ? cli.textContent.replace(/\s*\(\d+\)\s*$/, '') : noneOn ? 'Unassigned' : '';
     void projects;
     // no Projects list or Recents heading (as on the phone): projects sit in the Projects dropdown above, the
-    // list options (other sessions, unassigned, archived) behind the ⋯ in the brand row. What the list shows
+    // list options (other sessions, unassigned) behind the ⋯ in the brand row. What the list shows
     // when it isn't the plain one is said in one quiet line.
     listShowing = showing;
     const html = `${showing && !act ? `<div class="hx-side-h hx-side-rec"><span>Showing ${esc(showing)}</span></div>` : ''}${filter}`;
     if (nav.__html !== html) { nav.innerHTML = html; nav.__html = html; }
     ensureFrame();
     rememberProject();
-    archRow(arch);
   }
-  // Archived chats: one plain row at the end of the list ("Archived chats · 25"), so they're findable
-  function archRow(arch) {
-    const list = $('#sessionList');
-    if (!list) return;
-    let row = list.querySelector(':scope > .hx-arch-row');
-    const m = arch && (arch.textContent || '').trim().match(/^(show|hide)\s+(?:(\d+)\s+)?archived/i);
-    if (!m) { if (row) row.remove(); return; }
-    if (!row) {
-      row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'hx-side-row is-quiet hx-arch-row';
-      row.addEventListener('click', () => { if (stash.arch) stash.arch.click(); setTimeout(paint, 60); });
-    }
-    const on = /^hide/i.test(m[1]);
-    const html = `${icon(on ? 'ArrowUp01Icon' : 'Archive02Icon', 18)}<span>${on ? 'Hide archived chats' : `Archived chats${m[2] ? ` · ${m[2]}` : ''}`}</span>`;
-    if (row.__html !== html) { row.innerHTML = html; row.__html = html; }
-    if (row.parentNode !== list || row !== list.lastElementChild) list.append(row);
-  }
-
   // ── the project selection: remembered across reloads and pages, and what a new chat starts in ──────────
   // localStorage keeps the sidebar's project (or "Unassigned", or All). With no chat open, the composer's
   // workspace (and so the new chat) follows it: the project's own folder, or the plain default for All.
@@ -285,7 +264,7 @@
         + (drop ? projMenu(c, dotOf) : '');
     };
     const html = `<div class="hx-side-brand"><span class="hx-side-name">Tabbie</span>
-        <button type="button" class="hx-side-ic hx-side-more${listShowing ? ' is-on' : ''}" data-act="menu" aria-haspopup="menu" aria-label="List options: other sessions, unassigned, archived" title="Which chats to list">${DOTS3}</button>
+        <button type="button" class="hx-side-ic hx-side-more${listShowing ? ' is-on' : ''}" data-act="menu" aria-haspopup="menu" aria-label="List options: other sessions, unassigned" title="Which chats to list">${DOTS3}</button>
         <button type="button" class="hx-side-ic" data-act="search" aria-label="Search chats" title="Search chats">${icon('Search01Icon', 18)}</button></div>
       <div class="hx-side-top">${rows.map(rowHtml).join('')}</div>`;
     if (top.__html !== html) {
@@ -451,16 +430,14 @@
   function openMenu(btn) {
     if (menu && menuFor === btn) return closeMenu();
     closeMenu();
-    const { tabs, arch } = listExtras();
+    const { tabs } = listExtras();
     const c = chips();
-    // Which chats: Tabbie chats or CLI sessions (pick one). Then two switches that stay open while you flip
-    // them: chats without a project, archived chats. Picking another source turns archived off.
-    const archOn = () => !!stash.arch && /^hide/i.test((stash.arch.textContent || '').trim());
+    // Which chats: Tabbie chats or CLI sessions (pick one). Then a switch that stays open while you flip
+    // it: chats without a project.
     const radios = tabs.map((t) => ({ el: t, label: t.textContent.trim().replace(/^WebUI sessions/i, 'Tabbie chats'), on: t.classList.contains('active') }));
     const switches = [];
     if (c.none) switches.push({ key: 'none', label: 'Only chats without a project', on: c.none.classList.contains('active'),
       flip: () => { const x = chips(); const el = x.none && x.none.classList.contains('active') ? x.all : x.none; if (el) el.click(); } });
-    if (arch) switches.push({ key: 'arch', label: 'Show archived chats', on: archOn(), flip: () => { if (stash.arch) stash.arch.click(); } });
     menu = document.createElement('div');
     menu.className = 'hx-more-menu hx-rec-menu';
     menu.setAttribute('role', 'menu');
@@ -474,7 +451,6 @@
       it.addEventListener('click', () => {
         closeMenu();
         if (x.on) return;
-        if (archOn()) stash.arch.click();
         x.el.click();
         setTimeout(paint, 80);
       });
@@ -600,6 +576,26 @@
     if (e.target.closest('.sidebar, .session-item, #btnNewChat, #btnTitlebarNewChat, #btnHamburger, .gx-search')) fromMore = false;
   }, true);
   window.hxMore = { open: openMore, close: closeMore, isOpen: moreOpen };
+  // Opening a chat puts the chat on screen, whatever page was up. The pages listen for a click on the row, but a
+  // tap on a phone never makes one (upstream handles the touch itself), so this hooks the opening, not the tap.
+  function showChat() {
+    fromMore = false;
+    closeMore();
+    if (connOpen() && window.hxConnections) window.hxConnections.close();
+    if (projOpen() && window.hxProjects && window.hxProjects.close) window.hxProjects.close();
+    if (studio() && window.hxStudio && window.hxStudio.close) window.hxStudio.close({ keepChat: true });
+    if (currentPanel() !== 'chat' && window.switchPanel) return Promise.resolve(window.switchPanel('chat')).catch(() => {});
+    return Promise.resolve();
+  }
+  window.hxShowChat = showChat;
+  (function hookOpen() {
+    const open = window._openSidebarSession;
+    if (typeof open !== 'function') return setTimeout(hookOpen, 300);
+    if (open.__hxShow) return;
+    const wrapped = async function () { await showChat(); return open.apply(this, arguments); };
+    wrapped.__hxShow = true;
+    window._openSidebarSession = wrapped;
+  })();
   // anything else taking the main area closes it: another page opening, or a chat / row picked in the drawer
   new MutationObserver(() => {
     const de = document.documentElement.classList;

@@ -931,7 +931,7 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   an option; a half-typed answer is kept), and your reply resumes the same session.
 - **Takeover**: if Claude hits its usage limit mid-task, Codex continues from where it stopped (and a
   Codex job at its limit moves to Claude). `/takeover` keeps a chat on Codex until you toggle it off.
-- **Limits**: `/limit` or `bin/hub limits` shows % used and reset times for each signed-in subscription.
+- **Limits**: `/limit` or `bin/hub limits` shows % used and reset times for each signed-in subscription (in the chat: the last known numbers at once, then fresh ones in place).
 - **Messages while it works**: anything you send while Claude Code is working is queued and handed
   straight to Claude, which reads it at its next step (like typing ahead in Claude Code). A queued
   message's **Send now** (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
@@ -970,7 +970,7 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   ("Opus Latest Medium"); a round gradient send slides in once you type. Leave it empty and it goes back to the
   pill. The **+** menu holds Take photo, Choose files and **Workspace** (the workspace chip left the bar). On a
   phone: a round two-line menu button and one **⋯** button instead of a title bar (⋯ holds New chat, Files,
-  Pin, Rename, Add to project, Duplicate, Archive and Delete), a drawer with big rows and floating
+  Pin, Rename, Add to project, Duplicate and Delete; swipe a chat left to delete it), a drawer with big rows and floating
   gradient **New**, search and settings buttons (settings opens Settings), a full-screen chat search (titles and
   message text), and Settings opens on an index of grouped rows (with a Tools group: Skills, Memory, Spaces,
   Agent profiles, Insights, Logs).

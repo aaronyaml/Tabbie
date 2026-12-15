@@ -80,10 +80,10 @@
       "id": "sidebar",
       "name": "Chat sidebar (ChatGPT-style)",
       "scripts": [
-        "sidebar.js?v=31"
+        "sidebar.js?v=34"
       ],
       "stylesheets": [
-        "sidebar.css?v=34"
+        "sidebar.css?v=38"
       ]
     },
     {
@@ -242,7 +242,7 @@
       "id": "follow-scroll",
       "name": "Follow streaming reply",
       "scripts": [
-        "follow-scroll.js?v=4"
+        "follow-scroll.js?v=5"
       ],
       "stylesheets": []
     },
@@ -283,6 +283,16 @@
       "stylesheets": []
     },
     {
+      "id": "swipe-delete",
+      "name": "Swipe a chat left to delete it",
+      "scripts": [
+        "swipe-delete.js?v=2"
+      ],
+      "stylesheets": [
+        "swipe-delete.css?v=2"
+      ]
+    },
+    {
       "id": "instant-delete",
       "name": "Instant session delete",
       "scripts": [
@@ -307,8 +317,8 @@
         "motion-studio.js?v=71"
       ],
       "stylesheets": [
-        "motion.css?v=9",
-        "motion-studio.css?v=39"
+        "motion.css?v=10",
+        "motion-studio.css?v=40"
       ]
     },
     {
@@ -318,7 +328,7 @@
         "projects.js?v=22"
       ],
       "stylesheets": [
-        "projects.css?v=18"
+        "projects.css?v=19"
       ]
     },
     {
@@ -401,19 +411,19 @@
       "id": "message-queue",
       "name": "Message queue & send now",
       "scripts": [
-        "message-queue.js?v=12",
-        "run-replay.js?v=3"
+        "message-queue.js?v=14",
+        "run-replay.js?v=4"
       ],
       "stylesheets": [
         "message-queue.css?v=8",
-        "run-replay.css?v=3"
+        "run-replay.css?v=5"
       ]
     },
     {
       "id": "limits-view",
       "name": "Usage limit cards",
       "scripts": [
-        "limits-view.js?v=8"
+        "limits-view.js?v=9"
       ],
       "stylesheets": [
         "limits-view.css?v=2"
@@ -540,7 +550,7 @@
         "mcp-apps.js?v=19"
       ],
       "stylesheets": [
-        "mcp-apps.css?v=11"
+        "mcp-apps.css?v=12"
       ]
     },
     {
@@ -577,18 +587,18 @@
       "id": "gpt-look",
       "name": "ChatGPT-app look: floating round buttons, slim composer, big drawer, search sheet, settings index",
       "scripts": [
-        "gpt-look.js?v=6",
+        "gpt-look.js?v=8",
         "composer-shape.js?v=3"
       ],
       "stylesheets": [
-        "gpt-look.css?v=11"
+        "gpt-look.css?v=13"
       ]
     },
     {
       "id": "hold-menu",
       "name": "Phone drawer: hold a chat for a blurred peek with its actions (no row \u22ef)",
       "scripts": [
-        "hold-menu.js?v=3"
+        "hold-menu.js?v=5"
       ],
       "stylesheets": [
         "hold-menu.css?v=1"
@@ -598,7 +608,7 @@
       "id": "tabbie-ui",
       "name": "Tabbie look: chat menus, rename, settings tools, list pages, picker, stop button",
       "scripts": [
-        "tabbie-ui.js?v=3"
+        "tabbie-ui.js?v=4"
       ],
       "stylesheets": [
         "tabbie-ui.css?v=4"
@@ -612,6 +622,13 @@
       ],
       "stylesheets": [
         "tabbie-pages.css?v=1"
+      ]
+    },
+    {
+      "id": "tabbie-loading",
+      "name": "Loading placeholders and the / command list in Tabbie's look",
+      "stylesheets": [
+        "tabbie-loading.css?v=2"
       ]
     }
   ]

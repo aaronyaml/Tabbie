@@ -2,7 +2,7 @@
  * Phones only (≤640px). The rows have no ⋯ button: a long press (upstream's own gesture, sessions.js) opens
  * upstream's action menu, and this turns it into a "peek": everything behind is blurred, a card previews the
  * chat's last messages (tap it to open the chat), and the menu sits under it with the chat's day at the top
- * (Today / Yesterday / a date), then Pin, Rename, Add to project, Archive, Duplicate and Delete (no share, copy
+ * (Today / Yesterday / a date), then Pin, Rename, Add to project, Duplicate and Delete (no share, copy
  * link, export or new title: tabbie-ui.js drops those from every chat menu). The menu and its actions stay upstream's: this only moves and relabels them.
  * A light tap of haptic feedback on open where the phone allows it.
  */
@@ -63,11 +63,10 @@
   const KEYS = {
     pin: ['session_pin', 'Pin conversation', 'Pin'], unpin: ['session_unpin', 'Unpin conversation', 'Unpin'],
     rename: ['session_rename', 'Rename conversation', 'Rename'], move: ['session_move_project', 'Move to project', ''],
-    archive: ['session_archive', 'Archive conversation', 'Archive'], restore: ['session_restore', 'Restore conversation', 'Restore'],
     hide: ['session_hide_external', 'Hide from list', 'Hide from list'], stop: ['session_stop_response', 'Stop response', 'Stop response'],
     del: ['session_delete', 'Delete conversation', 'Delete'], dup: ['session_duplicate', 'Duplicate conversation', 'Duplicate'],
   };
-  const PRIMARY = ['stop', 'pin', 'unpin', 'rename', 'move', 'archive', 'restore', 'hide'];
+  const PRIMARY = ['stop', 'pin', 'unpin', 'rename', 'move', 'hide'];
   const MORE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>';
   const PIN_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.6 3.6 20.4 9.4a1 1 0 0 1-.3 1.6l-3.4 1.5-3.2 3.2.3 3.4a1 1 0 0 1-1.7.8L4.1 11.9a1 1 0 0 1 .8-1.7l3.4.3 3.2-3.2 1.5-3.4a1 1 0 0 1 1.6-.3Z"/><path d="m4 20 4.5-4.5"/></svg>';
   function arrange(menu, s) {
@@ -148,7 +147,8 @@
     card.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
       shut();
-      try { if (typeof loadSession === 'function') loadSession(sid); } catch (_) {}
+      const go = () => { try { if (typeof loadSession === 'function') loadSession(sid); } catch (_) {} };
+      if (window.hxShowChat) window.hxShowChat().then(go, go); else go();
       try { if (typeof window.dismissMobileSidebar === 'function') window.dismissMobileSidebar(); } catch (_) {}
     });
     document.body.append(bg, card);

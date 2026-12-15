@@ -83,6 +83,19 @@ html #sessionList .session-item:not(.unread):not(.needs-attention):not(.streamin
    tints it instead. */
 html:root .sidebar :is(button, a, [role="button"], [tabindex]):not(input, textarea):is(:focus, :focus-visible, :active) { outline: none !important; -webkit-tap-highlight-color: transparent; }
 html:root .sidebar :is(button, a, [role="button"], [tabindex]):not(input, textarea):focus-visible:not(.gx-new) { background-color: var(--hover-bg, var(--hx-fill)); }
+/* nor does touching, holding or focusing a chat (upstream rings the row the moment a finger lands; its sink stays) */
+html:root #sessionList :is(.session-item, .session-child-session-fork):is(.long-pressing, .dragging, .menu-open, :active, :focus-within) { box-shadow: none !important; outline: none !important; }
+
+/* phones: the drawer is the same on every page, your chats, whatever page it was opened from (upstream swaps in that
+   page's own list, which the page already shows itself) */
+@media (max-width: 640px) {
+  html:root aside.sidebar > #panelChat { display: flex !important; }
+  html:root aside.sidebar > .panel-view:not(#panelChat):not([data-panel-token]) { display: none !important; }
+}
+
+/* the sidebar scrolls, but never shows a scrollbar */
+html:root .sidebar, html:root .sidebar * { scrollbar-width: none !important; }
+html:root .sidebar::-webkit-scrollbar, html:root .sidebar *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 
 /* no highlight on the chat you're in (hover still shows) */
 html:root #sessionList .session-item.active:not(:hover), html:root #sessionList .session-child-session-fork.active:not(:hover) { background: transparent !important; }
@@ -152,9 +165,6 @@ html.hx-side-page aside.sidebar > #panelChat { display: flex !important; }
 #hxSidePage > .panel-view > .panel-head { padding: 0 0 12px !important; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
 #hxSidePage #todoPanel { padding: 0 !important; overflow: visible !important; color: var(--hx-text-2, var(--muted)); font-size: 15px; }
 @media (max-width: 640px) { #hxSidePage > .panel-view { padding: calc(64px + env(safe-area-inset-top)) 16px 24px; } }
-
-/* Archived chats: the last row of the list */
-.hx-gpt-side #sessionList > .hx-arch-row, html #sessionList > .hx-arch-row { margin-top: 6px; width: 100%; }
 
 /* chat list loading: placeholder rows + one line saying what's going on */
 .hx-list-loading { display: flex; flex-direction: column; gap: 6px; padding: 6px 18px 10px; }

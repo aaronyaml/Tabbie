@@ -212,7 +212,7 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { e.stopPropagation(); closeMenu(); const a = $('#btnAttach'); if (a) a.focus(); } }, true);
 
   // ── top bar (phones, chat): one ⋯ button instead of New chat, Files and Agents ──
-  // The menu: New chat, then this chat's name over Files, Agents, Pin, Archive, More (upstream's full chat
+  // The menu: New chat, then this chat's name over Files, Agents, Pin, More (upstream's full chat
   // menu: rename, share, project, duplicate, export) and Delete. A dot on ⋯ while agents need attention.
   let more = null, moreBtn = null;
   const DOTS = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>`;
@@ -252,7 +252,6 @@
           if (r && r.session) { await loadSession(r.session.session_id); if (typeof renderSessionList === 'function') renderSessionList(); }
         } catch (e) { try { showToast('Couldn\'t duplicate: ' + (e && e.message || e)); } catch (_) {} }
       } });
-      items.push({ ic: 'Archive02Icon', label: snap.archived ? 'Unarchive' : 'Archive', go: () => { if (typeof _archiveSession === 'function') _archiveSession(snap, !snap.archived); } });
       items.push({ ic: 'Delete02Icon', label: 'Delete', danger: true, sep: true, go: () => { if (typeof deleteSession === 'function') deleteSession(snap.session_id, () => Promise.resolve()); } });
     }
     more = document.createElement('div');
@@ -425,7 +424,7 @@
       closeSearch();
       if (typeof window.dismissMobileSidebar === 'function') { try { window.dismissMobileSidebar(); } catch (_) {} }
       const go = () => { try { if (typeof loadSession === 'function') loadSession(sid); } catch (_) {} };
-      if (panelNow() !== 'chat' && window.switchPanel) Promise.resolve(window.switchPanel('chat', { fromRailClick: true })).then(go, go); else go();
+      if (window.hxShowChat) window.hxShowChat().then(go, go); else go(); // off More, Settings, Projects… first (sidebar.js)
     });
     setTimeout(() => { if (sheet) sheet.classList.add('is-in'); input.focus({ preventScroll: true }); }, 16);
     runSearch('');

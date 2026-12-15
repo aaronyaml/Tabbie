@@ -4,9 +4,6 @@
   html.hx-proj-open .layout .sidebar { display: none !important; }
   html.hx-proj-open #hxSidebarToggle { display: none !important; }
 }
-@media (max-width: 640px) {
-  html.hx-proj-open .sidebar > :not(.sidebar-nav):not(.mobile-sidebar-close) { display: none !important; }
-}
 #hxProjects { display: none; }
 html.hx-proj-open #hxProjects { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 46; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--hx-bg, #fff); color: var(--hx-text, #141413);

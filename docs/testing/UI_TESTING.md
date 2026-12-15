@@ -69,7 +69,8 @@ overlaps, clipping, truncation, jargon, wrong state, missing feedback.
 | Composer | model picker (provider → model → effort, Agents toggle), workspace chip, profile, slash menu (`/limit` with one Enter), focus glow |
 | Chat run | send a request that routes to Claude Code (e.g. "run sleep 45, then reply X"): live worker card, route badge, final reply |
 | Queue | while it runs: queue a follow-up (goes to Claude in seconds, "Sent to Tabbie" bubble in the reply where you sent it, reply answers both), keep a half-typed draft (must survive), Send now |
-| /limit | skeleton first, then connected accounts only |
+| /limit | the last numbers at once (a skeleton only the first time), fresh ones in place; connected accounts only: `limits-loading/limits.py` |
+| Sidebar | swipe left to delete, no archive, no outline on touch: `swipe-delete/swipe.py`; a chat opens from any page: `page-to-chat/open.py`; no scrollbar, greeting: `home-greeting/home.py` |
 | Projects | open a project, every tab, counts and copy |
 | Motion | new film, each step's controls, delete film (no leftover "Session not available") |
 | Settings | System (Tabbie row, updates), Extensions (helper health), Appearance |

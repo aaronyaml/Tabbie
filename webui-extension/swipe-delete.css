@@ -1,0 +1,16 @@
+/* Swipe to delete in the sidebar (swipe-delete.js): the row slides, a round red button comes in behind it.
+   No tint, no ring on the row. Only transform and opacity change while the finger moves. */
+html:root #sessionList { overflow-x: hidden; }
+html:root #sessionList :is(.session-item, .session-child-session-fork).hx-swiping {
+  position: relative; transition: none !important; animation: none !important; will-change: transform;
+  background: transparent !important; box-shadow: none !important; outline: none !important; }
+html:root #sessionList :is(.session-item, .session-child-session-fork).hx-swiping.hx-swipe-settle { transition: transform .28s cubic-bezier(.32,.72,0,1) !important; }
+.hx-swipe-del { position: absolute; left: calc(100% + 14px); top: 0; height: 100%; max-height: 46px; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; opacity: 0; color: #fff; pointer-events: none; z-index: 1; will-change: transform, opacity; }
+.hx-swipe-del::before { content: ""; position: absolute; left: 0; top: 50%; width: 40px; height: 40px; margin-top: -20px; border-radius: 50%; background: #FF3B4E; }
+.hx-swipe-del svg { position: relative; width: 20px; height: 20px; }
+.hx-swipe-settle > .hx-swipe-del { transition: transform .28s cubic-bezier(.32,.72,0,1), opacity .2s ease; }
+/* no archive: the multi-select bar's first button (Archive) goes; upstream's own swipe layers never show */
+#batchActionBar > .batch-count + .batch-action-btn { display: none !important; }
+.session-swipe-affordance { display: none !important; }
+@media (prefers-reduced-motion: reduce) { html:root #sessionList .hx-swiping.hx-swipe-settle, .hx-swipe-settle > .hx-swipe-del { transition: none !important; } }
