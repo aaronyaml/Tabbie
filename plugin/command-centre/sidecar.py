@@ -348,13 +348,57 @@ def _running_rid(sid: str):
     return None
 
 
+def _anchor(a) -> dict:
+    """Where in the reply a message was sent (message-queue.js), so every device shows it in the same place."""
+    if not isinstance(a, dict):
+        return {}
+    at = a.get("at")
+    return {"anchor": {"raw": str(a.get("raw") or "")[:300], "key": str(a.get("key") or "")[:80],
+                       "at": at if isinstance(at, int) else -1}}
+
+
+def _sent_files(files) -> list[dict]:
+    """Attachments the page uploaded for this message: name and path only."""
+    out = []
+    for f in files if isinstance(files, list) else []:
+        if isinstance(f, dict) and isinstance(f.get("path"), str) and f["path"] and "\n" not in f["path"]:
+            out.append({"name": str(f.get("name") or f["path"].rsplit("/", 1)[-1])[:200], "path": f["path"][:1000]})
+    return out[:20]
+
+
+def session_messages(sid: str, limit: int = 40) -> list[dict]:
+    """The messages sent into this chat's runs, oldest first (runctl.inbox_messages), newest `limit`."""
+    idx = common.read_json(agents.AGENTS_INDEX_DIR / f"{agents._safe(sid)}.json", None) or {"requests": {}}
+    out: list[dict] = []
+    for rid in sorted(idx["requests"], reverse=True):
+        out = [{**m, "request_id": rid} for m in runctl.inbox_messages(rid)] + out
+        if len(out) >= limit:
+            break
+    return out[-limit:]
+
+
+def worker_requeue(body: dict) -> tuple[int, dict]:
+    """A message the run ended without reading goes back to the chat's queue, on one device only."""
+    sid, rid, mid = str(body.get("session") or ""), str(body.get("request") or ""), str(body.get("id") or "")
+    if not _SID.match(sid) or not _RID.match(rid) or not any(m["id"] == mid and m["request_id"] == rid for m in session_messages(sid)):
+        return 400, {"error": "bad id"}
+    m = runctl.claim_missed(rid, mid)
+    return 200, {"ok": bool(m), "text": (m or {}).get("text", ""), "files": (m or {}).get("files") or []}
+
+
 def worker_message(body: dict) -> tuple[int, dict]:
     """A message sent while this chat's run is going. mode queue / now: a steer for the running Claude Code
     worker (as before). mode auto (TB-HO-5): Ask / Pause / Resume / Cancel are handled here and never reach
     the worker; anything else is a steer (queue)."""
     sid, text, mode = str(body.get("session") or ""), str(body.get("text") or "").strip(), body.get("mode") or "queue"
-    if not _SID.match(sid) or not text or len(text) > 8000 or mode not in ("queue", "now", "auto"):
+    files = _sent_files(body.get("files"))
+    if not _SID.match(sid) or not (text or files) or len(text) > 8000 or mode not in ("queue", "now", "auto"):
         return 400, {"error": "bad message"}
+    cid = str(body.get("cid") or "")[:64]
+    if cid:  # the page reloaded before it heard back and is sending the same message again: it's already here
+        dup = next((m for m in session_messages(sid) if m.get("cid") == cid), None)
+        if dup:
+            return 200, {"ok": True, "kind": "steer", "id": dup["id"], "request_id": dup["request_id"], "duplicate": True}
     if mode == "auto":
         running = _running_rid(sid)
         if not running:
@@ -377,7 +421,8 @@ def worker_message(body: dict) -> tuple[int, dict]:
         return 200, {"ok": False, "kind": "steer", "reason": "no running Claude Code worker"}
     mid = __import__("secrets").token_hex(6)
     with (d / "inbox.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"id": mid, "text": text, "mode": mode, "at": __import__("time").time()}) + "\n")
+        f.write(json.dumps({"id": mid, "text": text, "mode": mode, "at": __import__("time").time(),
+                            **({"cid": cid} if cid else {}), **({"files": files} if files else {}), **_anchor(body.get("anchor"))}) + "\n")
     runctl.log_event(rid, "steer", f"You steered: {text}", mode=mode, message_id=mid)
     if runctl.is_paused(rid):  # a steer means carry on with this: the paused worker reads it
         runctl.resume(rid)
@@ -1232,6 +1277,11 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     after = 0
                 return self._send(200, run_replay(sid, after, rid))
+            if u.path == "/worker/messages":
+                sid = q.get("session", "")
+                if not _SID.match(sid):
+                    return self._send(400, {"error": "bad session id"})
+                return self._send(200, {"messages": session_messages(sid)})
             if u.path == "/worker/ack":
                 rid, mid = q.get("request", ""), q.get("id", "")
                 if not _RID.match(rid) or not re.match(r"^[0-9a-f]{12}$", mid):
@@ -1301,6 +1351,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(*set_agents(body))
             if u.path == "/worker/message" and isinstance(body, dict):
                 return self._send(*worker_message(body))
+            if u.path == "/worker/requeue" and isinstance(body, dict):
+                return self._send(*worker_requeue(body))
             if u.path == "/worker/stop" and isinstance(body, dict):
                 return self._send(*worker_stop(body))
             if u.path == "/worker/pause" and isinstance(body, dict):

@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import common
 from .flockcompat import fcntl
+from .procutil import procutil
 
 EVENTS = "events.jsonl"
 CHECKPOINT = "checkpoint.json"
@@ -439,24 +440,73 @@ def status_answer(session_id: str, view: dict, *, now: float | None = None) -> s
 
 
 # ----------------------------------------------------------------------------------- recovery
-def _inbox_unacked(rid: str) -> list[dict]:
-    d = _dir(rid)
-    try:
-        acked = {json.loads(ln).get("id") for ln in (d / "inbox-acks.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()}
-    except (OSError, ValueError):
-        acked = set()
+def _jsonl(path) -> list[dict]:
     out = []
     try:
-        for ln in (d / "inbox.jsonl").read_text(encoding="utf-8").splitlines():
+        for ln in path.read_text(encoding="utf-8").splitlines():
             try:
                 m = json.loads(ln)
             except json.JSONDecodeError:
                 continue
-            if m.get("id") not in acked and str(m.get("text") or "").strip():
-                out.append({"id": m.get("id"), "text": _short(m["text"], 300)})
+            if isinstance(m, dict):
+                out.append(m)
     except OSError:
         pass
     return out
+
+
+def ack_inbox(rid: str, mids: list[str], *, requeued: bool = False) -> None:
+    """Record that these chat messages reached the worker, or (requeued) went back to the chat's queue."""
+    with (_dir(rid) / "inbox-acks.jsonl").open("a", encoding="utf-8") as f:
+        for mid in mids:
+            f.write(json.dumps({"id": mid, "at": time.time(), **({"requeued": True} if requeued else {})}) + "\n")
+
+
+def inbox_messages(rid: str) -> list[dict]:
+    """Every chat message sent into this run, oldest first, each with its state:
+    delivered  the worker has it
+    waiting    written for it, not read yet (or the run was cut off and can still resume with it)
+    missed     the run ended first: the chat puts it back in its queue (claim_missed)
+    Ones already put back are left out. This file-based list is the record the chat shows, so a message
+    sent mid-run survives a page reload, another device and a restart."""
+    d = _dir(rid)
+    rows = [m for m in _jsonl(d / "inbox.jsonl") if m.get("id") and (str(m.get("text") or "").strip() or m.get("files"))]
+    if not rows:
+        return []
+    acks = {a.get("id"): a for a in _jsonl(d / "inbox-acks.jsonl")}
+    live = common.read_json(d / "live.json", {}) or {}
+    req = common.read_json(d / "request.json", {}) or {}
+    rec = req.get("recovery") or {}
+    resumable = req.get("status") == "failed" and rec.get("resumable") and not rec.get("resumed_at")
+    pid, now, out = live.get("pid"), time.time(), []
+    reading = bool(live.get("open")) and isinstance(pid, int) and pid > 1 and procutil.alive(pid)
+    for m in rows:
+        ack, age = acks.get(m["id"]), now - float(m.get("at") or 0)
+        if ack and ack.get("requeued"):
+            continue
+        if ack:
+            state = "delivered"
+        elif reading or resumable or req.get("status") == "resuming" or age < 3:
+            state = "waiting"
+        elif live.get("open") and req.get("status") in ("executing", "planning") and age < 600:
+            state = "waiting"  # worker gone without closing (a restart): recovery decides within minutes
+        else:
+            state = "missed"
+        out.append({**m, "state": state, **({"read_at": ack.get("at")} if ack else {})})
+    return out
+
+
+def claim_missed(rid: str, mid: str) -> dict | None:
+    """Hand a missed message back to the chat's queue, once: the second device to ask gets None."""
+    with request_lock(rid):
+        m = next((x for x in inbox_messages(rid) if x["id"] == mid and x["state"] == "missed"), None)
+        if m:
+            ack_inbox(rid, [mid], requeued=True)
+        return m
+
+
+def _inbox_unacked(rid: str) -> list[dict]:
+    return [{"id": m["id"], "text": _short(m.get("text"), 4000) + (" [Attached files: " + ", ".join(f["path"] for f in m["files"]) + "]" if m.get("files") else "")} for m in inbox_messages(rid) if m["state"] != "delivered"]
 
 
 def recovery_plan(rid: str, req: dict | None = None) -> dict:

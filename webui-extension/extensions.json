@@ -42,7 +42,7 @@
       "id": "apple-skin",
       "name": "Apple skin",
       "scripts": [
-        "apple-skin.js?v=13"
+        "apple-skin.js?v=14"
       ],
       "stylesheets": [
         "apple-skin.css?v=19"
@@ -83,7 +83,7 @@
         "sidebar.js?v=31"
       ],
       "stylesheets": [
-        "sidebar.css?v=33"
+        "sidebar.css?v=34"
       ]
     },
     {
@@ -196,10 +196,10 @@
       "id": "cc-agents",
       "name": "Agents & questions",
       "scripts": [
-        "cc-agents.js?v=31"
+        "cc-agents.js?v=32"
       ],
       "stylesheets": [
-        "cc-agents.css?v=17"
+        "cc-agents.css?v=18"
       ],
       "sidecar": {
         "type": "loopback",
@@ -401,11 +401,11 @@
       "id": "message-queue",
       "name": "Message queue & send now",
       "scripts": [
-        "message-queue.js?v=10",
+        "message-queue.js?v=12",
         "run-replay.js?v=3"
       ],
       "stylesheets": [
-        "message-queue.css?v=7",
+        "message-queue.css?v=8",
         "run-replay.css?v=3"
       ]
     },
@@ -581,7 +581,7 @@
         "composer-shape.js?v=3"
       ],
       "stylesheets": [
-        "gpt-look.css?v=10"
+        "gpt-look.css?v=11"
       ]
     },
     {

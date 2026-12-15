@@ -239,14 +239,13 @@
       el.dataset.key = key;
       const live = list.some((a) => a.status === 'running');
       const open = expanded.has(key);
-      if (!live) stopUi.delete(key);
       const rids = [...new Set(list.map((a) => a.request))];
       el.dataset.rids = rids.join(',');
       // Files-changed count on the line: open blocks, and the newest few replies (each is one cached lookup).
       if (!live && (open || w.recent)) rids.forEach(loadFiles);
       const html = `<div class="hx-agents-bar"><button type="button" class="hx-agents-head" aria-expanded="${open}">
           ${icon(live && list.some((a) => a.paused) ? 'PauseIcon' : (OUTCOME_ICON[outcome(list)] || 'UserMultiple02Icon'), 14)}<span>${esc((live && list.some((a) => a.paused) ? 'Paused · ' : '') + headText(list, live ? 0 : filesCount(rids)))}</span><span class="hx-agents-caret">${icon('ArrowRight01Icon', 12)}</span>
-        </button>${live && stoppable(list) ? pauseHtml(key, list) + stopHtml(key, list) : ''}</div>${open ? `<div class="hx-agents-list"><div class="hx-agents-sum">${esc(summaryText(list).split(' · ').slice(1).join(' · '))}</div>${list.map((a) => agentRow(a, list)).join('')}<button type="button" class="hx-agents-details" data-rid="${esc(rids[rids.length - 1])}">${icon('ArrowRight01Icon', 12)}<span>Every step, sub-agent and hand-off</span></button></div>${live ? '' : extraHtml(rids)}` : ''}`;
+        </button>${live ? resumeHtml(key, list) : ''}</div>${open ? `<div class="hx-agents-list"><div class="hx-agents-sum">${esc(summaryText(list).split(' · ').slice(1).join(' · '))}</div>${list.map((a) => agentRow(a, list)).join('')}<button type="button" class="hx-agents-details" data-rid="${esc(rids[rids.length - 1])}">${icon('ArrowRight01Icon', 12)}<span>Every step, sub-agent and hand-off</span></button></div>${live ? '' : extraHtml(rids)}` : ''}`;
       el.classList.toggle('is-live', live);
       el.classList.toggle('is-paused', live && list.some((a) => a.paused));
       el.classList.toggle('is-open', open);
@@ -257,55 +256,23 @@
     }
   }
 
-  // Stop (live block): tap -> inline confirm -> POST /worker/stop. The worker's own result then
-  // settles the block to Failed with "stopped by you".
-  const stopUi = new Map(); // block key -> 'confirm' | 'busy'
-  // A running worker (Claude Code or the Codex executor); the planner can't be stopped from here.
-  const stoppable = (list) => list.some((a) => !a.parent && a.status === 'running' && a.description !== 'planner');
-  function stopHtml(key, list) {
-    const main = list.find((a) => !a.parent && a.status === 'running') || list[0];
-    const who = /codex|astra/i.test(String(main && `${main.provider} ${main.name}`)) ? 'Codex' : 'Claude';
-    const st = stopUi.get(key);
-    if (st === 'confirm') {
-      return `<span class="hx-agents-confirm" role="group" aria-label="Stop ${who}?"><span class="hx-agents-ask">Stop ${who}? Work so far stays.</span>
-        <button type="button" class="hx-agents-btn" data-stop="no">Keep going</button><button type="button" class="hx-agents-btn is-danger" data-stop="yes">Stop</button></span>`;
-    }
-    return `<button type="button" class="hx-agents-btn hx-agents-stop" data-stop="ask"${st === 'busy' ? ' disabled' : ''} aria-label="Stop ${who}">${icon('StopIcon', 12)}<span>${st === 'busy' ? 'Stopping…' : 'Stop'}</span></button>`;
-  }
-
-  // Pause / Resume (TB-HO-5): freezes the worker at a safe point (a tool running, no model call in flight),
-  // with its context, questions and approvals intact. Hidden while the Stop confirm is open.
+  // No Pause / Stop buttons here: the composer's stop button ends the run, and typing "pause" freezes it at a
+  // safe point (TB-HO-5). Only a paused run gets a button, Resume, so it can never be left stuck.
   const pauseUi = new Map(); // block key -> 'busy'
-  function pauseHtml(key, list) {
-    if (stopUi.get(key)) return '';
-    const paused = list.some((a) => a.paused);
-    const busy = pauseUi.get(key) === 'busy';
-    return `<button type="button" class="hx-agents-btn hx-agents-pause" data-pause="${paused ? 'resume' : 'pause'}"${busy ? ' disabled' : ''} aria-label="${paused ? 'Resume' : 'Pause'}">${icon(paused ? 'PlayIcon' : 'PauseIcon', 12)}<span>${paused ? 'Resume' : 'Pause'}</span></button>`;
+  function resumeHtml(key, list) {
+    if (!list.some((a) => a.paused)) return '';
+    return `<button type="button" class="hx-agents-btn hx-agents-resume-run" data-resume${pauseUi.get(key) === 'busy' ? ' disabled' : ''} aria-label="Resume">${icon('PlayIcon', 12)}<span>Resume</span></button>`;
   }
-  async function pauseWorker(key, what) {
+  async function resumeWorker(key) {
     pauseUi.set(key, 'busy'); renderBlocks();
     try {
-      const j = await post('worker/' + what, { session: sid() });
-      if (what === 'pause') toast(!j.ok ? 'Nothing is running to pause.' : j.state === 'pausing' ? 'Pausing at the next safe point, so no model call is cut off.' : 'Paused. Work so far stays; Resume carries on.', 3600);
-      else toast(j.ok ? 'Resumed where it stopped.' : 'Nothing is paused.', 2600);
+      const j = await post('worker/resume', { session: sid() });
+      toast(j.ok ? 'Resumed where it stopped.' : 'Nothing is paused.', 2600);
       await refresh(true);
     } catch (e) {
       if (String(e && e.message) !== 'consent') toast(DOWN, 4000, 'error');
     }
     pauseUi.delete(key);
-    renderBlocks();
-  }
-
-  async function stopWorker(key) {
-    stopUi.set(key, 'busy'); renderBlocks();
-    try {
-      const j = await post('worker/stop', { session: sid() });
-      if (!j.ok) { stopUi.delete(key); toast('Nothing is running to stop.'); }
-      else refresh(true);
-    } catch (e) {
-      stopUi.delete(key);
-      if (String(e && e.message) !== 'consent') toast(DOWN, 4000, 'error');
-    }
     renderBlocks();
   }
 
@@ -388,19 +355,7 @@
     // the agents pages (request -> agent -> sub-agents) open from the reply they belong to (no Agents button now)
     const det = e.target.closest('.hx-agents-details');
     if (det) { openSheet(true); if (det.dataset.rid) navPush({ type: 'req', rid: det.dataset.rid }); return; }
-    const pz = e.target.closest('[data-pause]');
-    if (pz) { pauseWorker(key, pz.dataset.pause); return; }
-    const stop = e.target.closest('[data-stop]');
-    if (stop) {
-      const what = stop.dataset.stop;
-      if (what === 'ask') stopUi.set(key, 'confirm');
-      else if (what === 'no') stopUi.delete(key);
-      else if (what === 'yes') { stopWorker(key); return; }
-      renderBlocks();
-      const back = el.querySelector(what === 'ask' ? '[data-stop="no"]' : '[data-stop="ask"]');
-      if (back) back.focus({ preventScroll: true });
-      return;
-    }
+    if (e.target.closest('[data-resume]')) { resumeWorker(key); return; }
     const f = e.target.closest('.hx-agents-file');
     if (f) { if (typeof window.hxOpenFile === 'function') window.hxOpenFile(f.dataset.path, sid()); return; }
     const c = e.target.closest('.hx-agents-resume');

@@ -68,7 +68,7 @@ overlaps, clipping, truncation, jargon, wrong state, missing feedback.
 | Rail | open every panel: Chat, Motion, Projects, Scheduled jobs, Kanban, Skills, Memory, Spaces, Profiles, Todos, Insights, Logs, Settings |
 | Composer | model picker (provider → model → effort, Agents toggle), workspace chip, profile, slash menu (`/limit` with one Enter), focus glow |
 | Chat run | send a request that routes to Claude Code (e.g. "run sleep 45, then reply X"): live worker card, route badge, final reply |
-| Queue | while it runs: queue a follow-up (goes to Claude in seconds, "Sent to Claude" note, reply answers both), keep a half-typed draft (must survive), Send now |
+| Queue | while it runs: queue a follow-up (goes to Claude in seconds, "Sent to Tabbie" bubble in the reply where you sent it, reply answers both), keep a half-typed draft (must survive), Send now |
 | /limit | skeleton first, then connected accounts only |
 | Projects | open a project, every tab, counts and copy |
 | Motion | new film, each step's controls, delete film (no leftover "Session not available") |

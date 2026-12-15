@@ -936,13 +936,16 @@ Design notes: `docs/memory/ARCHITECTURE.md`, `docs/projects/ARCHITECTURE.md`.
   straight to Claude, which reads it at its next step (like typing ahead in Claude Code). A queued
   message's **Send now** (or ⌘/Ctrl+Enter) stops Claude's current step so it reads your message right away. Codex runs can't
   take messages mid-run, so for those the queue sends after the reply. Queued messages survive a reload, and
-  each one can be edited or cancelled before it goes.
+  each one can be edited or cancelled before it goes. On its way it's a small "Sending to
+  Tabbie" chip. Once read, the reply so far folds into a short "So far" summary (tap to open), your message follows as a
+  normal bubble with its attachments, and the reply carries on under it. Tabbie keeps the record, so a reload, a restart
+  and your other devices show the same. If the run ends before reading it, it goes back in the queue.
 - **Ask, steer, pause or cancel while it works**: a status question ("how's it going?", "what's left?") is
   answered by Tabbie from the run's own records (steps done, what it's on now, next steps, files changed,
   pictures) and never reaches the worker, so nothing pauses, restarts or spends extra context. "pause" freezes
   the worker at a safe point (a tool running, never mid model call) and "continue" carries on; "cancel" stops
   it. Anything else is a steer for the running job, as above. Start with `ask:` or `steer:` to force either.
-  The Agents block has **Pause** / **Resume** next to **Stop**. Works for Codex runs too (ask, pause, cancel).
+  The composer's stop button also stops it, and a paused run shows **Resume** on its Agents line. Works for Codex runs too (ask, pause, cancel).
 - **While you were away**: workers run on your Mac, so closing the app or losing signal never stops them.
   When a phone or another browser comes back, a small centred pill above the composer (dot, count) expands
   into the updates it missed, in order with their times, plus pictures and any question waiting for you.

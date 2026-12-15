@@ -196,6 +196,16 @@ def _run_stream(cmd: list[str], *, cwd: str, env: dict, timeout: int | None, std
     return (124 if timed_out.is_set() else proc.returncode), "".join(out_lines), err
 
 
+# The chat ends the reply so far at this message and shows the "So far:" line as its summary (message-queue.js).
+MID_RUN_NOTE = ("(Message from the user while you were working. Start your next text with one short paragraph beginning "
+                "\"So far:\" that sums up what you have done up to now, then carry on with this message taken into account.)")
+
+
+def attached_note(files) -> str:
+    paths = [str(f.get("path") or "") for f in files or [] if isinstance(f, dict) and f.get("path")]
+    return f"\n\n[Attached files: {', '.join(paths)}]" if paths else ""
+
+
 class LiveInput:
     """Messages from the chat to a running Claude Code worker (`--input-format stream-json`).
 
@@ -264,7 +274,7 @@ class LiveInput:
                 except json.JSONDecodeError:
                     continue
                 text = str(m.get("text") or "").strip()
-                if not text:
+                if not text and not m.get("files"):
                     continue
                 with self.lock:
                     if not self.open:
@@ -274,7 +284,7 @@ class LiveInput:
                             self.proc.stdin.write(json.dumps({"type": "control_request", "request_id": f"int-{m.get('id')}",
                                                               "request": {"subtype": "interrupt"}}) + "\n")
                             self.interrupts += 1
-                        self.proc.stdin.write(self.user_line(f"(Message from the user while you were working)\n{text}"))
+                        self.proc.stdin.write(self.user_line(f"{MID_RUN_NOTE}\n{text}{attached_note(m.get('files'))}"))
                         self.proc.stdin.flush()
                     except (OSError, ValueError):
                         return

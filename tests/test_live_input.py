@@ -98,3 +98,11 @@ def test_stays_open_while_background_tasks_run(tmp_path):
     live.on_line(ev(type="system", subtype="task_notification", tool_use_id="t1", status="completed"))
     live.on_line(ev(type="result", result="it printed hi"))
     assert not live.open
+
+
+def test_a_message_with_files_names_them_and_asks_for_a_summary_first(tmp_path):
+    inbox = tmp_path / "inbox.jsonl"
+    msg = {"id": "f1", "text": "use this logo", "mode": "queue", "files": [{"name": "logo.png", "path": "/up/logo.png"}]}
+    code, results, acks = _run(tmp_path, lambda: inbox.write_text(json.dumps(msg) + "\n", encoding="utf-8"))
+    assert code == 0 and '"f1"' in acks
+    assert any("use this logo\n\n[Attached files: /up/logo.png]" in r and "So far:" in r for r in results)

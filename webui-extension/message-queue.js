@@ -16,10 +16,10 @@
  *   4. While a Claude Code worker runs, queued messages go straight to it (it reads them at its next
  *      step) and Send now interrupts its current step first. Without a live worker (Codex, or the
  *      hub replying by itself) both fall back to the steer above. Each one Claude takes leaves a
- *      "Sent to Claude" note under that turn's message, kept through re-renders.
+ *      "Sent to Tabbie" bubble in the reply, where it was sent, kept through re-renders and reloads.
  *   4b. Ask / Steer / Pause / Cancel (TB-HO-5): a queued message first goes to the helper in "auto" mode.
  *      A status question ("how's it going?", "what's left?") is answered by Tabbie from the run's records,
- *      shown under the message, and never reaches a worker (no pause, restart or extra context). "pause",
+ *      shown where you asked, and never reaches a worker (no pause, restart or extra context). "pause",
  *      "continue", "cancel" act on the run. Anything else is a steer for the named run, as before.
  *      "ask: …" / "steer: …" force either. Works for Codex runs too (asks, pause, cancel).
  *   5. Composer Enter fixes: no stray newline after Enter queues a message, and Enter on a
@@ -44,8 +44,18 @@
   // Stamps already delivered (to Claude, into the reply, or sent as a turn). A saved copy of the queue
   // read before the delivery (upstream re-queues a rejected send, then reloads the chat) must never
   // bring one back, so the restore and the forwarder skip these and the card drops them.
+  // Saved, so that holds after a reload too.
+  const DELIVERED_KEY = 'hxq-delivered-v1';
   const delivered = new Set();
-  const markDelivered = (ts) => { if (ts != null) delivered.add(ts); };
+  try { JSON.parse(localStorage.getItem(DELIVERED_KEY) || '[]').forEach((ts) => delivered.add(ts)); } catch (_) {}
+  const markDelivered = (ts) => {
+    if (ts == null) return;
+    delivered.add(ts);
+    try { localStorage.setItem(DELIVERED_KEY, JSON.stringify([...delivered].slice(-200))); } catch (_) {}
+  };
+  // Out of the queue but not known to have arrived yet (ts -> {sid, entry}): the durable copy keeps these, so a
+  // reload in that moment brings the message back instead of losing it.
+  const inflight = new Map();
 
   // ── 1. queue instead of silent steer ───────────────────────────────────────
   let userMode = window._defaultMessageMode;
@@ -116,71 +126,273 @@
     liveCache = { sid, at: Date.now(), open, reason };
     return open;
   }
-  // true = Claude has it; false = no live worker (or it closed before reading it): use the old path.
-  // mode 'auto': an object when Tabbie handled it itself (kind ask | pause | resume | cancel).
-  async function toWorker(sid, text, mode) {
+  // false = no live worker: use the old path. Otherwise an object: kind 'steer' = the helper has it on record
+  // for the worker (from here syncSent follows it, and puts it back in the queue if the run ends unread);
+  // ask | pause | resume | cancel = Tabbie handled it itself (mode 'auto').
+  // cid names the queued entry, so sending it again after a reload never delivers it twice.
+  async function toWorker(sid, text, mode, ts, anchor, files) {
     let res;
-    try { res = await sideJSON(`${SIDE}/message`, { session: sid, text, mode }); } catch (_) { return false; }
-    if (res && res.kind && res.kind !== 'steer') return res.kind === 'none' ? false : res;
-    if (!res || !res.ok) return false;
-    for (let i = 0; i < 12; i++) {
-      await new Promise((r) => setTimeout(r, 700));
-      try { if ((await sideJSON(`${SIDE}/ack?request=${encodeURIComponent(res.request_id)}&id=${res.id}`)).delivered) return true; } catch (_) {}
-    }
-    return false;
+    try { res = await sideJSON(`${SIDE}/message`, { session: sid, text, mode, cid: String(ts), anchor, files }); } catch (_) { return false; }
+    return res && res.ok !== undefined && res.kind !== 'none' && (res.ok || res.kind !== 'steer') ? res : false;
   }
   // The hint/toast wording: a live worker will take text-only queued messages within seconds.
   const workerTakes = (sid) => liveCache.sid === sid && liveCache.open;
 
-  // ── 2b. "Sent to Claude" notes ─────────────────────────────────────────────
-  // Upstream's steer chip ("STEER", appended to #msgInner) is wiped by the next re-render, so a
-  // message Claude took vanished from the chat. Each note here is anchored after the user message
-  // of the turn it joined and put back whenever the transcript is rebuilt (memory only).
-  const notes = new Map(); // sid -> [{ el, idx, raw }]
+  // ── 2b. messages sent mid-reply ("Sent to Tabbie") ─────────────────────────
+  // While it's on its way it's a small "Sending to Tabbie" chip at the end of the reply. Once the worker has it,
+  // the reply so far ends there: it folds into a short summary (the worker's own "So far:" line, which
+  // providers.LiveInput asks for), your message follows as a normal bubble, and the reply carries on under it. The reply's DOM is rebuilt often (stream rewinds, re-renders,
+  // settling), so a note remembers the text it followed and is put back after it; when that text is gone
+  // (the settled reply kept only its answer) it sits under the message that started the turn.
+  // The words live in a shadow root: upstream reads the reply's textContent while streaming, and must not see
+  // them. The helper keeps the record (syncSent), so reloads, restarts and your other devices show the same
+  // ones; a copy on this device shows them at once and keeps the ones the helper never saw (asks, Codex).
+  const NOTES_KEY = 'hxq-sent-v1';
+  const notes = new Map(); // sid -> [{ el, id, rid, state, idx, raw, key, at, text, label, kind, t }]
+  const FIELDS = ['id', 'rid', 'state', 'idx', 'raw', 'key', 'at', 'text', 'files', 'label', 'kind', 't'];
+  const RAW = 300; // enough of the turn's message to know it again
+  const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
   const userRows = (inner) => Array.from(inner.querySelectorAll('.msg-row[data-role="user"]'));
+  function saveNotes(sid) {
+    try {
+      const all = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
+      delete all[sid]; // re-added last: the oldest chats fall off first
+      all[sid] = (notes.get(sid) || []).map((n) => Object.fromEntries(FIELDS.map((f) => [f, n[f]])));
+      const keep = Object.keys(all).slice(-30);
+      localStorage.setItem(NOTES_KEY, JSON.stringify(Object.fromEntries(keep.map((k) => [k, all[k]]))));
+    } catch (_) {}
+  }
+  (function loadNotes() {
+    try {
+      for (const [sid, list] of Object.entries(JSON.parse(localStorage.getItem(NOTES_KEY) || '{}'))) {
+        notes.set(sid, list.map((n) => ({ ...n, sid, el: noteEl({ ...n, sid }) })));
+      }
+    } catch (_) {}
+  })();
+  function noteEl(n) {
+    const el = document.createElement('div');
+    el.className = 'hxq-sent' + (n.kind ? ' is-' + n.kind : '');
+    el.setAttribute('role', 'note');
+    const root = el.attachShadow({ mode: 'open' });
+    root.innerHTML = '<style>[part=body]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}'
+      + '.open [part=body]{display:block}[hidden]{display:none!important}:host(.is-waiting) :is([part=body],.open [part=body]){display:block;white-space:nowrap;text-overflow:ellipsis}</style>'
+      + '<div part="files" hidden></div><div part="bubble"><div part="body"></div><button part="more" type="button" aria-expanded="false" hidden>Show more</button></div><div part="label"><i part="dot"></i><span></span></div>';
+    const box = root.querySelector('[part=bubble]'), body = root.querySelector('[part=body]'), more = root.querySelector('[part=more]');
+    body.textContent = n.text;
+    box.hidden = !n.text;
+    if (n.files && n.files.length) {
+      const fs = root.querySelector('[part=files]');
+      fs.hidden = false;
+      for (const f of n.files) {
+        const name = String(f.name || f.path || '').split('/').pop();
+        const url = `api/file/raw?session_id=${encodeURIComponent(n.sid || '')}&path=${encodeURIComponent(name)}`; // as upstream's own user messages
+        const a = document.createElement('a');
+        a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.title = name;
+        if (/\.(png|jpe?g|gif|webp|avif|heic)$/i.test(name)) {
+          a.setAttribute('part', 'image');
+          const img = document.createElement('img');
+          img.setAttribute('part', 'img'); img.alt = name; img.src = url;
+          a.append(img);
+        } else { a.setAttribute('part', 'file'); a.textContent = name; }
+        fs.append(a);
+      }
+    }
+    paintLabel(n, el);
+    more.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const on = box.classList.toggle('open');
+      more.textContent = on ? 'Show less' : 'Show more';
+      more.setAttribute('aria-expanded', String(on));
+    });
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => { if (!box.classList.contains('open')) more.hidden = body.scrollHeight <= body.clientHeight + 2; }).observe(body);
+    }
+    return el;
+  }
+  function paintLabel(n, el) {
+    const label = n.state === 'waiting' ? 'Sending to Tabbie' : n.label;
+    el.classList.toggle('is-waiting', n.state === 'waiting');
+    const time = n.t ? new Date(n.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    el.setAttribute('aria-label', `${label}: ${n.text}`);
+    el.shadowRoot.querySelector('[part=label] span').textContent = label + (time && n.state !== 'waiting' ? ` · ${time}` : '');
+  }
+  // The visible paragraphs, lists and code blocks of the reply (or replies) after a user row, in order.
+  function replyBlocks(row) {
+    const out = [];
+    for (let el = row.nextElementSibling; el && !el.matches('.msg-row[data-role="user"]'); el = el.nextElementSibling) {
+      for (const body of el.querySelectorAll('.assistant-segment > .msg-body')) {
+        if (!body.getClientRects().length) continue;
+        for (const b of body.children) if (!b.matches('.hxq-sent, .hxq-sum') && norm(b.textContent)) out.push(b);
+      }
+    }
+    return out;
+  }
+  function anchorOf(n, row, blocks) {
+    if (n.state === 'waiting') return blocks[blocks.length - 1] || row; // on its way: keeps to the end
+    if (!n.key) return row;
+    let best = null;
+    blocks.forEach((b, i) => {
+      if (norm(b.textContent).includes(n.key) && (!best || Math.abs(i - n.at) < Math.abs(best.i - n.at))) best = { b, i };
+    });
+    return best ? best.b : row;
+  }
+  const rowTime = (row) => {
+    const el = row.matches('[data-message-anchor-key]') ? row : row.querySelector('[data-message-anchor-key^="user|"]');
+    const m = /^user\|([\d.]+)/.exec((el && el.getAttribute('data-message-anchor-key')) || '');
+    return m ? parseFloat(m[1]) * 1000 : 0;
+  };
+  // The message that started the turn: by its text, else (sent before that was recorded) by time.
+  function rowOf(n, rows) {
+    if (n.raw) {
+      const same = rows.filter((r) => String(r.dataset.rawText || '').slice(0, RAW) === n.raw);
+      return same.find((r) => n.idx != null && r.dataset.sessionMsgIdx === n.idx) || same.filter((r) => rowTime(r) <= n.t).pop() || null;
+    }
+    return rows.filter((r) => rowTime(r) && rowTime(r) <= n.t).pop() || null;
+  }
   function placeNotes() {
     const inner = document.getElementById('msgInner');
     if (!inner || !notes.size) return;
     const list = notes.get(curSid()) || [];
     const mine = new Set(list.map((n) => n.el));
     inner.querySelectorAll('.hxq-sent').forEach((n) => { if (!mine.has(n)) n.remove(); }); // HTML-cache copies, other chats
-    const rows = userRows(inner);
-    let prev = null, prevRow = null;
+    // Settled in their place already (the usual case on every streamed word): nothing to measure.
+    const fresh = runningFor(curSid()) && list.some((n) => n.id && Date.now() - n.t < 180000); // its "So far:" line may still be coming
+    if ((!fresh || Date.now() - lastPlaced < 400) && list.every((n) => n.ok && n.state !== 'waiting' && n.el.isConnected && n.prev && n.el.previousElementSibling === n.prev)) return;
+    const rows = list.length ? userRows(inner) : [];
+    lastPlaced = Date.now();
+    const sums = new Set(), cut = new Map(); // summaries in use; row -> first block not yet behind a message
+    const last = new Map(), blocksOf = new Map(); // anchor -> its last note; row -> its reply's blocks
     for (const n of list) {
-      const row = rows.find((r) => r.dataset.sessionMsgIdx === n.idx && r.dataset.rawText === n.raw)
-        || rows.find((r) => n.idx != null && r.dataset.sessionMsgIdx === n.idx)
-        || rows.filter((r) => r.dataset.rawText === n.raw).pop();
-      if (!row) { n.el.remove(); continue; } // turn not rendered (windowed out, or edited away)
-      const after = row === prevRow && prev ? prev : row;
-      if (after.nextElementSibling !== n.el) after.after(n.el); // no-op once placed: no observer loop
-      prev = n.el; prevRow = row;
+      const row = rowOf(n, rows);
+      if (!row) { n.el.remove(); n.ok = false; continue; } // turn not rendered (windowed out, or edited away)
+      if (!blocksOf.has(row)) blocksOf.set(row, replyBlocks(row));
+      const a = anchorOf(n, row, blocksOf.get(row));
+      const prev = last.get(a) || a;
+      if (prev.nextElementSibling !== n.el) prev.after(n.el); // no-op once placed: no observer loop
+      n.prev = prev; n.ok = !n.key || a !== row;
+      last.set(a, n.el);
+      if (a !== row && n.state === 'delivered') { foldBefore(n, blocksOf.get(row), cut.get(row) || 0, sums); cut.set(row, blocksOf.get(row).indexOf(a) + 1); }
     }
+    inner.querySelectorAll('.hxq-sum').forEach((s) => { if (!sums.has(s)) s.remove(); });
   }
-  let observed = null;
-  const observer = typeof MutationObserver === 'function' ? new MutationObserver(placeNotes) : null;
+  // The reply between the last message and this one, folded to what it came to. Tap it to read it all.
+  const SO_FAR = /^so far\s*[:,]\s*/i;
+  function foldBefore(n, blocks, from, sums) {
+    const to = blocks.indexOf(n.prev.matches('.hxq-sent') ? anchorPrev(n) : n.prev);
+    const part = blocks.slice(from, to + 1).filter((b) => !SO_FAR.test(norm(b.textContent)));
+    if (!part.length) return;
+    const line = blocks.slice(to + 1, to + 4).find((b) => SO_FAR.test(norm(b.textContent)));
+    const said = norm((line || part[part.length - 1]).textContent).replace(SO_FAR, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+    if (!line && part.length < 3 && part.reduce((t, b) => t + b.textContent.length, 0) < 300) return; // short already
+    if (line) line.toggleAttribute('data-hxq-fold', true); // it's the summary's text now
+    if (!n.sum) {
+      n.sum = document.createElement('div');
+      n.sum.className = 'hxq-sum';
+      const root = n.sum.attachShadow({ mode: 'open' });
+      root.innerHTML = '<button part="sum" type="button"><span part="sum-head"></span><span part="sum-text"></span></button>';
+      root.firstChild.addEventListener('click', () => { n.open = !n.open; n.ok = false; placeNotes(); });
+    }
+    part.forEach((b) => b.toggleAttribute('data-hxq-fold', !n.open));
+    const [btn, head, text] = ['sum', 'sum-head', 'sum-text'].map((p) => n.sum.shadowRoot.querySelector(`[part="${p}"]`));
+    const h = `So far · ${part.length} update${part.length === 1 ? '' : 's'} · ${n.open ? 'Hide' : 'Show'}`;
+    if (head.textContent !== h) head.textContent = h;
+    const short = said.length > 280 ? said.slice(0, 279).replace(/\s+\S*$/, '') + '…' : said;
+    if (text.textContent !== short) text.textContent = short;
+    btn.setAttribute('aria-expanded', String(!!n.open));
+    if (part[0].previousElementSibling !== n.sum) part[0].before(n.sum);
+    sums.add(n.sum);
+  }
+  const anchorPrev = (n) => { let p = n.prev; while (p && p.matches('.hxq-sent')) p = p.previousElementSibling; return p; };
+  let observed = null, placing = 0, lastPlaced = 0;
+  const placeSoon = () => { if (!placing) placing = requestAnimationFrame(() => { placing = 0; placeNotes(); }); };
+  const observer = typeof MutationObserver === 'function' ? new MutationObserver(placeSoon) : null;
   function watchTranscript() {
     const inner = document.getElementById('msgInner');
+    if (observed && inner === observed && (notes.get(curSid()) || []).length) placeSoon();
     if (!observer || !inner || inner === observed) return;
     observer.disconnect();
-    observer.observe(inner, { childList: true });
+    observer.observe(inner, { childList: true, subtree: true });
     observed = inner;
+    placeSoon();
   }
-  function noteSent(sid, text, label, kind) {
-    const inner = document.getElementById('msgInner');
-    const last = inner && userRows(inner).pop();
-    if (!last) return;
-    const el = document.createElement('div');
-    el.className = 'hxq-sent' + (kind ? ' is-' + kind : '');
-    el.innerHTML = '<span class="hxq-sent-label"></span><span class="hxq-sent-body"></span>';
-    el.firstChild.textContent = label || 'Sent to Claude';
-    const cap = kind === 'ask' ? 1400 : 300;
-    el.lastChild.textContent = text.length > cap ? text.slice(0, cap - 3) + '…' : text;
-    const list = notes.get(sid) || [];
-    list.push({ el, idx: last.dataset.sessionMsgIdx, raw: last.dataset.rawText });
-    notes.set(sid, list.slice(-20));
+  // Where the reply is now: the turn's message and the last text written.
+  function hereNow(sid) {
+    const inner = curSid() === sid && document.getElementById('msgInner');
+    const row = inner && userRows(inner).pop();
+    if (!row) return {};
+    const blocks = replyBlocks(row), tail = blocks[blocks.length - 1];
+    return { idx: row.dataset.sessionMsgIdx, raw: String(row.dataset.rawText || '').slice(0, RAW), key: tail ? norm(tail.textContent).slice(-80) : '', at: blocks.length - 1 };
+  }
+  function noteSent(sid, text, label, kind, more) {
+    const n = { ...hereNow(sid), text: text.slice(0, 8000), label: label || 'Sent to Tabbie', kind: kind || '', t: Date.now(), ...more, sid };
+    if (n.id && (notes.get(sid) || []).some((x) => x.id === n.id)) return;
+    n.el = noteEl(n);
+    notes.set(sid, [...(notes.get(sid) || []), n].slice(-60));
+    saveNotes(sid);
     watchTranscript();
     placeNotes();
+    n.el.classList.add('is-new');
+    setTimeout(() => n.el.classList.remove('is-new'), 600);
     try { scrollIfPinned(); } catch (_) {}
+  }
+
+  // The helper's record of what was sent into this chat's runs: adds the ones this page doesn't have (after a
+  // reload, a restart, or sent from another device), and turns "Sending" into "Sent" once the worker has it.
+  // One the run ended without reading goes back in the queue, where you can see, edit or send it.
+  const synced = new Map(); // sid -> when
+  let syncing = false;
+  async function syncSent(sid) {
+    if (!sid || syncing) return;
+    const list0 = notes.get(sid) || [];
+    const every = list0.some((n) => n.state === 'waiting') ? 2000 : runningFor(sid) ? 6000 : 60000;
+    if (Date.now() - (synced.get(sid) || 0) < every) return;
+    syncing = true; synced.set(sid, Date.now());
+    try {
+      const rows = (await sideJSON(`${SIDE}/messages?session=${encodeURIComponent(sid)}`)).messages || [];
+      let list = notes.get(sid) || [], changed = false, pop = null;
+      for (const m of rows) {
+        const ts = m.cid ? Number(m.cid) : null;
+        if (ts && !delivered.has(ts)) markDelivered(ts); // a copy still in this page's queue is dropped below
+        let n = list.find((x) => x.id === m.id);
+        if (m.state === 'missed') {
+          const r = await sideJSON(`${SIDE}/requeue`, { session: sid, request: m.request_id, id: m.id });
+          if (r.ok) requeue(sid, r);
+          if (n) { n.el.remove(); list = list.filter((x) => x !== n); changed = true; }
+          continue;
+        }
+        if (n && n.state === m.state) continue;
+        changed = true;
+        if (n) {
+          // it just got read: the reply so far ends here, whatever was written while it was on its way
+          if (m.state === 'delivered' && m.read_at && Date.now() / 1000 - m.read_at < 15 && runningFor(sid)) {
+            Object.assign(n, hereNow(sid)); n.ok = false; pop = n.el;
+          }
+          n.state = m.state; paintLabel(n, n.el); continue;
+        }
+        const a = m.anchor || {};
+        n = { id: m.id, rid: m.request_id, state: m.state, raw: a.raw || '', key: a.key || '', at: a.at, sid, files: m.files, text: m.show !== undefined ? m.show : m.text, label: 'Sent to Tabbie', kind: '', t: m.at * 1000 };
+        n.el = noteEl(n);
+        list = [...list, n];
+      }
+      // gone from the record while still unread: another device took it back into its queue
+      const ids = new Set(rows.map((m) => m.id));
+      const gone = list.filter((n) => n.state === 'waiting' && n.id && !ids.has(n.id));
+      if (gone.length) { gone.forEach((n) => n.el.remove()); list = list.filter((n) => !gone.includes(n)); changed = true; }
+      dropDelivered(sid);
+      if (changed) { notes.set(sid, list.sort((a, b) => a.t - b.t).slice(-60)); saveNotes(sid); placeNotes(); }
+      if (pop) { pop.classList.add('is-new'); setTimeout(() => pop.classList.remove('is-new'), 600); try { scrollIfPinned(); } catch (_) {} }
+    } catch (_) {} finally { syncing = false; } // helper down: what this device saved stays on screen
+  }
+  const unread = new Set(); // put back because the run ended first (for the hint)
+  function requeue(sid, m) {
+    try {
+      const ts = Date.now(), q = _getSessionQueue(sid, true), e = { text: m.text, files: [], _queued_at: ts };
+      if (m.files && m.files.length) { e._up = m.files; refill(sid, e); }
+      q.push(e);
+      liveSeen.add(sid); unread.add(ts); hold(ts);
+      saveQueue(sid, [...q]);
+    } catch (_) {}
+    toast('The reply ended before it read your message, so it’s back in the queue', 4500);
   }
 
   // What Tabbie did with a message it handled itself (not a steer). Plain text: ** and _ marks dropped.
@@ -203,35 +415,70 @@
   // ── 2. push one queued entry straight into the running turn ───────────────
   // mode: 'queue' (next step), 'now' (interrupt: always a steer), 'ask-only' (no live Claude worker:
   // Tabbie answers Ask / Pause / Cancel itself, anything else stays queued for after the reply).
+  // A queued file is only in this page's memory: upload it as soon as it's queued, so the worker can open it
+  // and a reload can bring it back (refill).
+  async function upload(sid, e) {
+    if (e._up) return e._up;
+    if (!e.__upl) {
+      Object.defineProperty(e, '__upl', { configurable: true, enumerable: false, value: uploadPendingFiles({ clearPending: false, sessionId: sid, files: realFiles(e) })
+        .then((up) => { if (up && up.length === realFiles(e).length) e._up = up.map((u) => ({ name: u.name, path: u.path })); })
+        .catch(() => {}).finally(() => { delete e.__upl; }) });
+    }
+    await e.__upl;
+    return e._up;
+  }
+  async function refill(sid, e) {
+    const ts = e._queued_at;
+    pushing.add(ts);
+    try {
+      e.files = await Promise.all(e._up.map(async (u) => {
+        const name = String(u.name || u.path).split('/').pop();
+        const r = await fetch(`api/file/raw?session_id=${encodeURIComponent(sid)}&path=${encodeURIComponent(name)}`, { credentials: 'same-origin' });
+        if (!r.ok) throw new Error(String(r.status));
+        const b = await r.blob();
+        return new File([b], name, { type: b.type });
+      }));
+    } catch (_) { toast('Couldn’t bring back a queued message’s attachment: add it again before it sends', 5000, 'warning'); }
+    pushing.delete(ts);
+    try { delete _queueRenderKeys[sid]; updateQueueBadge(sid); } catch (_) {}
+  }
   async function pushNow(sid, ts, mode) {
     if (!sid || ts == null || pushing.has(ts)) return;
+    const held = liveQueue(sid).find((e) => e && e._queued_at === ts);
+    if (held) inflight.set(ts, { sid, entry: held });
+    try { await push(sid, ts, mode); } finally { inflight.delete(ts); mirrorWrite(sid, liveQueue(sid)); }
+  }
+  async function push(sid, ts, mode) {
     const taken = takeEntry(sid, ts); // out of the queue first so a drain can't also send it
     if (!taken) return;
     const { entry, index } = taken;
     const text0 = entryText(entry);
     if (runningFor(sid)) liveCache.at = 0;  // fresh state (and the reason for the toast)
-    if (text0 && !realFiles(entry).length && runningFor(sid) && mode !== 'now') {
+    const hasFiles = realFiles(entry).length > 0;
+    if ((text0 || hasFiles) && runningFor(sid) && mode !== 'now' && !(hasFiles && mode === 'ask-only')) {
       pushing.add(ts);
       const live = await workerOpen(sid);
-      const res = await toWorker(sid, text0, 'auto');
+      if (hasFiles && live) await upload(sid, entry);
+      const here = hereNow(sid);
+      const res = hasFiles && !(live && entry._up) ? false : await toWorker(sid, text0, hasFiles ? 'queue' : 'auto', ts, here, entry._up);
       pushing.delete(ts);
-      if (res && typeof res === 'object') { markDelivered(ts); handled(sid, text0, res); return; }
-      if (res === true) {
+      if (res && res.kind !== 'steer') { markDelivered(ts); handled(sid, text0, res); return; }
+      if (res) {
         markDelivered(ts);
-        if (curSid() === sid) noteSent(sid, text0);
-        toast('Passed to Claude: it reads it at its next step', 2600);
+        noteSent(sid, text0, '', '', { ...here, id: res.id, rid: res.request_id, state: 'waiting', files: entry._up });
         return;
       }
       if (mode === 'ask-only' || live) { putBack(sid, entry, index); if (live) liveCache.at = 0; return; }
     } else if (mode === 'ask-only') { putBack(sid, entry, index); return; }
-    if (text0 && !realFiles(entry).length && runningFor(sid) && mode === 'now' && await workerOpen(sid)) {
+    if ((text0 || hasFiles) && runningFor(sid) && mode === 'now' && await workerOpen(sid) && (!hasFiles || await upload(sid, entry))) {
       pushing.add(ts);
-      const ok = await toWorker(sid, text0, mode === 'queue' ? 'queue' : 'now');
+      const here = hereNow(sid);
+      const res = await toWorker(sid, text0, 'now', ts, here, entry._up);
       pushing.delete(ts);
-      if (ok) {
+      if (res) {
         markDelivered(ts);
-        if (curSid() === sid) noteSent(sid, text0);
-        toast(mode === 'queue' ? 'Passed to Claude: it reads it at its next step' : 'Sent to Claude: it paused and is reading it now', 2600);
+        noteSent(sid, text0, '', '', { ...here, id: res.id, rid: res.request_id, state: 'waiting', files: entry._up });
+        toast('Sent to Tabbie: it stopped its step to read it now', 2600);
         return;
       }
       liveCache.at = 0;
@@ -256,7 +503,7 @@
       if (res && res.accepted) {
         markDelivered(ts);
         try { const acc = _steerAcceptedBySid.get(sid) || []; acc.push(text); _steerAcceptedBySid.set(sid, acc); } catch (_) {}
-        if (curSid() === sid && has('_showSteerIndicator')) _showSteerIndicator(text0 || text);
+        if (curSid() === sid) noteSent(sid, text0 || text);
         const why = { codex: 'Codex can’t take messages mid-run, so Tabbie reads it when Codex finishes',
           older: 'This run started before the update, so it’s read when the run ends. New runs take messages straight away',
           helper: 'Couldn’t reach Tabbie’s helper, so it’s read when this step ends' }[liveCache.sid === sid ? liveCache.reason : ''];
@@ -284,7 +531,7 @@
     putBack(sid, entry, index);
     let why = '';
     try { why = t(_steerFailureMessageKey(fb)); } catch (_) {}
-    toast((why ? why + '. ' : 'Couldn’t push it in. ') + (workerTakes(sid) ? 'It stays queued and goes to Claude in a moment.' : 'It stays queued and sends after this reply.'), 4500, 'warning');
+    toast((why ? why + '. ' : 'Couldn’t push it in. ') + (workerTakes(sid) ? 'It stays queued and goes to Tabbie in a moment.' : 'It stays queued and sends after this reply.'), 4500, 'warning');
   }
   window.hxQueuePushNow = pushNow;
 
@@ -294,7 +541,9 @@
   function keepDrafts() {
     const shift = window.shiftQueuedSessionMessage, send0 = window.send;
     if (typeof shift !== 'function' || typeof send0 !== 'function' || shift.__hxDraft) return;
-    const wrappedShift = function () {
+    const wrappedShift = function (sid) {
+      const first = liveQueue(sid)[0];
+      if (first && held.has(first._queued_at)) return null; // brought back while nothing ran: you send it, it never goes by itself
       const next = shift.apply(this, arguments);
       const box = document.getElementById('msg'), s = st();
       const files = (s && s.pendingFiles) || [];
@@ -332,6 +581,8 @@
   // Snapshot it (at start-up, and before each loadSession, since upstream may clear it), then put it
   // back in the in-memory queue once that chat's messages are loaded; the forwarder / drain take over.
   const persisted = new Map(); // sid -> entries read from storage, not yet restored
+  const held = new Set(); // brought back with no run going: upstream drains on any "not busy" (even the page load itself)
+  const hold = (ts) => { const s = st(); if (!(s && s.busy)) held.add(ts); };
   const restoredTs = new Set(); // _queued_at of entries brought back (for the idle hint)
   const PREFIX = 'hermes-queue-';
   function snapshot(sid) {
@@ -355,7 +606,8 @@
   const liveSeen = new Set();
   const mirrorWrite = (sid, q) => {
     try {
-      const keep = (q || []).filter((e) => e && entryText(e)).map((e) => Object.assign({}, e, { files: [] }));
+      const out = [...inflight.values()].filter((x) => x.sid === sid && !delivered.has(x.entry._queued_at)).map((x) => x.entry);
+      const keep = out.filter((e) => !(q || []).includes(e)).concat(q || []).filter((e) => e && (entryText(e) || e._up)).map((e) => Object.assign({}, e, { files: [] }));
       if (keep.length) localStorage.setItem(MIRROR + sid, JSON.stringify(keep)); else localStorage.removeItem(MIRROR + sid);
     } catch (_) {}
   };
@@ -407,6 +659,7 @@
       const ts = (m.timestamp || m._ts || 0) * 1000;
       if (ts && e._queued_at && ts < e._queued_at - 1000) return false;
       const body = msgText(m).trim();
+      if (!text) return !!(e._up && (m.attachments || []).length);
       return body === text || (text.length > 8 && body.includes(text));
     });
   }
@@ -419,7 +672,7 @@
     persisted.delete(sid);
     const q = liveQueue(sid);
     const have = new Set(q.map((e) => e && e._queued_at));
-    const back = pending.filter((e) => e && entryText(e) && !have.has(e._queued_at) && !delivered.has(e._queued_at)
+    const back = pending.filter((e) => e && (entryText(e) || e._up) && !have.has(e._queued_at) && !delivered.has(e._queued_at)
       && !alreadySent(e, s.messages));
     if (!back.length) { if (!q.length) mirrorWrite(sid, []); return; }
     // Upstream may have put the first one in the composer as a draft: it's queued again, so clear it.
@@ -433,7 +686,11 @@
     }
     try {
       const live = _getSessionQueue(sid, true);
-      back.forEach((e) => { live.push(Object.assign({}, e, { files: realFiles(e) })); restoredTs.add(e._queued_at); }); // stored Files are {} by now
+      back.forEach((e) => {
+        const c = Object.assign({}, e, { files: realFiles(e) });
+        live.push(c); restoredTs.add(e._queued_at); hold(e._queued_at);
+        if (c._up && !c.files.length) refill(sid, c);
+      }); // stored Files are {} by now
       live.sort((a, b) => (a._queued_at || 0) - (b._queued_at || 0));
       liveSeen.add(sid);
       _persistSessionQueueStorage(sid, live);
@@ -448,7 +705,7 @@
     if (typeof orig !== 'function' || orig.__hxqRestore) return false;
     const w = async function (sid) {
       if (sid) { snapshot(String(sid)); snapshotMirror(String(sid)); }
-      try { return await orig.apply(this, arguments); } finally { tryRestore(curSid()); }
+      try { return await orig.apply(this, arguments); } finally { tryRestore(curSid()); synced.delete(curSid()); syncSent(curSid()); }
     };
     w.__hxqRestore = true;
     window.loadSession = w;
@@ -462,7 +719,7 @@
   }
 
   // Queued messages don't wait for the whole reply: while a Claude Code worker runs, each one is
-  // handed to it (like typing ahead in Claude Code), oldest first. Ones with files keep waiting.
+  // handed to it (like typing ahead in Claude Code), oldest first, with its files.
   let forwarding = false;
   const askTried = new Set(); // queued while no live Claude worker: offered to Tabbie once as Ask / Pause / Cancel
   setInterval(async () => {
@@ -471,8 +728,11 @@
     hookMirror();
     tryRestore(sid); // start-up load that ran before this file was hooked in
     dropDelivered(sid);
+    syncSent(sid);
+    if (runningFor(sid)) liveQueue(sid).forEach((e) => e && held.delete(e._queued_at)); // a run is going: they follow it as usual
+    for (const e of sid ? liveQueue(sid) : []) if (e && !e._up && !e.__upl && !e.__tried && realFiles(e).length) { e.__tried = 1; upload(sid, e).then((up) => up && mirrorWrite(sid, liveQueue(sid))); }
     if (forwarding || !sid || !runningFor(sid)) return;
-    const next = liveQueue(sid).find((e) => e && entryText(e) && !realFiles(e).length && !pushing.has(e._queued_at)
+    const next = liveQueue(sid).find((e) => e && (entryText(e) || realFiles(e).length) && !pushing.has(e._queued_at)
       && !askTried.has(e._queued_at));
     if (!next) return;
     forwarding = true;
@@ -523,10 +783,11 @@
       hint.className = 'hxq-hint';
       header.firstChild.after(hint);
     }
-    // Text-only items go to a live Claude worker within seconds (the forwarder below), not after the reply.
-    const toClaude = () => running && workerTakes(sid) && liveQueue(sid).some((e) => entryText(e) && !realFiles(e).length);
+    // Items go to a live Claude worker within seconds (the forwarder below), not after the reply.
+    const toClaude = () => running && workerTakes(sid) && liveQueue(sid).some((e) => entryText(e) || realFiles(e).length);
     const said = toClaude();
-    hint.textContent = said ? 'goes to Claude in a moment' : running ? 'sends after this reply'
+    hint.textContent = said ? 'goes to Tabbie in a moment' : running ? 'sends after this reply'
+      : q.some((e) => e && unread.has(e._queued_at)) ? 'not read yet, send it when you like'
       : q.some((e) => e && restoredTs.has(e._queued_at)) ? 'kept from before the reload' : 'sends next';
     if (running && (liveCache.sid !== sid || Date.now() - liveCache.at >= 4000)) {
       workerOpen(sid).then(() => { if (hint.isConnected && toClaude() !== said) decorate(sid); });
@@ -693,7 +954,7 @@
     // Upstream's own steer chip (Codex / hub path): plainer label than "Steer".
     wrap('_showSteerIndicator', () => {
       const b = document.querySelector('#msgInner .steer-indicator .steer-badge') // upstream keeps only one;
-      if (b) b.textContent = 'Sent';
+      if (b) b.textContent = 'Sent to Tabbie';
     });
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('keydown', onSlashEnter, true);
@@ -701,6 +962,7 @@
     document.addEventListener('beforeinput', onBeforeInput, true);
     document.addEventListener('input', onInput, true);
     watchTranscript();
+    setInterval(watchTranscript, 2000); // the transcript node can be replaced
     hookLoadSession();
     // The start-up load may already be under way (unhooked): retry briefly until its messages land.
     const t0 = Date.now();

@@ -349,3 +349,46 @@ def test_codex_run_cut_off_shows_what_is_safe_instead_of_resending(tmp_path, mon
     assert any("Safe to retry" in ln for ln in res["recovery"]["lines"])
     out = cc._route_turn(SID, f"Resume the interrupted run ({r.id})")
     assert "not resumable" in out and "Do not call any tools" in out
+
+
+# ------------------------------------------------------------------------------------------ messages stay visible
+def _msgs(sc):
+    return [(m["text"], m["state"]) for m in sc.session_messages(SID)]
+
+
+def test_a_message_sent_mid_run_stays_on_record_and_is_never_taken_twice(tmp_path, monkeypatch):
+    """A reload after sending: the chat reads the message back from here, with where it was sent."""
+    sc = _sidecar(); reqs = _wire_sidecar(sc, tmp_path, monkeypatch)
+    d = _fake_request(sc, reqs, "20261215-050000-aaaaaa", "build it")
+    sc.common.write_json(d / "live.json", {"open": True, "pid": os.getpid()})
+    body = {"session": SID, "text": "also the nav", "mode": "auto", "cid": "1765", "anchor": {"raw": "build it", "key": "Step 2", "at": 1}}
+    _, first = sc.worker_message(body)
+    _, again = sc.worker_message(body)  # the page reloaded before it heard back
+    assert again["id"] == first["id"] and again["duplicate"]
+    (m,) = sc.session_messages(SID)
+    assert (m["text"], m["state"], m["cid"], m["anchor"]["key"]) == ("also the nav", "waiting", "1765", "Step 2")
+    sc.runctl.ack_inbox(d.name, [m["id"]])
+    assert _msgs(sc) == [("also the nav", "delivered")]
+    sc.common.write_json(d / "live.json", {"open": False, "pid": os.getpid()})
+    assert _msgs(sc) == [("also the nav", "delivered")]  # still shown once the run is over
+
+
+def test_a_message_the_run_never_read_goes_back_to_one_queue(tmp_path, monkeypatch):
+    sc = _sidecar(); reqs = _wire_sidecar(sc, tmp_path, monkeypatch)
+    d = _fake_request(sc, reqs, "20261215-050000-bbbbbb", "build it", status="done")
+    (d / "inbox.jsonl").write_text(json.dumps({"id": "abcabcabcabc", "text": "too late", "at": time.time() - 30}) + "\n", encoding="utf-8")
+    sc.common.write_json(d / "live.json", {"open": False, "pid": 1})
+    assert _msgs(sc) == [("too late", "missed")]
+    claim = {"session": SID, "request": d.name, "id": "abcabcabcabc"}
+    assert sc.worker_requeue(claim)[1] == {"ok": True, "text": "too late", "files": []}
+    assert sc.worker_requeue(claim)[0] == 400 and _msgs(sc) == []  # the phone and the Mac can't both take it
+    assert sc.runctl._inbox_unacked(d.name) == []
+
+
+def test_a_message_caught_by_a_restart_waits_for_the_resume(tmp_path, monkeypatch):
+    sc = _sidecar(); reqs = _wire_sidecar(sc, tmp_path, monkeypatch)
+    d = _fake_request(sc, reqs, "20261215-050000-cccccc", "build it", status="failed")
+    (d / "inbox.jsonl").write_text(json.dumps({"id": "abcabcabcabd", "text": "and this", "at": time.time() - 30}) + "\n", encoding="utf-8")
+    req = sc.common.read_json(d / "request.json"); req["recovery"] = {"resumable": True}
+    sc.common.write_json(d / "request.json", req)
+    assert _msgs(sc) == [("and this", "waiting")]  # the resume prompt carries it: not queued as well

@@ -1216,6 +1216,8 @@ def _route_resume(session_id: str, text: str):
                                 "prompt": runctl.recovery_prompt(rec)}
         r["status"] = "resuming"
         r.save()
+        # the recovery prompt carries these, so they count as read (runctl.inbox_messages), never sent twice
+        runctl.ack_inbox(r.id, [m["id"] for m in (rec.get("undelivered") or [])[:10] if m.get("id")])
     runctl.log_event(r.id, "resuming", "Resuming from the checkpoint after a restart")
     log_decision(event="resume_claimed", request=r.id, uncertain=len(rec.get("uncertain") or []))
     return _directive_execute(r)
