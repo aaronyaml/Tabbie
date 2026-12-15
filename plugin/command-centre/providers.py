@@ -543,6 +543,13 @@ def subagent_env(model: str | None, cfg: dict | None = None) -> dict:
     return {"CLAUDE_CODE_SUBAGENT_MODEL": executor_choice.run_model("claude-opus-latest") or "opus"}
 
 
+def frontier_env(cfg: dict | None, folder: Path | None) -> dict:
+    """What bin/frontier-gate needs: where the user's own words are, or that router.yaml allows frontier models."""
+    from . import model_value
+    return {"TABBIE_REQUEST_DIR": str(folder or ""),
+            "TABBIE_FRONTIER_OK": "all" if model_value.guard(cfg).get("auto_frontier") else ""}
+
+
 PLANNER_CLI = {"anthropic": "claude-cli", "openai": "codex-cli"}
 AGENT_PROVIDER = {"claude": "anthropic", "codex": "openai"}
 
@@ -653,6 +660,8 @@ WORKER_RULES = """You are the execution worker of the user's command centre (dis
   the specific attachments its job needs. Do not generate paid assets the task did not ask for.
 - Subagents get only the context their task needs (relevant requirement, decisions, files,
   acceptance criteria), never the whole conversation.
+- GPT Astra and Claude Fable run only when the user asks for them by name. If you start `codex exec` yourself,
+  always name a Sol model (`-m gpt-<version>-sol`): with no -m, Codex may run Astra. Never `--model fable`.
 - Your run ends when your final message is written. Never end with work still running in the
   background ("I'll check once they report back"): wait for every background subagent and command,
   check their results, then write the final message.
@@ -955,8 +964,11 @@ def build_claude_cmd(ecfg: dict, *, add_dirs: list[str], resume_session: str | N
         if files.get("plugin_dir"):
             cmd += ["--plugin-dir", files["plugin_dir"]]
         lean_tools = list(worker_profile.LEAN_DISALLOWED)
-    elif mcp_config:  # full profile: Tabbie's apps on top of the user's own MCP setup
-        cmd += ["--mcp-config", mcp_config]
+    else:
+        from . import worker_profile
+        cmd += ["--settings", worker_profile.gate_settings()]
+        if mcp_config:  # full profile: Tabbie's apps on top of the user's own MCP setup
+            cmd += ["--mcp-config", mcp_config]
     # Shared memory changes only through hmem proposals; file tools can't edit the store directly (Bash
     # edits are caught by hmem's integrity check: uncommitted memory files are ignored).
     cmd += ["--disallowedTools", *[f"{t}(~/hermes/memory/**)" for t in ("Edit", "Write", "MultiEdit", "NotebookEdit")],
@@ -1054,6 +1066,7 @@ def run_claude(prompt: str, *, cwd: str, add_dirs: list[str], cfg: dict, resume_
             timings["slot"] = time.time()
             run_env, run_timeout = _clean_env(_ANTHROPIC_BILLING_VARS), run_limit(ecfg)
             run_env["TABBIE_WORKER_MODEL"] = model or str(ecfg.get("model") or "")
+            run_env.update(frontier_env(cfg, inbox))
             if not endpoint:
                 run_env.update(subagent_env(model or ecfg.get("model")))
             run_env.update(endpoint_env)

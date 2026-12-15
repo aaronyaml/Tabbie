@@ -161,7 +161,9 @@ the chat's default model instead.
 **Frontier guardrails** (`model_guard:` in `config/router.yaml`). Fable and GPT Astra use up a subscription
 fastest, so Tabbie never picks them on its own: best value, the planner, limit switches, busy fallbacks,
 takeovers and hand-offs all stay on Opus / Sol, even if a frontier model were cheaper. They run only when you ask:
-`@fable` / `@gpt-astra` on a message, a chat pinned to one, or a rule. A Fable worker runs its own subagents on
+`@fable` / `@gpt-astra` on a message, a chat pinned to one, or a rule. Workers can't start one from their own shell
+either: `bin/frontier-gate` refuses `codex exec` on Astra (or with no model named, when Codex would default to Astra),
+`claude --model fable` and Fable subagents, unless your message asks for that model by name. A Fable worker runs its own subagents on
 Opus. A chat pinned to a frontier model gets at most 6 frontier runs in 5 hours (all chats together); after that
 its work steps down to Opus / Sol and the route line says so, until the window frees up (`@fable` on a message
 still runs Fable). `auto_frontier: true` lifts the automatic-pick rule; `frontier_max_runs: 0` lifts the cap. The single-provider profiles never hand work to the other

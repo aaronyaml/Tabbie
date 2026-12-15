@@ -32,20 +32,20 @@ CATALOG: dict[str, dict] = {
         "name": "Anthropic",
         "worker": "Claude Code",
         "models": [
-            {"id": "claude-opus-latest", "family": "opus", "desc": "Most capable", "tier": "top"},
-            {"id": "claude-fable-latest", "family": "fable", "desc": "Deepest reasoning, slower", "tier": "top"},
-            {"id": "claude-sonnet-latest", "family": "sonnet", "desc": "Fast and capable", "tier": "mid"},
-            {"id": "claude-haiku-latest", "family": "haiku", "desc": "Quickest", "tier": "fast"},
+            {"id": "claude-opus-latest", "family": "opus", "desc": "Complex coding work", "tier": "top"},
+            {"id": "claude-fable-latest", "family": "fable", "desc": "Hardest problems, slower", "tier": "top"},
+            {"id": "claude-sonnet-latest", "family": "sonnet", "desc": "Fast everyday coding", "tier": "mid"},
+            {"id": "claude-haiku-latest", "family": "haiku", "desc": "Quick simple tasks", "tier": "fast"},
         ],
     },
     "openai": {
         "name": "OpenAI",
         "worker": "Codex",
         "models": [
-            {"id": "gpt-astra-latest", "family": "astra", "desc": "Frontier intelligence", "tier": "top"},
-            {"id": "gpt-sol-latest", "family": "sol", "desc": "Everyday workhorse", "tier": "top"},
-            {"id": "gpt-terra-latest", "family": "terra", "desc": "Balanced", "tier": "mid"},
-            {"id": "gpt-luna-latest", "family": "luna", "desc": "Quickest", "tier": "fast"},
+            {"id": "gpt-astra-latest", "family": "astra", "desc": "Hardest problems, research", "tier": "top"},
+            {"id": "gpt-sol-latest", "family": "sol", "desc": "Everyday coding, reviews", "tier": "top"},
+            {"id": "gpt-terra-latest", "family": "terra", "desc": "Balanced, lighter work", "tier": "mid"},
+            {"id": "gpt-luna-latest", "family": "luna", "desc": "Quick simple tasks", "tier": "fast"},
         ],
     },
 }
@@ -294,8 +294,11 @@ def set_choice(session_id: str, provider: str, model: str, effort: str | None = 
     st = session_state(session_id)
     st[KEY] = {"provider": provider, "model": model, "effort": effort, "v": STORE_VERSION}
     save_session_state(session_id, st)
-    try:  # the composer's last pick is what the next new chat starts on (Settings → Preferences shows it)
-        write_json(_new_chat_file(), st[KEY])
+    from . import model_value
+    try:  # the composer's last pick is what the next new chat starts on (Settings → Preferences shows it). Not
+        # Fable / Astra: picking one in a chat is for that chat; only Settings makes it the default for new ones.
+        if not model_value.is_frontier(run_model(model)):
+            write_json(_new_chat_file(), st[KEY])
     except OSError:
         pass
     return get_choice(session_id)

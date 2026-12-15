@@ -10,7 +10,8 @@ servers (one of which times out at 30s), the Vercel SessionStart hook and the ca
         generated: a whitelist of the user's settings (permissions without secret-looking rules,
         autoMode, model, effort and per-model settings), enabledPlugins = the design plugins kept by
         executor.plugins_keep, the user's `rtk` Bash hook, and a PreToolUse Agent|Task hook that runs
-        bin/limit-gate before a subagent starts
+        bin/limit-gate before a subagent starts, and one on Bash and Agent that runs bin/frontier-gate
+        (no GPT Astra / Fable run the user did not ask for; the full profile gets this one too)
   --plugin-dir state/worker/user-skills
         a tiny local plugin whose skills/ links to ~/.claude/skills: all the user's own skills stay
         (listed as user-skills:<name>), since dropping the user setting source would hide them
@@ -43,6 +44,7 @@ WORKER_DIR = STATE_DIR / "worker"
 SETTINGS_FILE = WORKER_DIR / "claude-settings.json"
 SKILLS_PLUGIN = WORKER_DIR / "user-skills"
 LIMIT_GATE = ROOT / "bin" / "limit-gate"
+FRONTIER_GATE = ROOT / "bin" / "frontier-gate"
 
 
 def gate_command(agent: str, purpose: str = "subagent") -> str:
@@ -51,6 +53,15 @@ def gate_command(agent: str, purpose: str = "subagent") -> str:
     if sys.platform == "win32":
         return f'"{Path(sys.executable).as_posix()}" "{LIMIT_GATE.as_posix()}" {agent} --purpose {purpose}'
     return f"{LIMIT_GATE} {agent} --purpose {purpose}"
+
+
+def frontier_hook() -> dict:
+    """PreToolUse entry: no Astra / Fable run the user did not ask for (frontier_gate.py)."""
+    cmd = (f'"{Path(sys.executable).as_posix()}" "{FRONTIER_GATE.as_posix()}"' if sys.platform == "win32"
+           else str(FRONTIER_GATE))
+    return {"matcher": "Bash|Agent|Task", "hooks": [{"type": "command", "command": cmd, "timeout": 10}]}
+
+
 DEFAULT_KEEP = ["frontend-design", "impeccable", "ui-ux-pro-max", "taste-skill", "stop-slop"]
 LEAN_DISALLOWED = ["Workflow", "ReportFindings", "ListAgents"]
 # A request that names one of the dropped plugins' tools runs with the full profile instead.
@@ -96,6 +107,7 @@ def settings_for(user: dict, keep: list[str] | None = None) -> dict:
     hooks.setdefault("PreToolUse", []).append({
         "matcher": "Agent|Task",
         "hooks": [{"type": "command", "command": gate_command("claude"), "timeout": 20}]})
+    hooks["PreToolUse"].append(frontier_hook())
     out["hooks"] = hooks
     return out
 
@@ -129,6 +141,13 @@ def ensure(ecfg: dict) -> dict:
             link_dir(link, skills)
         plugin_dir = str(SKILLS_PLUGIN)
     return {"settings": str(SETTINGS_FILE), "plugin_dir": plugin_dir}
+
+
+def gate_settings() -> str:
+    """--settings for the full profile: only the frontier hook, on top of the user's own ~/.claude settings."""
+    path = WORKER_DIR / "claude-gate.json"
+    _write_if_changed(path, {"hooks": {"PreToolUse": [frontier_hook()]}})
+    return str(path)
 
 
 def mcp_config(path: Path, servers: dict | None = None) -> str:
